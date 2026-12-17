@@ -5060,9 +5060,7 @@ class Brain:
 
         Returns the result to end the run with, or None to go on."""
         await self._let_go_before_exit("interrupted")
-        released = self.executor.release_all()
-        if released:
-            self.print(f"released held input: {' '.join(e.describe() for e in released)}")
+        self._release_held_input()
         # Read only after letting go of a held button: a key pressed while it
         # went back and let go is a takeover too, and is cleared below.
         reasons = self._interrupted_reasons()
@@ -5095,6 +5093,15 @@ class Brain:
             self._still_streak, self._prev_turn_lines = 0, None
         return None
 
+    def _release_held_input(self) -> None:
+        released = self.executor.release_all()
+        if released:
+            self.print(f"released held input: {' '.join(e.describe() for e in released)}")
+        errors = getattr(self.executor, "release_errors", ())
+        if errors:
+            self.print(f"failed to release held input: {'; '.join(errors)}")
+            self._log("release_failed", errors=list(errors))
+
     # -------------------------------------------------------------------- run
     async def run(self, task: str, *, under_lock: Callable[[], None] | None = None) -> RunResult:
         """Run a task. Held keys and buttons are released however it ends,
@@ -5113,9 +5120,7 @@ class Brain:
                     w.cancel()
                 self._watchers = []
                 await self._let_go_bounded("run ended with an error or a cancel")
-                released = self.executor.release_all()
-                if released:
-                    self.print(f"released held input: {' '.join(e.describe() for e in released)}")
+                self._release_held_input()
                 raise
 
     def acting(self):
@@ -5484,9 +5489,7 @@ class Brain:
         await asyncio.gather(*self._watchers, return_exceptions=True)
         self._watchers = []
         await self._let_go_before_exit(f"run ended: {result.status}")
-        released = self.executor.release_all()
-        if released:
-            self.print(f"released held input: {' '.join(e.describe() for e in released)}")
+        self._release_held_input()
         result.timings = self.timings
         for t in self.timings:
             self._log("timing", **t.to_dict())
