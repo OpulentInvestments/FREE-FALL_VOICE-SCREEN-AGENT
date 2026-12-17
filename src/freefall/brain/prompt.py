@@ -208,6 +208,7 @@ focus #N                  (focus element #N)
 - Prefer these over coordinates whenever the element you need is in the list: they are faster and do not miss.
 - type #N adds to what field #N already holds (a value after = in the list). To replace it, write three lines: focus #N, then press cmd+a (ctrl+a off macOS), then type "new value"; press return after it in a number field.
 - To type into a listed field, write type #N "text" directly instead of clicking or focusing it and then using bare type "text".
+- A coordinate click is a guess from the picture and lands outside the window more often than you expect, especially on small targets near an edge (a tab bar's +, a toolbar icon). Those clicks are refused with off_target_window and cost a whole turn. When the list has an element with the right name, use the element even if you can see roughly where it is.
 - Elements marked (in open menu), (in open popover), (in open sheet) or (in open dialog) are on top and listed first. When one matches, use it: a control with the same name behind it may be covered.
 - Use coordinates only for things the list does not have. If an element command fails with stale_target, the app changed: use the next turn's list.
 - In a mail compose window, when the list shows the body (textarea "message body"), type the message with type #N "text" on it. When it does not, focus #N on the Subject field, press tab, then type "text". Never a click on the body.
