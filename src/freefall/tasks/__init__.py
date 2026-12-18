@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS history (
   text TEXT NOT NULL,
   created REAL NOT NULL
 );
+-- Sessions publish notes for every task, so notes(task_id) runs on every
+-- publish. Nothing here deletes a note, so the table only grows: without this
+-- the read scanned all of it.
+CREATE INDEX IF NOT EXISTS notes_by_task ON notes(task_id);
 """
 
 
@@ -62,9 +66,6 @@ class TaskStore:
         self.next_id = next_id
         self.on_disk = not in_memory
         self._raw_notes: dict[int, str] = {}  # note id -> the note as written (on disk: stored scrubbed)
-        if in_memory:
-            # Sessions publish notes for every task. The rowid already orders each task's notes by id.
-            self.db.execute("CREATE INDEX notes_by_task ON notes(task_id)")
 
     def close(self) -> None:
         self.db.close()
