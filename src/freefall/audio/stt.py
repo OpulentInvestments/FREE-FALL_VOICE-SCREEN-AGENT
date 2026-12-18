@@ -55,6 +55,7 @@ LANGUAGES = {
     "it": "Italian",
     "nl": "Dutch",
     "pl": "Polish",
+    "cs": "Czech",
     "tr": "Turkish",
     "uk": "Ukrainian",
 }
