@@ -178,6 +178,7 @@ impl Input for FakeInput {
         events: &[PlannedEvent],
         mode: Mode,
         target: Option<TargetBinding>,
+        _ax: &mut dyn Accessibility,
     ) -> Result<&'static str, String> {
         assert!(
             !mode.posts_nothing(),
