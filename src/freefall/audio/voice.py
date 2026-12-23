@@ -256,7 +256,7 @@ class VoicePipeline:
                             # Starts from the floor the VAD has learned, so a
                             # fan heard before the request is not taken for voice.
                             early = EarlyTranscriber(
-                                self.stt, rate, noise_db=vad.noise_db, room_lead_ms=self.early_room_lead_ms
+                                self.stt, rate, noise_db=vad.noise_db, room_lead_ms=self.early_room_lead_ms, heard=True
                             )
                         fed = True  # this chunk is the VAD's pre-roll, not the pause
                         accept_partials = True
@@ -410,6 +410,9 @@ class VoicePipeline:
             self.stt_failures.append(reason)
             self.events.append(VoiceEvent("stt_error", reason, time.monotonic() - start))
             return
+        finally:
+            if early is not None:
+                early.cancel()
         if judged is not None:
             # This utterance's failure only: the session flag (read by the
             # CLI) also holds earlier ones.

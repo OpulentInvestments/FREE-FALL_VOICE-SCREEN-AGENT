@@ -32,6 +32,7 @@ cloud service may then be called twice for one request); "off" never.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -91,6 +92,7 @@ class EarlyTranscriber:
     after_margin_db: float = 6.0  # quiet is at most this far above the floor ...
     after_min_db: float = SILENCE_DBFS + 3.0  # ... or at most this loud
     noise_db: float = -60.0
+    heard: bool = False
     stats: EarlyStats = field(default_factory=EarlyStats)
     _heard: bool = False
     _silent: int = 0  # samples of quiet since the last voiced window
@@ -142,6 +144,10 @@ class EarlyTranscriber:
             return
         if db >= self._lead_db + self.room_below_db:
             self._room_db = self._lead_db
+
+    def __post_init__(self) -> None:
+        if self.heard:
+            self._heard = True
 
     @property
     def _window_bytes(self) -> int:
@@ -199,6 +205,10 @@ class EarlyTranscriber:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             return  # no event loop: the caller transcribes at the end as before
+        # Retrieve any exception from a superseded completed run so asyncio never warns.
+        if self._task is not None and self._task.done() and not self._task.cancelled():
+            with contextlib.suppress(Exception):
+                self._task.exception()
         self._snap_noise_db = self.floor_db
         self._valid = True
         self.stats.started += 1
