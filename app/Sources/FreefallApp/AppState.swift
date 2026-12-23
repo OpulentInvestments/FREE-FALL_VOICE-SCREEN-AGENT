@@ -2020,19 +2020,24 @@ enum HistoryStore {
 
 extension TaskRecord {
     /// What history.json and Copy log keep of this record: its steps' typed
-    /// text as lengths, the values those steps typed scrubbed from its notes
-    /// and from its other steps (a `done` or `say` line may quote one), and
-    /// a request that was itself typing (the instant `type hello world`) as
-    /// `type [typed 11 chars]`. Any other title stays as asked: Replay runs
-    /// it again.
+    /// text as lengths, the values those steps typed scrubbed from its notes,
+    /// its other steps (a `done` or `say` line may quote one) and every
+    /// step's error, and a request that was itself typing (the instant
+    /// `type hello world`) as `type [typed 11 chars]`. Any other title stays
+    /// as asked: Replay runs it again.
     var persisted: TaskRecord {
         let typed = steps.compactMap(\.typedText)
         var r = self
         r.steps = steps.map { s in
-            guard s.typedText == nil else { return s.persisted }
-            var kept = s
-            kept.line = Self.scrub(s.line, values: typed)
-            kept.text = Self.scrub(s.text, values: typed)
+            var kept: Step
+            if s.typedText == nil {
+                kept = s
+                kept.line = Self.scrub(s.line, values: typed)
+                kept.text = Self.scrub(s.text, values: typed)
+            } else {
+                kept = s.persisted
+            }
+            kept.error = kept.error.map { Self.scrub($0, values: typed) }
             return kept
         }
         r.notes = notes.map { Self.scrub($0, values: typed) }
