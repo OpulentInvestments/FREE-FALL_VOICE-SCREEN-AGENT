@@ -863,8 +863,6 @@ impl<T: Transport> Client<T> {
             };
             return Ok(json!({ "via": "dry-run", "planned": [format!("ax {verb} #{n}")], "element": read_back }));
         }
-        // Focus moves to this element (or stays where it was if acting fails).
-        self.clicked = None;
         let secure = current.role == privacy::SECURE_ROLE;
         if secure && let AxAction::Insert(text) = &action {
             // Never typed into without the user's yes on this line. With it:
@@ -873,12 +871,16 @@ impl<T: Transport> Client<T> {
             if c.confirmed != Some(true) {
                 return Err(privacy::SECURE_FIELD.into());
             }
+            // Focus moves to this element (or stays where it was if acting fails).
+            self.clicked = None;
             self.b.ax.act(target, &current, &AxAction::Focus)?;
             self.secure_focus = true;
             let events = plan::plan(&Line::Type { text: text.clone() }, &m)?;
             let via = self.post(&c.cmd_id, &events, Some(target))?;
             return Ok(json!({ "via": via, "element": read_back }));
         }
+        // Focus moves to this element (or stays where it was if acting fails).
+        self.clicked = None;
         let via = self.b.ax.act(target, &current, &action)?;
         self.secure_focus = secure;
         Ok(json!({ "via": via, "element": read_back }))
@@ -974,5 +976,65 @@ mod tests {
         assert_eq!(refusal_hint(&[]), None, "nothing to post");
         let mixed = [planned("click 1 1"), planned("press a")].concat();
         assert_eq!(refusal_hint(&mixed), None, "both families: no guess");
+    }
+
+    #[test]
+    fn run_element_preserves_clicked_when_secure_field_lacks_confirmation() {
+        use crate::fakes;
+        use crate::privacy::{AxNode, CaptureScope, TargetBinding};
+        use crate::transport::mem_pair;
+
+        let target = TargetBinding { pid: 1, start_time: 1 };
+        let (ct, _bt) = mem_pair();
+        let (b, h) = fakes::backends(Some(target));
+        let node = AxNode {
+            role: "field".into(),
+            title: Some("Password".into()),
+            label: None,
+            placeholder: None,
+            id: None,
+            value: None,
+            enabled: true,
+            focused: false,
+            secure: true,
+            owner: Some(target),
+            rect: [10, 10, 80, 20],
+            dialog: false,
+            children: vec![],
+        };
+        *h.tree.borrow_mut() = vec![node.clone()];
+        let mut cfg = ClientConfig::new("test");
+        cfg.mode = Mode::Drive;
+        cfg.scope = CaptureScope::Private {
+            name: "app".into(),
+            display: 1,
+            binding: target,
+        };
+        let mut client = Client::new(cfg, ct, b);
+        let m = Mapping {
+            region: [0.0, 0.0, 100.0, 100.0],
+            frame: [100, 100],
+        };
+        let (table, _) = privacy::element_table(&[node], target, m.frame);
+        client.frames.push_back((1, m));
+        client.tables.push_back(("t1".into(), table));
+        client.clicked = Some(((20, 15), m));
+        let cmd: WireCommand = serde_json::from_value(json!({
+            "cmd_id": "c1",
+            "line": "type #1 \"hunter2\"",
+            "element": { "table": "t1", "n": 1 }
+        }))
+        .unwrap();
+        let err = client
+            .run_element(
+                &cmd,
+                &Line::TypeElement {
+                    n: 1,
+                    text: "hunter2".into(),
+                },
+            )
+            .unwrap_err();
+        assert_eq!(err, privacy::SECURE_FIELD);
+        assert!(client.clicked.is_some());
     }
 }
