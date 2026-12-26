@@ -1942,28 +1942,68 @@ final class AppState: ObservableObject {
 }
 
 extension Step {
-    /// What history.json keeps of this step: a typed value only as its length
-    /// ("Typed 12 chars"), never the text. The step on screen keeps the words
-    /// until the app quits. Older files lose their typed text on the next save.
-    /// The text this step typed, nil for any other step.
-    var typedText: String? {
+    /// The live value this step typed and the prefix to keep in history.
+    fileprivate var historyTyping: (prefix: String, value: String)? {
+        // A bare ASCII verb can only type through "type" or its "write" alias.
+        // Leave prefixed lines (bullets, backticks, etc.) to the command parser.
+        if let first = line.utf8.first {
+            switch first | 0x20 {
+            case 0x74, 0x77: break  // t, w
+            case 0x61...0x7a: return nil
+            default: break
+            }
+        }
+        guard !isRedactedTyping else { return nil }
         switch CommandParser.parse(line)?.command {
-        case .type(let t)?, .typeElement(_, let t)?: return t
+        case .type(let value)?: return ("type", value)
+        case .typeElement(let element, let value)?: return ("type #\(element)", value)
+        case nil:
+            let normalized = HistoryTyping.normalize(line)
+            guard let (_, tail) = HistoryTyping.split(normalized), let first = tail.first,
+                  HistoryTyping.isDelimiter(first)
+            else { return nil }
+            let (element, payload) = HistoryTyping.payload(tail)
+            let value = HistoryTyping.unquote(payload, allowUnclosed: true, unescape: true)
+            guard !value.isEmpty else { return nil }
+            return (element.map { "type \($0)" } ?? "type", value)
         default: return nil
         }
     }
 
-    var persisted: Step {
-        let n: Int, prefix: String
-        switch CommandParser.parse(line)?.command {
-        case .type(let t)?: (n, prefix) = (t.unicodeScalars.count, "type")
-        case .typeElement(let el, let t)?: (n, prefix) = (t.unicodeScalars.count, "type #\(el)")
-        default: return self
+    fileprivate var isRedactedTyping: Bool {
+        guard text.hasPrefix("Typed ") else { return false }
+        let description = text.dropFirst(6)
+        let digits = description.utf8.prefix(while: HistoryTyping.isDigit)
+        guard !digits.isEmpty else { return false }
+        let singular = digits.drop(while: { $0 == 0x30 }).elementsEqual([0x31])
+        guard description.utf8.dropFirst(digits.count).elementsEqual((singular ? " char" : " chars").utf8) else { return false }
+        var rest = line[...]
+        guard rest.hasPrefix("type") else { return false }
+        rest = rest.dropFirst(4)
+        if rest.hasPrefix(" #") {
+            rest = rest.dropFirst(2)
+            let elementDigits = rest.prefix(while: { $0.isASCII && $0.isNumber })
+            guard !elementDigits.isEmpty else { return false }
+            rest = rest.dropFirst(elementDigits.count)
         }
+        let prefix = " [typed \(description)"
+        guard rest.hasPrefix(prefix) else { return false }
+        rest = rest.dropFirst(prefix.count)
+        if rest.hasPrefix(": ") {
+            rest = rest.dropFirst(2)
+            guard rest.hasSuffix("]") else { return false }
+            let kinds = ["text", "payment", "credential", "password", "card number",
+                         "email", "phone", "card", "code", "pin", "secret"]
+            return kinds.contains(String(rest.dropLast()))
+        }
+        return rest == "]"
+    }
+
+    fileprivate func redactingTyping(prefix: String, value: String) -> Step {
+        let description = HistoryTyping.describe(value)
         var s = self
-        let chars = n == 1 ? "char" : "chars"
-        s.line = "\(prefix) [typed \(n) \(chars)]"
-        s.text = "Typed \(n) \(chars)"
+        s.line = "\(prefix) [typed \(description)]"
+        s.text = "Typed \(description)"
         return s
     }
 
@@ -2024,45 +2064,389 @@ extension TaskRecord {
     /// `type [typed 11 chars]`. Any other title stays as asked: Replay runs
     /// it again.
     var persisted: TaskRecord {
-        let typed = steps.compactMap(\.typedText)
         var r = self
-        r.steps = steps.map { s in
-            guard s.typedText == nil else { return s.persisted }
-            var kept = s
-            kept.line = Self.scrub(s.line, values: typed)
-            kept.text = Self.scrub(s.text, values: typed)
-            return kept
+        var typed: [String] = []
+        var typingIndices = Set<Int>()
+        for (i, step) in steps.enumerated() {
+            if step.isRedactedTyping {
+                typingIndices.insert(i)
+                continue
+            }
+            guard let (prefix, value) = step.historyTyping else { continue }
+            r.steps[i] = step.redactingTyping(prefix: prefix, value: value)
+            typed.append(value)
+            typingIndices.insert(i)
         }
-        r.notes = notes.map { Self.scrub($0, values: typed) }
-        if let value = Self.typedRequest(title), typed.contains(value) {
-            r.title = "\(title.split(separator: " ", maxSplits: 1)[0]) \(Self.length(value))"
+        guard !typed.isEmpty else { return r }
+        let scrubber = TypedNoteScrubber(values: typed)
+        for i in r.steps.indices where !typingIndices.contains(i) {
+            r.steps[i].line = scrubber.scrub(r.steps[i].line)
+            r.steps[i].text = scrubber.scrub(r.steps[i].text)
         }
+        if !notes.isEmpty { r.notes = notes.map(scrubber.scrub) }
+        r.title = HistoryTyping.redactTitle(title, values: typed)
         return r
     }
 
     /// A title saved as a length: Replay has nothing to run.
     var titleIsRedacted: Bool { title.contains("[typed ") }
 
-    static func length(_ v: String) -> String {
-        let n = v.unicodeScalars.count
-        return "[typed \(n) \(n == 1 ? "char" : "chars")]"
+    static func scrub(_ note: String, values: [String]) -> String {
+        TypedNoteScrubber(values: values).scrub(note)
+    }
+}
+
+private enum HistoryTyping {
+    typealias Scalars = Substring.UnicodeScalarView
+
+    static func describe(_ value: String) -> String {
+        let count = value.unicodeScalars.count
+        return "\(count) \(count == 1 ? "char" : "chars")"
     }
 
-    /// `type X` / `write X` (X quoted or not): X, else nil.
-    static func typedRequest(_ title: String) -> String? {
-        let parts = title.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
-        guard parts.count == 2, ["type", "write"].contains(parts[0].lowercased()) else { return nil }
-        var rest = String(parts[1])
-        if let f = rest.first, let l = rest.last, rest.count >= 2, "\"'“‘".contains(f), "\"'”’".contains(l) {
-            rest = String(rest.dropFirst().dropLast())
+    static func isDigit(_ byte: UInt8) -> Bool { (0x30...0x39).contains(byte) }
+
+    static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isWhitespace
+    }
+
+    static func isSeparator(_ scalar: Unicode.Scalar) -> Bool {
+        isWhitespace(scalar) || scalar.properties.generalCategory == .format
+    }
+
+    static func isDelimiter(_ scalar: Unicode.Scalar) -> Bool {
+        isSeparator(scalar) ||
+        (CharacterSet.punctuationCharacters.contains(scalar) &&
+         !scalar.properties.isXIDContinue && scalar != "-")
+    }
+
+    static func normalize(_ line: String) -> String {
+        var s = line
+        for (a, b) in [("“", "\""), ("”", "\""), ("„", "\""), ("‘", "'"), ("’", "'")] {
+            s = s.replacingOccurrences(of: a, with: b)
         }
-        return rest.isEmpty ? nil : rest
+        s = trimmed(s)
+        while true {
+            let before = s
+            if let r = s.range(of: #"^(?:[-*•>]+\s*|\d+[.)]\s+|`+)"#, options: .regularExpression) {
+                s.removeSubrange(r)
+            }
+            while s.hasSuffix("`") { s.removeLast() }
+            s = trimmed(s)
+            if s == before { break }
+        }
+        if let r = s.range(of: #"(?s)^([A-Za-z_]+)\((.*)\)\s*;?$"#, options: .regularExpression),
+           r == s.startIndex..<s.endIndex,
+           let open = s.firstIndex(of: "("), let close = s.lastIndex(of: ")") {
+            s = String(s[..<open]) + " " + String(s[s.index(after: open)..<close])
+        }
+        return s
     }
 
-    /// `s` with each value (3 characters or more, longest first) as its length.
-    static func scrub(_ s: String, values: [String]) -> String {
-        values.filter { $0.unicodeScalars.count >= 3 }.sorted { $0.count > $1.count }
-            .reduce(s) { $0.replacingOccurrences(of: $1, with: length($1)) }
+    private static func trimmed(_ line: String, separator: (Unicode.Scalar) -> Bool = HistoryTyping.isSeparator) -> String {
+        let scalars = line.unicodeScalars
+        var start = scalars.startIndex
+        var end = scalars.endIndex
+        while start < end, separator(scalars[start]) { start = scalars.index(after: start) }
+        while end > start {
+            let previous = scalars.index(before: end)
+            guard separator(scalars[previous]) else { break }
+            end = previous
+        }
+        return String(line[start..<end])
+    }
+
+    static func split(_ line: String, separator: (Unicode.Scalar) -> Bool = HistoryTyping.isSeparator) -> (verb: String, tail: Scalars)? {
+        let line = line.unicodeScalars.drop(while: separator)
+        for count in [4, 5] {
+            let verb = String(line.prefix(count))
+            if (count == 4 ? "type" : "write") == verb.lowercased() {
+                return (verb, line.dropFirst(count))
+            }
+        }
+        return nil
+    }
+
+    static let quotes: [Unicode.Scalar: Unicode.Scalar] = ["\"": "\"", "'": "'", "“": "”", "‘": "’", "„": "”"]
+
+    static func payload(_ tail: Scalars, separator: (Unicode.Scalar) -> Bool = HistoryTyping.isSeparator) -> (element: String?, value: Scalars) {
+        var rest = tail.drop(while: separator)
+        var element: String?
+        if rest.first == "#" {
+            let digits = rest.dropFirst().prefix(while: { (0x30...0x39).contains($0.value) })
+            if !digits.isEmpty,
+               rest[digits.endIndex...].first.map({ separator($0) || $0 == ":" || $0 == "," || quotes[$0] != nil }) ?? true {
+                element = String(rest[..<digits.endIndex])
+                rest = rest[digits.endIndex...].drop(while: separator)
+                if rest.first == "," { rest = rest.dropFirst().drop(while: separator) }
+            }
+        }
+        if rest.first == ":" { rest = rest.dropFirst().drop(while: separator) }
+        return (element, rest)
+    }
+
+    static func unescape(_ value: String) -> String {
+        guard value.contains("\\") else { return value }
+        let scalars = Array(value.unicodeScalars)
+        var out = ""
+        var i = 0
+        while i < scalars.count {
+            let scalar = scalars[i]
+            if scalar == "\\", i + 1 < scalars.count {
+                let next = scalars[i + 1]
+                switch next {
+                case "n": out.unicodeScalars.append("\n")
+                case "t": out.unicodeScalars.append("\t")
+                case "\"", "'", "\\": out.unicodeScalars.append(next)
+                default:
+                    out.unicodeScalars.append(scalar)
+                    out.unicodeScalars.append(next)
+                }
+                i += 2
+                continue
+            }
+            out.unicodeScalars.append(scalar)
+            i += 1
+        }
+        return out
+    }
+
+    static func unquote(_ value: Scalars, allowUnclosed: Bool = false, unescape: Bool = false) -> String {
+        var value = value
+        if allowUnclosed {
+            while let last = value.last, isSeparator(last) { value = value.dropLast() }
+        }
+        if let first = value.first, let closing = quotes[first] {
+            let rest = value.dropFirst()
+            if let last = rest.last, allowUnclosed ? last == closing : "\"'”’".unicodeScalars.contains(last) {
+                let inner = String(rest.dropLast())
+                return unescape ? Self.unescape(inner) : inner
+            }
+            if allowUnclosed {
+                let inner = String(rest)
+                return unescape ? Self.unescape(inner) : inner
+            }
+        }
+        return String(value)
+    }
+
+    static func redactTitle(_ title: String, values: [String]) -> String {
+        let redacted = redactTitle(title, values: values, separator: isWhitespace)
+        if redacted != title { return redacted }
+        return redactTitle(title, values: values, separator: isSeparator)
+    }
+
+    private static func redactTitle(_ title: String, values: [String], separator: (Unicode.Scalar) -> Bool) -> String {
+        let trimmed = trimmed(title, separator: separator)
+        guard let (verb, tail) = split(trimmed, separator: separator), let first = tail.first, separator(first) else { return title }
+        // Instant requests keep literal backslashes. A matching step is what
+        // distinguishes typing from a request that should remain replayable.
+        let rawSingle = String(tail.dropFirst())
+        if !rawSingle.isEmpty, values.contains(rawSingle) { return "\(verb) [typed \(describe(rawSingle))]" }
+        let trimmedTail = tail.drop(while: separator)
+        let rawDirect = String(trimmedTail)
+        if !rawDirect.isEmpty, values.contains(rawDirect) { return "\(verb) [typed \(describe(rawDirect))]" }
+        let direct = unquote(trimmedTail)
+        if !direct.isEmpty, values.contains(direct) { return "\(verb) [typed \(describe(direct))]" }
+        let (element, payload) = payload(tail, separator: separator)
+        if let element {
+            let afterElement = trimmedTail.dropFirst(element.unicodeScalars.count)
+            if let first = afterElement.first, separator(first) {
+                let rawSingle = String(afterElement.dropFirst())
+                if !rawSingle.isEmpty, values.contains(rawSingle) {
+                    return "\(verb) \(element) [typed \(describe(rawSingle))]"
+                }
+            }
+        }
+        let rawValue = String(payload)
+        if let element, !rawValue.isEmpty, values.contains(rawValue) {
+            return "\(verb) \(element) [typed \(describe(rawValue))]"
+        }
+        let value = unquote(payload)
+        guard let element, !value.isEmpty, values.contains(value) else { return title }
+        return "\(verb) \(element) [typed \(describe(value))]"
+    }
+
+    /// The value as a command line may write it: backslashes, newlines and tabs
+    /// escaped; quotes escaped as the line's quoting needs them.
+    static func commandEscapedForms(_ value: String) -> [String] {
+        let hasDouble = value.unicodeScalars.contains("\"")
+        let hasSingle = value.unicodeScalars.contains("'")
+        let hasOther = value.unicodeScalars.contains(where: { $0 == "\\" || $0 == "\n" || $0 == "\t" })
+        guard hasDouble || hasSingle || hasOther else { return [] }
+        var forms: [String] = []
+        var seen = Set<String>()
+        func add(escapeDouble: Bool, escapeSingle: Bool) {
+            var out = ""
+            for scalar in value.unicodeScalars {
+                switch scalar {
+                case "\\": out += "\\\\"
+                case "\"": out += escapeDouble ? "\\\"" : "\""
+                case "'": out += escapeSingle ? "\\'" : "'"
+                case "\n": out += "\\n"
+                case "\t": out += "\\t"
+                default: out.unicodeScalars.append(scalar)
+                }
+            }
+            if out != value, seen.insert(out).inserted { forms.append(out) }
+        }
+        add(escapeDouble: true, escapeSingle: true)
+        if hasSingle { add(escapeDouble: true, escapeSingle: false) }
+        if hasDouble { add(escapeDouble: false, escapeSingle: true) }
+        if hasDouble && hasSingle { add(escapeDouble: false, escapeSingle: false) }
+        return forms
+    }
+}
+
+private struct TypedNoteScrubber {
+    private final class Needle {
+        let scalars: [UInt32]
+        let marker: String
+
+        // KMP: how much of a partial match survives a mismatch.
+        lazy var prefix: [Int] = {
+            var prefix = Array(repeating: 0, count: scalars.count)
+            for i in 1..<scalars.count {
+                var matched = prefix[i - 1]
+                let scalar = scalars[i]
+                while matched > 0, scalars[matched] != scalar { matched = prefix[matched - 1] }
+                if scalars[matched] == scalar { matched += 1 }
+                prefix[i] = matched
+            }
+            return prefix
+        }()
+
+        init(_ value: String, marker: String? = nil) {
+            scalars = value.decomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+            self.marker = marker ?? "[typed \(HistoryTyping.describe(value))]"
+        }
+    }
+
+    private let needles: [Needle]
+
+    init(values: [String]) {
+        var entries: [(text: String, marker: String)] = []
+        var seen = Set<String>()
+        for value in values where value.unicodeScalars.count >= 3 {
+            let marker = "[typed \(HistoryTyping.describe(value))]"
+            for text in [value] + HistoryTyping.commandEscapedForms(value) where seen.insert(text).inserted {
+                entries.append((text, marker))
+            }
+        }
+        needles = entries.sorted { $0.text.count > $1.text.count }
+            .map { Needle($0.text, marker: $0.marker) }
+    }
+
+    func scrub(_ note: String) -> String {
+        guard !needles.isEmpty else { return note }
+        let original = Array(note.unicodeScalars)
+        let (normalized, boundaries) = Self.normalizedNote(note, original: original)
+        var replacements: [(start: Int, end: Int, marker: String)] = []
+        for needle in needles where needle.scalars.count <= normalized.count {
+            var merged: [(start: Int, end: Int, marker: String)] = []
+            var offset = 0
+            // Scan the gaps between longer matches, in their original order.
+            for previous in 0...replacements.count {
+                let limit = previous < replacements.count ? replacements[previous].start : normalized.count
+                // Consume adjacent matches with one contiguous comparison each.
+                while needle.scalars.count <= limit - offset {
+                    let end = offset + needle.scalars.count
+                    guard boundaries?[offset] != -1, boundaries?[end] != -1,
+                          Self.matches(needle.scalars, at: offset, in: normalized) else { break }
+                    merged.append((offset, end, needle.marker))
+                    offset = end
+                }
+                var matched = 0
+                for i in offset..<limit {
+                    let scalar = normalized[i]
+                    while matched > 0, needle.scalars[matched] != scalar { matched = needle.prefix[matched - 1] }
+                    if needle.scalars[matched] == scalar { matched += 1 }
+                    if matched == needle.scalars.count {
+                        let end = i + 1
+                        let start = end - matched
+                        if boundaries?[start] == -1 || boundaries?[end] == -1 {
+                            matched = needle.prefix[matched - 1]
+                        } else {
+                            merged.append((start, end, needle.marker))
+                            matched = 0
+                        }
+                    }
+                }
+                if previous < replacements.count {
+                    merged.append(replacements[previous])
+                    offset = replacements[previous].end
+                }
+            }
+            replacements = merged
+        }
+        guard !replacements.isEmpty else { return note }
+        // Only original note ranges can match. Render replacements once.
+        var result = ""
+        var end = 0
+        for (start, stop, marker) in replacements {
+            result.unicodeScalars.append(contentsOf: original[end..<(boundaries?[start] ?? start)])
+            result.append(marker)
+            end = boundaries?[stop] ?? stop
+        }
+        result.unicodeScalars.append(contentsOf: original[end...])
+        return result
+    }
+
+    private static func matches(_ pattern: [UInt32], at offset: Int, in input: [UInt32]) -> Bool {
+        input.withUnsafeBufferPointer { input in
+            pattern.withUnsafeBytes { pattern in
+                memcmp(input.baseAddress! + offset, pattern.baseAddress!, pattern.count) == 0
+            }
+        }
+    }
+
+    /// Build NFD alongside its original scalar offsets. Only combining marks
+    /// out of canonical order need whole-string normalization.
+    private static func normalizedNote(_ note: String, original: [Unicode.Scalar]) -> ([UInt32], [Int]?) {
+        guard note.utf8.count != original.count else { return (original.map(\.value), nil) }
+        typealias Part = (scalars: [UInt32], firstClass: UInt8, lastClass: UInt8)
+        var decomposed: [Unicode.Scalar: Part] = [:]
+        var expanded: [UInt32] = []
+        var boundaries = [0]
+        var last: Unicode.Scalar?
+        var part: Part = ([], 0, 0)
+        var previousClass: UInt8 = 0
+        var needsReordering = false
+        expanded.reserveCapacity(original.count)
+        boundaries.reserveCapacity(original.count + 1)
+        for (i, scalar) in original.enumerated() {
+            if scalar != last {
+                if let cached = decomposed[scalar] {
+                    part = cached
+                } else {
+                    let scalars = Array(String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars)
+                    part = (scalars.map(\.value), scalars.first!.properties.canonicalCombiningClass.rawValue,
+                            scalars.last!.properties.canonicalCombiningClass.rawValue)
+                    decomposed[scalar] = part
+                }
+                last = scalar
+            }
+            if part.firstClass != 0, previousClass > part.firstClass { needsReordering = true }
+            previousClass = part.lastClass
+            expanded.append(contentsOf: part.scalars)
+            if part.scalars.count > 1 {
+                boundaries.append(contentsOf: repeatElement(-1, count: part.scalars.count - 1))
+            }
+            boundaries.append(i + 1)
+        }
+        guard needsReordering else { return (expanded, boundaries) }
+        let normalized = note.decomposedStringWithCanonicalMapping.unicodeScalars.map(\.value)
+        var start = 0
+        for character in note {
+            let end = String(character).unicodeScalars.reduce(start) { $0 + decomposed[$1]!.scalars.count }
+            let indices = start..<end
+            if let first = indices.first(where: { expanded[$0] != normalized[$0] }),
+               let last = indices.last(where: { expanded[$0] != normalized[$0] }) {
+                for i in (first + 1)..<(last + 1) { boundaries[i] = -1 }
+            }
+            start = end
+        }
+        return (normalized, boundaries)
     }
 }
 
