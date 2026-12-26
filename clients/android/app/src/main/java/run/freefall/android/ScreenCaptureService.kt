@@ -1,10 +1,12 @@
 package run.freefall.android
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -12,7 +14,10 @@ import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import java.io.ByteArrayOutputStream
 
 class ScreenCaptureService : Service() {
@@ -37,30 +42,56 @@ class ScreenCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundNotification()
-        val code = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
+        val code = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
+            ?: Activity.RESULT_CANCELED
         @Suppress("DEPRECATION")
-        val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA) ?: return START_NOT_STICKY
-        val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        projection = mgr.getMediaProjection(code, data)
+        val data = intent?.getParcelableExtra<Intent>(EXTRA_DATA)
+        if (code != Activity.RESULT_OK || data == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        try {
+            startForegroundNotification()
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val proj = mgr.getMediaProjection(code, data) ?: run {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            proj.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() {
+                    if (instance === this@ScreenCaptureService) instance = null
+                    virtualDisplay?.release()
+                    imageReader?.close()
+                    stopSelf()
+                }
+            }, Handler(Looper.getMainLooper()))
+            projection = proj
 
-        val dm = resources.displayMetrics
-        scale = if (dm.widthPixels > 1080) 1080.0 / dm.widthPixels else 1.0
-        frameWidth = (dm.widthPixels * scale).toInt().coerceAtLeast(1)
-        frameHeight = (dm.heightPixels * scale).toInt().coerceAtLeast(1)
+            val dm = resources.displayMetrics
+            scale = if (dm.widthPixels > 1080) 1080.0 / dm.widthPixels else 1.0
+            frameWidth = (dm.widthPixels * scale).toInt().coerceAtLeast(1)
+            frameHeight = (dm.heightPixels * scale).toInt().coerceAtLeast(1)
 
-        imageReader = ImageReader.newInstance(frameWidth, frameHeight, PixelFormat.RGBA_8888, 2)
-        virtualDisplay = projection?.createVirtualDisplay(
-            "FreefallCapture",
-            frameWidth,
-            frameHeight,
-            dm.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader!!.surface,
-            null,
-            null
-        )
-        instance = this
+            imageReader = ImageReader.newInstance(frameWidth, frameHeight, PixelFormat.RGBA_8888, 2)
+            virtualDisplay = proj.createVirtualDisplay(
+                "FreefallCapture",
+                frameWidth,
+                frameHeight,
+                dm.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader!!.surface,
+                null,
+                null
+            )
+            instance = this
+        } catch (t: Throwable) {
+            android.util.Log.w("FreefallCapture", "Screen capture unavailable: ${t.message}", t)
+            if (instance === this) instance = null
+            virtualDisplay?.release()
+            imageReader?.close()
+            projection?.stop()
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -107,6 +138,10 @@ class ScreenCaptureService : Service() {
             .setContentText("Sharing screen with Freefall brain")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
-        startForeground(1001, note)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1001, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(1001, note)
+        }
     }
 }
