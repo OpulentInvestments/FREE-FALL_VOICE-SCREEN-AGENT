@@ -228,9 +228,15 @@ public struct FrameHistory: Sendable {
 
     public var latest: Entry? { entries.last }
 
+    /// How far from its own row and column a target still counts as touched by
+    /// a listed area, in frame pixels: half a small checkbox. Wide margins
+    /// refused Gmail's Compose for a 5x7 light blinking 15 px away (#3212).
+    static let bandMargin = 8
+
     /// True when the command written against `seq` should be dropped. `point`
-    /// is the command's target in frame pixels. Inside a changed bounding
-    /// box, keep both its row and its column protected.
+    /// is the command's target in frame pixels. A change counts when the box
+    /// around it comes within `radius` of the target and one of the changed
+    /// areas is in the target's own row or column.
     public func isStale(seq: UInt32?, now: Double, point: (x: Int, y: Int)? = nil, radius: Int = 48) -> Bool {
         guard let seq, let base = entries.first(where: { $0.seq == seq }) else { return false }
         guard (now - base.ts) * 1000 > staleMs else { return false }
@@ -244,14 +250,15 @@ public struct FrameHistory: Sendable {
             guard p.x + radius >= r[0], p.x - radius <= r[0] + r[2],
                   p.y + radius >= r[1], p.y - radius <= r[1] + r[3] else { continue }
 
-            // A list can scroll under identical checkboxes. Keep the original
-            // refusal if any change touches the target's row OR column. Only
-            // separated changes clear of both bands (e.g. corners) can pass.
-            guard let rects = e.changedRects, rects.count >= 2 else { return true }
+            // Row and column, not only the point: a list can scroll under
+            // identical checkboxes, which leaves the target's own pixels as
+            // they were. With no list of areas the box alone decides.
+            guard let rects = e.changedRects, !rects.isEmpty else { return true }
+            let m = Self.bandMargin
             for c in rects {
                 guard c.count == 4, c[2] > 0, c[3] > 0 else { return true }
-                if p.x + radius >= c[0] && p.x - radius <= c[0] + c[2] { return true }
-                if p.y + radius >= c[1] && p.y - radius <= c[1] + c[3] { return true }
+                if p.x + m >= c[0] && p.x - m <= c[0] + c[2] { return true }
+                if p.y + m >= c[1] && p.y - m <= c[1] + c[3] { return true }
             }
         }
         return false

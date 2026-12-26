@@ -152,7 +152,7 @@ import Testing
     @Test func changesAlignedWithTheTargetKeepTheBoundingBoxGuard() {
         for rects in [
             [[620, 0, 40, 40], [620, 760, 40, 40]],  // column
-            [[0, 352, 40, 40], [1240, 448, 40, 40]],  // row, including radius boundary
+            [[0, 352, 40, 40], [1240, 700, 40, 40]],  // row, at the edge of the margin
             [[0, 0, 40, 40], [1240, 760, 40, 40], [950, 400, 40, 40]],
             [[0, 0, 20, 20], [1200]],  // malformed detail
             [],  // incomplete detail for a nonempty change
@@ -169,13 +169,67 @@ import Testing
         h.record(seq: 1, ts: 0.0, changedRect: nil)
         h.record(seq: 2, ts: 1.0, changedRect: [0, 0, 1280, 800], changedRects: [[0, 0, 40, 40], [1240, 760, 40, 40]])
         #expect(!h.isStale(seq: 1, now: 2.0, point: (640, 400)))
-        #expect(h.isStale(seq: 1, now: 2.0, point: (60, 60)))
-        #expect(h.isStale(seq: 1, now: 2.0, point: (1220, 740)))
+        // in the column of one change, in the row of the other, up to the margin
+        #expect(h.isStale(seq: 1, now: 2.0, point: (48, 60)))
+        #expect(h.isStale(seq: 1, now: 2.0, point: (1220, 752)))
+        #expect(!h.isStale(seq: 1, now: 2.0, point: (49, 60)))
+        #expect(!h.isStale(seq: 1, now: 2.0, point: (1220, 751)))
         // no target point: any change counts, as before
         #expect(h.isStale(seq: 1, now: 2.0))
-        // a later frame that changed beside the target still blocks
-        h.record(seq: 3, ts: 1.5, changedRect: [660, 420, 10, 10], changedRects: [[660, 420, 10, 10]])
+        // a later frame that changed beside the target, in its row, still blocks
+        h.record(seq: 3, ts: 1.5, changedRect: [670, 395, 10, 10], changedRects: [[670, 395, 10, 10]])
         #expect(h.isStale(seq: 1, now: 2.0, point: (640, 400)))
+    }
+
+    /// #3212, frame pixels from the report: in Gmail's dark theme a 5x7 light
+    /// blinks above and left of Compose, alone or while something far away changes.
+    @Test func aSmallBlinkNearTheTargetDoesNotMakeItStale() {
+        let blink = [105, 73, 5, 7]
+        for (box, rects) in [
+            (blink, [blink]),
+            ([105, 73, 1115, 639], [blink, [1180, 700, 40, 12]]),
+        ] {
+            var h = FrameHistory()
+            h.record(seq: 39, ts: 0, changedRect: nil)
+            h.record(seq: 40, ts: 1, changedRect: box, changedRects: rects)
+            #expect(!h.isStale(seq: 39, now: 6, point: (126, 95)))
+            // on the blink, and below it in its column
+            #expect(h.isStale(seq: 39, now: 6, point: (107, 76)))
+            #expect(h.isStale(seq: 39, now: 6, point: (107, 95)))
+            // the capturer listed no areas: the box and its wider margin decide
+            var unknown = FrameHistory()
+            unknown.record(seq: 39, ts: 0, changedRect: nil)
+            unknown.record(seq: 40, ts: 1, changedRect: box)
+            #expect(unknown.isStale(seq: 39, now: 6, point: (126, 95)))
+        }
+    }
+
+    /// The other Gmail case in the review of #2890: the avatar and the Inbox
+    /// count change near the column and the row of a click on the message
+    /// body, not in them. (The review gave no coordinates; these are examples.)
+    @Test func changesNearTheRowAndColumnDoNotMakeTheTargetStale() {
+        let avatar = [1230, 90, 30, 30], count = [200, 430, 20, 12]
+        var h = FrameHistory()
+        h.record(seq: 1, ts: 0, changedRect: nil)
+        h.record(seq: 2, ts: 1, changedRect: [200, 90, 1060, 352], changedRects: [avatar, count])
+        #expect(!h.isStale(seq: 1, now: 3, point: (1200, 410)))
+        #expect(h.isStale(seq: 1, now: 3, point: (1240, 410)))  // under the avatar
+        #expect(h.isStale(seq: 1, now: 3, point: (1200, 436)))  // level with the count
+    }
+
+    @Test func aChangedControlOrAScrolledRowStillMakesTheTargetStale() {
+        let far = [1180, 700, 40, 12]
+        for changed in [
+            [292, 392, 16, 16],  // the checkbox itself
+            [330, 394, 200, 12],  // its label, after the list moved
+            [200, 380, 600, 40],  // the whole row
+        ] {
+            var h = FrameHistory()
+            h.record(seq: 1, ts: 0, changedRect: nil)
+            let x = min(changed[0], far[0]), y = min(changed[1], far[1])
+            h.record(seq: 2, ts: 1, changedRect: [x, y, 1220 - x, 712 - y], changedRects: [changed, far])
+            #expect(h.isStale(seq: 1, now: 3, point: (300, 400)))
+        }
     }
 
     @Test func withoutSeparateRectsTheBoundingBoxStillDecides() {
