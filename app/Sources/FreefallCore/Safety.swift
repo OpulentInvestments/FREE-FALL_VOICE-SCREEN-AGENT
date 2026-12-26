@@ -231,19 +231,25 @@ public struct FrameHistory: Sendable {
     /// How far from its own row and column a target still counts as touched by
     /// a listed area, in frame pixels. The capturer samples every 5 px, so a
     /// change can reach up to 2 px past the area listed for it; 8 leaves 6 more.
-    /// 48 refused Gmail's Compose for a 5x7 light blinking 15 px away (#3212).
     static let bandMargin = 8
 
+    /// Changes near a target that together stay under this on both sides are a
+    /// blinking light, not a control: Gmail's dark theme blinks a 5x7 one 15 px
+    /// from Compose (#3212).
+    static let speck = 10
+
     /// True when the command written against `seq` should be dropped. `point`
-    /// is the command's target in frame pixels. A frame counts when the box
-    /// around its changes comes within `radius` of the target and one of the
-    /// changed areas is in the target's own row or column.
+    /// is the command's target in frame pixels. Only a frame whose changes come
+    /// within `radius` of the target, taken as one box, can make it stale. It
+    /// does when a changed area is in the target's own row or column, or within
+    /// `radius` of the target itself, unless all of those are one speck.
     public func isStale(seq: UInt32?, now: Double, point: (x: Int, y: Int)? = nil, radius: Int = 48) -> Bool {
         guard let seq, let base = entries.first(where: { $0.seq == seq }) else { return false }
         guard (now - base.ts) * 1000 > staleMs else { return false }
         let later = entries.filter { $0.seq > seq }
         guard !later.isEmpty else { return false }
         guard let p = point else { return true }
+        var near: (Int, Int, Int, Int)?  // left, top, right, bottom of what changed near the target
         for e in later {
             guard let r = e.changedRect else { return true }  // unknown region: assume it changed
             if r.isEmpty { continue }  // heartbeat: nothing changed since the previous frame
@@ -260,6 +266,14 @@ public struct FrameHistory: Sendable {
                 guard c.count == 4, c[2] > 0, c[3] > 0 else { return true }
                 if p.x + m >= c[0] && p.x - m <= c[0] + c[2] { return true }
                 if p.y + m >= c[1] && p.y - m <= c[1] + c[3] { return true }
+                guard p.x + radius >= c[0], p.x - radius <= c[0] + c[2],
+                      p.y + radius >= c[1], p.y - radius <= c[1] + c[3] else { continue }
+                // Pieces of one change, or a change that grows over several
+                // frames, count together.
+                let n = near ?? (c[0], c[1], c[0] + c[2], c[1] + c[3])
+                let all = (min(n.0, c[0]), min(n.1, c[1]), max(n.2, c[0] + c[2]), max(n.3, c[1] + c[3]))
+                if all.2 - all.0 >= Self.speck || all.3 - all.1 >= Self.speck { return true }
+                near = all
             }
         }
         return false
