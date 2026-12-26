@@ -22,11 +22,14 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from .commands import element_name, element_role, quote
+from .commands import element_describe, element_name, element_role, quote
 
 # Password field roles (macOS AXSecureTextField; "password" from the Windows
 # and Linux clients; AT-SPI's own name, password text).
 SECURE_ROLES = {"AXSecureTextField", "password text", "password"}
+# Roles that hold what someone typed ("field", "document" and "terminal" from
+# the Windows and Linux clients).
+TEXT_ENTRY = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "field", "combobox", "document", "terminal"}
 MAX_ELEMENTS = 150  # what the prompt may carry; the client sends at most this many
 MAX_WIRE_ELEMENTS = 300  # a table longer than this is refused outright
 MAX_TEXT = 200
@@ -168,6 +171,96 @@ class ElementTable:
                 s += f" = {quote(value[:PROMPT_VALUE_CHARS])}"
             parts.append(s)
         return "; ".join(parts)
+
+
+def _by_identity(table: ElementTable) -> dict[tuple, list[dict]]:
+    """Elements by role and name (an unnamed one by its value, unless that is
+    typed text), because the numbers are given out again on every read."""
+    out: dict[tuple, list[dict]] = {}
+    for el in table.elements.values():
+        name = element_name(el)
+        out.setdefault((el["role"], name, "" if name or el["role"] in TEXT_ENTRY else el.get("value")), []).append(el)
+    return out
+
+
+def table_changes(before: ElementTable, after: ElementTable, limit: int = 6) -> list[str]:
+    """What differs between two reads, as short lines for the planner:
+    `statictext "Status" "Not sent" -> "Sent"`, `now listed: link "Result 1"`.
+    App text, untrusted like the table itself. A text field's own value is
+    never repeated, only that it changed. An empty list does not mean nothing
+    happened: clients cut long values and lists, and some do not send a
+    checkbox's state."""
+    old, new = _by_identity(before), _by_identity(after)
+    changed, came, went = [], [], []
+    for key in old | new:
+        a, b = list(old.get(key, [])), list(new.get(key, []))
+        single = len(a) == len(b) == 1
+        for same in (_state, _value):  # twins may have moved: unchanged ones first
+            for x in list(a):
+                y = next((y for y in b if same(x) == same(y)), None)
+                if y is not None:
+                    a.remove(x)
+                    b.remove(y)
+                    if _state(x) != _state(y):
+                        changed.append(_switched(y))
+        if single and a:
+            if a[0]["role"] in TEXT_ENTRY or _same_place(a[0], b[0]):
+                changed.append(f"{element_describe(b[0])} {_value_change(a[0], b[0])}")
+            elif _named(b[0]) or not (before.truncated or after.truncated):
+                # It moved: after a scroll it can be another row's, so say what is there now.
+                changed.append(f"{element_describe(b[0])} now shows {quote(_value(b[0])[:PROMPT_VALUE_CHARS])}")
+            if _state(a[0])[1] is not _state(b[0])[1]:
+                changed.append(_switched(b[0]))
+            continue
+        if a and b and not (before.truncated or after.truncated):  # which twin it was is unknown
+            twins = f"one of {len(new[key])} {element_describe(b[0])}"
+            for el in b[: len(a)]:
+                shows = f"now shows {quote(_value(el)[:PROMPT_VALUE_CHARS])}"
+                changed.append(f"{twins} {'text changed' if el['role'] in TEXT_ENTRY else shows}")
+        came += [_with_value(el) for el in b[len(a) :] if element_name(el) or _value(el)]
+        if len(a) > len(b):
+            went += [element_describe(el) for el in a[len(b) :] if element_name(el)]
+    out = changed[:limit]
+    if len(changed) > limit:
+        out.append(f"and {len(changed) - limit} more changes")
+    if not (before.truncated or after.truncated):  # a cut list says nothing about what came or went
+        for word, group in (("now listed", came), ("no longer listed", went)):
+            if group:
+                more = f" and {len(group) - limit} more" if len(group) > limit else ""
+                out.append(f"{word}: {', '.join(group[:limit])}{more}")
+    return out
+
+
+def _named(el: dict) -> bool:
+    return element_name(el) != (el.get("id") or "").strip()
+
+
+def _same_place(a: dict, b: dict) -> bool:
+    return all(abs(a[k] - b[k]) <= 2 for k in ("x", "y"))
+
+
+def _value(el: dict) -> str:
+    return el.get("value") or ""
+
+
+def _state(el: dict) -> tuple[str, bool]:
+    return _value(el), el.get("enabled") is not False
+
+
+def _switched(el: dict) -> str:
+    return f"{element_describe(el)} is now {'enabled' if _state(el)[1] else 'disabled'}"
+
+
+def _value_change(a: dict, b: dict) -> str:
+    was, now = (_value(el)[:PROMPT_VALUE_CHARS] for el in (a, b))
+    if a["role"] in TEXT_ENTRY or was == now:  # what was typed, or a difference past the cut
+        return "text changed"
+    return f"{quote(was)} -> {quote(now)}"
+
+
+def _with_value(el: dict) -> str:
+    value = "" if el["role"] in TEXT_ENTRY else _value(el)
+    return element_describe(el) + (f" = {quote(value[:PROMPT_VALUE_CHARS])}" if value else "")
 
 
 def parse_table(data: dict) -> ElementTable:

@@ -31,7 +31,7 @@ from ..act.focus import (
 from ..act.mapping import Mapping
 from ..clock import ActionTiming, SessionClock, timing_header
 from .. import draw
-from ..elements import ElementTable
+from ..elements import ElementTable, table_changes
 from ..commands import (
     GUIDE_VERBS,
     MAX_LABEL_CHARS,
@@ -142,6 +142,11 @@ STOPPED_BEFORE_SEND = "stopped_before_send"
 # it is reported as unknown, never as failed: "failed" invites the planner to
 # repeat an action that already happened.
 NO_ACKNOWLEDGEMENT = "sent_without_acknowledgement"
+# How long after an action the planner is told that its result may still be coming.
+PENDING_S = 5.0
+PENDING = (
+    "The last of these ran {:.1f} s ago and its result may not show yet: wait and look again before you repeat a step."
+)
 # A keyboard line after a terminal confirmation whose target app could not be
 # brought back to the front (issue #236): refused, nothing typed.
 TARGET_NOT_IN_FRONT = "target app is not in front; nothing was typed"
@@ -1059,6 +1064,14 @@ class Brain:
         # the element it acted on (`_note_element`). Only the planner prompt
         # reads it: the safety checker's context keeps the bare lines.
         self._confirmed_named: dict[int, str] = {}
+        # The actions of this turn, of the last two turns that acted (each with
+        # the table it was planned on), and what differs since those.
+        self._acted: list[str] = []
+        self._acted_on: list[tuple[list[str], ElementTable | None]] = []
+        self._effects = ""
+        self._changes: list[str] = []
+        self._acted_t: float | None = None
+        self._table_fresh = False
         self.feedback: list[str] = []
         self.transcript: list[str] = []
         self.hints: list[str] = []
@@ -1714,6 +1727,32 @@ class Brain:
         self.confirmed.append(f"{cmd.as_written} ({status})")
         if what := element_text(cmd):
             self._confirmed_named[len(self.confirmed) - 1] = f"{cmd.as_written} on {what} ({status})"
+
+    def _note_effects(self, planned: ElementTable | None, frame: Frame) -> None:
+        """Say what differs in the element table since before the last two
+        turns that acted. Two, and never which action did it: a slow app's
+        reaction can show after the next action. No difference is never
+        reported: clients cut long values and lists. A recent action is said to
+        be recent, so a slow result does not read as a failed step."""
+        fresh, now, planned = self._table_fresh, self.table or None, planned or None  # an empty table says nothing
+        # A table older than the frame may predate the action.
+        self._table_fresh = now is not None and now.frame_seq >= frame.seq
+        if self._acted:
+            self._acted_on = [*self._acted_on, (self._acted, planned if fresh else None)][-2:]
+            self._acted, self._changes = [], []
+        if now is not None and self._table_fresh:  # else what was read before still stands
+            before = next((t for _, t in self._acted_on if t is not None), None)
+            # A whole-screen table lists the app in front: two apps have nothing to compare.
+            same_app = before is not None and before.app == now.app
+            self._changes = table_changes(before, now) if same_app else []
+        ago = PENDING_S if self._acted_t is None else self.clock.now() - self._acted_t
+        said = [f"Changed since: {'; '.join(self._changes)}"] if self._changes else []
+        if now is not None and ago < PENDING_S:
+            said.append(PENDING.format(ago))
+        did = [line for lines, _ in self._acted_on for line in lines]
+        if len(did) > 6:
+            did = ["earlier actions", *did[-6:]]
+        self._effects = "\n".join(["; ".join(did), *said]) if said else ""
 
     def _planner_history(self, last: int = 12) -> list[str]:
         """The last `confirmed` lines as the planner prompt shows them."""
@@ -3191,6 +3230,14 @@ class Brain:
         if verdict.action == "confirm":
             status += ", would ask user" if self.cfg.dry_run else ""
         self._note_element(cmd, status)
+        if cmd.verb in MUTATING and not kept_open and not self.cfg.dry_run and res.error in (None, NO_ACKNOWLEDGEMENT):
+            # Typed text is not repeated here: Confirmed commands has it.
+            line = "typing" if cmd.verb in ("type", "el_type") else cmd.as_written[:80]
+            what = element_text(cmd)
+            self._acted.append(
+                (f"{line} on {what}" if what else line) + ("" if res.error is None else " (may have run)")
+            )
+            self._acted_t = self.clock.now()
         self._report(cmd, res.events, verdict, timing)
         if res.error is None and cmd.verb in MUTATING:
             # Only the same address back to back is a loop: after a click or
@@ -3485,8 +3532,10 @@ class Brain:
         # The element table read for this frame (the client sends it just
         # after the frame); none when the client sends no tables or its newest
         # one is for another frame size.
+        planned = self.table
         self.table = await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
         self._table_for = frame.seq
+        self._note_effects(planned, frame)
         # A new turn: lines that move focus have run, and client_focus() reads
         # their time against the client's reports instead.
         self._client_stale = False
@@ -3523,6 +3572,7 @@ class Brain:
             held=self.executor.held.describe(),
             confirmed=self._planner_history(),
             confirmed_names=self._names_in_history(),
+            effects=self._effects,
             feedback=self.feedback,
             tasks_summary=self.tasks.summary(),
             notes=self.tasks.notes(a.id) if a and a.status != "done" else [],  # notes(None) includes every task
@@ -3540,9 +3590,15 @@ class Brain:
             else None,
         )
         context = build_context(**parts)
-        # Private hints (the user's memory) and per-app notes reach the model but never the run log.
+        # Private hints (the user's memory), per-app notes and what changed in the
+        # app reach the model but never the run log.
         logged = build_context(
-            **{**parts, "hints": [h for h in self.hints if h not in self.private_hints], "app_notes": None}
+            **{
+                **parts,
+                "hints": [h for h in self.hints if h not in self.private_hints],
+                "app_notes": None,
+                "effects": "",
+            }
         )
         self.feedback = []
         images = list(frames) + self.extra_images
@@ -5085,6 +5141,9 @@ class Brain:
                 await asyncio.sleep(0.1)
         self.interrupted.clear()
         self._interrupt_reasons.clear()
+        if took_over:
+            self._acted, self._acted_on, self._effects = [], [], ""  # what differs now may be the user's doing
+            self._changes, self._acted_t = [], None
         if rejected and REJECTED_FEEDBACK not in self.feedback and not self._refused_may_have_run:
             self.feedback.append(REJECTED_FEEDBACK)
         self._refused_may_have_run = False
