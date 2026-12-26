@@ -14,12 +14,14 @@ import asyncio
 import time
 from io import BytesIO
 
+import pytest
 from PIL import Image
 
 from brain_host import as_brain_host
 from freefall.act.executor import ExecResult
 from freefall.capture.ring import META_GRACE_S, FrameRing, shows_after
 from freefall.decide.fake import FakeDecider
+from freefall.elements import ElementStore
 from freefall.providers.fake import FakeProvider
 from freefall.server.session import HEADER
 from freefall.types import Frame
@@ -328,3 +330,209 @@ async def until_frame(s, seq):
             return
         await asyncio.sleep(0.01)
     raise AssertionError(f"frame {seq} never reached the ring")
+
+
+def click_with_table_change(
+    script,
+    *,
+    decider=None,
+    step_done=0.9,
+    verify_done=True,
+    max_turns=6,
+    baseline=True,
+    after_value="3 results",
+    after_seq=2,
+    after_size=(1280, 831),
+    push_frame=True,
+    captured=1.6,
+    meta=None,
+    saw_meta=False,
+    posted_client_t=1.5,
+    extra_frame_after=False,
+    failed_followup=False,
+):
+    """Background `click` whose frame pixels do not change while an element
+    table update arrives before the acknowledgement (public #3394)."""
+    from test_brain import DISPLAY, _live
+    from test_elements import RESULT, table
+
+    decider = decider or FakeDecider({"risk": 0, "step_done": step_done})
+    brain, planner, _, _ = _live(
+        script,
+        decider=decider,
+        early_done_threshold=None,
+        background=True,
+        verify_done=verify_done,
+        max_turns=max_turns,
+    )
+    if failed_followup:
+        brain.stops_on_refused_line = False
+    if saw_meta:
+        brain.ring._saw_meta = True
+    brain.elements = ElementStore()
+    size = (1280, 831)
+    if baseline:
+        brain.elements.put(table(RESULT, seq=1, size=size))
+    original = brain.executor.execute
+
+    async def execute(cmd, frame):
+        if failed_followup and cmd.verb == "type":
+            return ExecResult(cmd, posted_t=brain.clock.now() + 0.1, posted_client_t=None, error="type failed")
+        res = await original(cmd, frame)
+        if cmd.verb == "click":
+            t = brain.clock.now()
+            if push_frame:
+                fmeta = dict(meta) if meta is not None else ({"captured": captured} if captured is not None else {})
+                ft = t + 0.1 if meta is not None else t
+                brain.ring.push(Frame(frame.jpeg, *size, ft, display=DISPLAY, changed=False, meta=fmeta))
+            if after_value is not None:
+                brain.elements.put(table(dict(RESULT, value=after_value), table="t2", seq=after_seq, size=after_size))
+            if extra_frame_after:
+                brain.ring.push(
+                    Frame(frame.jpeg, *size, t + 0.01, display=DISPLAY, changed=False, meta={"captured": 1.7})
+                )
+            res.posted_client_t, res.posted_t = posted_client_t, t + 0.05
+        return res
+
+    brain.executor.execute = execute
+    return asyncio.run(brain.run("open search results")), planner, decider
+
+
+def test_background_table_change_before_ack_lets_verifier_decide():
+    result, planner, decider = click_with_table_change(['click 746 519\ndone "opened"\n', 'done "already open"\n'])
+    assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
+    assert any("3 results" in call.get("text", "") for call in decider.calls if call.get("questions") == ["step_done"])
+
+
+def test_background_table_change_does_not_bypass_step_verifier():
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "confirmed"\n'],
+        step_done=0.2,
+        max_turns=2,
+    )
+    assert len(planner.calls) == 2 and result.status == "unverified"
+    fb = planner.calls[1]["messages"][1].content
+    assert "Verifier thinks the task is not done yet" in fb
+    assert "No visible screen change" not in fb and "did not take effect" not in fb
+
+
+def test_background_table_change_with_missing_verdict_is_unverified():
+    class MissingVerdict(FakeDecider):
+        async def decide(self, questions, *, text="", images=(), state=None):
+            if any(q.name == "step_done" for q in questions):
+                return []
+            return await super().decide(questions, text=text, images=images, state=state)
+
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n'],
+        decider=MissingVerdict({"risk": 0}),
+    )
+    assert result.status == "unverified" and len(planner.calls) == 1
+
+
+def test_background_table_change_stays_refused_without_verify_done():
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        verify_done=False,
+    )
+    assert len(planner.calls) == 2
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+    assert result.status == "done" and result.summary == "already open"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(after_value="No search yet"),  # identical elements under a new table id
+        dict(after_seq=1),  # table older than the post-action frame
+        dict(captured=1.4),  # frame captured before the click
+        dict(captured=True),  # invalid non-numeric capture time
+        dict(meta={"client_ts": 1.4}),  # envelope earlier than the click
+        dict(meta={}, saw_meta=True),  # split-meta client whose metadata has not arrived yet
+        dict(baseline=False),  # no baseline table before dispatch
+        dict(after_size=(640, 480)),  # table size differs from frame size
+        dict(push_frame=False),  # no post-action frame arrived
+        dict(extra_frame_after=True),  # newer frame arrived with no table update
+    ],
+)
+def test_background_unproven_table_stays_refused(kwargs):
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        **kwargs,
+    )
+    assert len(planner.calls) == 2
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+    assert result.status == "done" and result.summary == "already open"
+
+
+def test_background_table_change_coarse_clock_tie_and_failed_followup():
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        captured=1.5,
+        posted_client_t=1.5,
+    )
+    assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
+
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ntype "cats"\ndone "opened"\n', 'done "already open"\n'],
+        failed_followup=True,
+    )
+    assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
+
+
+def test_background_table_change_suppresses_no_change_on_non_done_turn():
+    result, planner, _ = click_with_table_change(["click 746 519\n", 'done "opened"\n'])
+    assert result.status == "done" and len(planner.calls) == 2
+    assert "No visible screen change" not in planner.calls[1]["messages"][1].content
+
+
+def test_ws_background_table_change_before_ack_verifies_done(monkeypatch):
+    """End-to-end WebSocket flow: unchanged pixels + post-action ax.elements
+    arriving before the ack let step_done verify instead of refusing done."""
+    from test_elements import RESULT, payload
+
+    as_brain_host(monkeypatch, "macos")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    calls, seen = [], []
+
+    class Planner(FakeProvider):
+        async def stream(self, *a, **kw):
+            calls.append(len(calls) + 1)
+            for line in ("click 10 10", 'done "clicked"'):
+                yield line + "\n"
+
+    class RecordingDecider(FakeDecider):
+        async def decide(self, questions, *, text="", images=(), state=None):
+            seen.append(([q.name for q in questions], text))
+            return await super().decide(questions, text=text, images=images, state=state)
+
+    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: Planner())
+    monkeypatch.setattr(
+        "freefall.server.session.get_decider",
+        lambda *_: RecordingDecider({"step_done": 0.95, "risk": 0, "needs_replan": 0.05}),
+    )
+
+    async def go():
+        async with client("background", platform="macos", target_app="FixtureApp") as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            s.cfg.app_response_timeout_s = 0.2
+            s.cfg.early_done_threshold = None
+            await frame(ws, 18, 1.0, "white", captured=0.9)
+            await send(ws, "ax.elements", **payload(RESULT, table="t1", seq=18))
+            await asyncio.sleep(0.05)
+            await send(ws, "input.text.append", text="click the button")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == "click 10 10"
+            await frame(ws, 19, 2.0, "white", captured=1.6)
+            await send(ws, "ax.elements", **payload(dict(RESULT, value="3 results"), table="t2", seq=19))
+            await asyncio.sleep(0.05)
+            assert s.ring.newest().seq == 19 and not s.ring.newest().changed
+            await send(ws, "computer.command.results", results=[dict(cmd_id=c["cmd_id"], at=1.5, ok=True)])
+            done = (await until(ws, "computer.commands"))["cmds"][0]
+            assert done["line"] == 'done "clicked"'
+            await send(ws, "computer.command.results", results=[dict(cmd_id=done["cmd_id"], at=2.5, ok=True)])
+            return await until(ws, "task.updated", state="done")
+
+    ev = asyncio.run(go())
+    assert ev["state"] == "done" and len(calls) == 1
+    assert any(qs == ["step_done"] and "3 results" in text for qs, text in seen)

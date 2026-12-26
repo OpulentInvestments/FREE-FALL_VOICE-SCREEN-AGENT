@@ -22,6 +22,7 @@ from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult, type_refusal
 from ..act.focus import TRANSIENT_KINDS, FrontApp, bring_to_front
 from ..act.mapping import Mapping
+from ..capture.ring import _finite_time
 from ..clock import ActionTiming, SessionClock, timing_header
 from .. import draw
 from ..commands import (
@@ -996,9 +997,11 @@ class Brain:
         self._last_dispatch_t: float | None = None
         self._last_dispatch_client_t: float | None = None  # the client's own clock (ack `at`)
         self._last_posted_client_t: float | None = None  # same, for _last_mutating_cmd only
+        self._last_posted_t: float | None = None  # session post time for _last_mutating_cmd
         self._last_mutating_cmd: Command | None = None
         self._changes_at_mutation: int | None = None  # the ring's change count before that command
         self._seq_at_mutation: int | None = None  # the ring's newest frame seq before that command
+        self._table_at_mutation: tuple[dict[int, dict], int, int] | None = None  # elements and size before it
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
@@ -2549,6 +2552,9 @@ class Brain:
         refocus_error = refocus_error or await self._still_in_front(cmd)
         changes0 = getattr(self.ring, "changes", None)  # counted, not timed: see _settle
         seq0 = getattr(self.ring, "seq", None)
+        t = getattr(self.elements, "latest", None)
+        els = getattr(t, "elements", None)
+        table0 = (dict(els), t.width, t.height) if t is not None and isinstance(els, dict) else None
         kept_open = False  # a Start-key line not pressed: Start is already open
         if refocus_error:
             self._restore_gate(held, typed_state)
@@ -2670,6 +2676,8 @@ class Brain:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
                 self._seq_at_mutation = seq0
                 self._last_posted_client_t = res.posted_client_t
+                self._last_posted_t = timing.dispatched_t
+                self._table_at_mutation = table0
         if cmd.verb in MUTATING or cmd.verb in draw.ALL_DRAW_VERBS:  # for the done check's table proof
             table_proof.record_for(self).note(self._turn_no, cmd, verdict, res.error, self.table, self.task)
         if res.error is None:
@@ -4309,7 +4317,12 @@ class Brain:
             self._note_wait("settle", step)
             changed = step.changed
             moved = self._moved_since_mutation(self._last_posted_client_t)
-            if changed is None and not moved and self._last_mutating_cmd is not None:
+            if (
+                changed is None
+                and not moved
+                and self._last_mutating_cmd is not None
+                and not self._table_changed_since_mutation()
+            ):
                 cmd = self._last_mutating_cmd
                 if cmd.verb == "press" and "return" in cmd.args.get("keys", []):
                     no_change = True
@@ -4325,6 +4338,8 @@ class Brain:
                         "Verify the target position or try a different control."
                     )
             self._last_mutating_cmd = None
+            self._last_posted_t = None
+            self._table_at_mutation = None
         return no_change
 
     async def screen_moved(self) -> bool | None:
@@ -4368,6 +4383,34 @@ class Brain:
             if not isinstance(cap, (int, float)) or isinstance(cap, bool) or cap >= client_t:
                 return True
         return False
+
+    def _table_changed_since_mutation(self) -> bool:
+        """True when a fresh, same-size element table tied to a post-action
+        frame changed while pixels stayed still (public #3394). Needs
+        verify_done so a table update alone never accepts done."""
+        before, seq0, posted_t = self._table_at_mutation, self._seq_at_mutation, self._last_posted_t
+        if not self.cfg.verify_done or self.elements is None or before is None or seq0 is None or posted_t is None:
+            return False
+        f = self.ring.newest()
+        if f is None or f.seq <= seq0:
+            return False
+        client_t = self._last_posted_client_t
+        if client_t is not None and "captured" in f.meta:
+            cap = _finite_time(f.meta.get("captured"))
+            if cap is None or cap < client_t:
+                return False
+        else:
+            if client_t is not None:
+                cts = _finite_time(f.meta.get("client_ts"))
+                if (cts is not None and cts < client_t) or (
+                    not f.meta.get("meta_received") and getattr(self.ring, "_saw_meta", False)
+                ):
+                    return False
+            if f.t <= posted_t:
+                return False
+        after = self.elements.for_frame(f.width, f.height)
+        before_els, bw, bh = before
+        return after is not None and after.frame_seq >= f.seq and after.fits(bw, bh) and after.elements != before_els
 
     async def _app_state(self, frame: Frame) -> str:
         """Element names and values for a step_done question, so a decider
