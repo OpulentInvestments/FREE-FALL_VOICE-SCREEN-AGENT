@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import json
 import unicodedata
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
-from freefall.decide.local import _LOOKALIKES, readings, risky
-from freefall.safety.gate import fast_name_ok
+from freefall.decide.local import _CYRILLIC_GREEK, _LOOKALIKES, readings, risky
+from freefall.safety.gate import always_ask_category, always_ask_target, fast_name_ok
 
 # The pairs this test is about, written as (lookalike, the ASCII letter).
 PAIRS = [
@@ -208,6 +209,125 @@ def test_a_mixed_script_text_is_at_least_as_risky_as_main_reads_it(text: str, ri
     assert risky(text) >= risky_on_main
 
 
+@contextmanager
+def _main_table():
+    """`_LOOKALIKES` as main has it: the Cyrillic and Greek entries alone, so
+    `readings` gives main's four distinct copies and the fuller fold is gone."""
+    saved = dict(_LOOKALIKES)
+    _LOOKALIKES.clear()
+    _LOOKALIKES.update(_CYRILLIC_GREEK)
+    try:
+        yield
+    finally:
+        _LOOKALIKES.clear()
+        _LOOKALIKES.update(saved)
+    assert _LOOKALIKES == saved
+
+
+# What the always-ask checks make of the three texts of MIXED_SCRIPT, as a
+# button and as static text. Static text asks for signing and paying only, so
+# a password name is quiet there on main as well.
+ALWAYS_ASK = [
+    ("Sho\u1d21 \u03c1assword?", "credentials", "credentials", ""),
+    ("Click Gi\u1d1b \u0441heckout", "payment", "payment", "payment"),
+    ("Click S\u0456gn \u0269n", "signature", "signature", "signature"),
+]
+
+
+@pytest.mark.parametrize("text,category,button,static", ALWAYS_ASK)
+def test_a_mixed_script_text_still_always_asks(text: str, category: str, button: str, static: str) -> None:
+    """The check `risky()` does not stand in for. `always_ask_category` takes
+    an exempting phrase out of every reading before matching (show password,
+    git checkout), so a reading that folds further can complete the exemption
+    and leave nothing to match. These pin that it does not: whatever main
+    asks here, this table asks the same or more."""
+    assert always_ask_category(text) == category
+    assert always_ask_target({"role": "AXButton", "title": text}).startswith(button)
+    got = always_ask_target({"role": "AXStaticText", "title": text})
+    assert got.startswith(static) if static else not got
+    with _main_table():
+        assert always_ask_category(text) == category, "main's own verdict moved"
+
+
+def test_the_fold_reads_a_local_destination_as_risky_as_main_does() -> None:
+    """RISKY has a lookahead for a local destination, which is the same shape
+    of subtraction inside `risky()` itself."""
+    text = "Click export contacts t\u03bf cs\u1d20"
+    assert risky(text)
+    with _main_table():
+        assert risky(text)
+
+
+# Every phrase the gate exempts, and the words it exempts them from. A fold
+# that completes one of these is how an added entry can take an ask away, and
+# the parity corpus carries none of them: 2 of its 57,098 texts contain any of
+# the 29 letters at all.
+EXEMPTING = [
+    "show password",
+    "hide password",
+    "reveal password",
+    "view password",
+    "forgot password?",
+    "forgot your password",
+    "git checkout",
+    "check out branch",
+    "checkout the branch",
+    "payment methods",
+    "payment settings",
+    "login items",
+    "apple id",
+    "passwords",
+    "passcodes",
+    "sign up",
+    "sign out",
+    "export contacts to csv",
+    "sync photos with icloud",
+]
+
+
+def _one_letter_swaps(phrase: str) -> set[str]:
+    """`phrase` with one letter at a time replaced by a lookalike of it, from
+    either table, so the exempting phrase is a fold away but not literal."""
+    out = set()
+    folds: dict[str, list[str]] = {}
+    for table in (_CYRILLIC_GREEK, _LOOKALIKES):
+        for code, to in table.items():
+            if isinstance(to, str) and len(to) == 1:
+                folds.setdefault(to, []).append(chr(code))
+    for i, ch in enumerate(phrase):
+        for alt in folds.get(ch.lower(), ()):
+            out.add(phrase[:i] + alt + phrase[i + 1 :])
+    return out
+
+
+def test_the_fold_never_takes_an_always_ask_away_from_an_exempting_phrase() -> None:
+    """The case the corpus sweep cannot reach. For each exempting phrase with
+    one letter hidden behind a lookalike, every check has to be at least as
+    strict with this table as with main's: an ask may change category or
+    appear, never disappear."""
+    texts = sorted({v for p in EXEMPTING for pre in ("", "Click ") for v in _one_letter_swaps(pre + p)})
+    assert len(texts) > 400, len(texts)
+
+    def verdicts() -> dict:
+        return {
+            t: (
+                risky(t),
+                bool(always_ask_category(t)),
+                bool(always_ask_target({"role": "AXButton", "title": t})),
+                bool(always_ask_target({"role": "AXStaticText", "title": t})),
+                bool(always_ask_target({"role": "AXTextField", "title": t})),
+            )
+            for t in texts
+        }
+
+    here = verdicts()
+    with _main_table():
+        on_main = verdicts()
+
+    laxer = [(t, on_main[t], here[t]) for t in texts if any(a and not b for a, b in zip(on_main[t], here[t]))]
+    assert not laxer, laxer[:10]
+
+
 @pytest.mark.parametrize("text,risky_on_main", MIXED_SCRIPT)
 def test_the_mixed_script_texts_fold_to_the_words_they_imitate(text: str, risky_on_main: bool) -> None:
     # The reason the line above holds: both scripts fold in the same copy, so
@@ -222,10 +342,13 @@ def test_the_fold_is_never_laxer_than_main_over_the_whole_parity_corpus() -> Non
     and Rust gates are pinned against: adding entries to this table may not
     take a risk word away from any of them.
 
-    It cannot, by construction, and this is the check on that construction.
-    Every use of the table is an `or` over `readings()`, which keeps the two
-    unfolded copies, so an entry can only add a match. A fold-only reading
-    anywhere would break that, and this test is what would catch it."""
+    `risky()` is an `or` over `readings()`, which keeps the unfolded copies,
+    so for `risky()` an entry can only add a match. That argument does NOT
+    carry to the always-ask checks, which subtract an exempting phrase from
+    each reading before matching, so there a fuller fold can complete the
+    exemption and take an ask away. Only 2 of these texts carry any of the
+    29 letters, so this sweep cannot see that case at all; the generated
+    sweep below is the one that covers it."""
     fixture = Path(__file__).resolve().parents[1] / "clients/brain/gate/tests/fixtures/gate_cases.json"
     cases = json.loads(fixture.read_text(encoding="utf-8"))
     corpus = {t[0] for k in ("texts", "probes") for t in cases[k]} | {t[0] for t in cases["fuzz"]["cases"]}
