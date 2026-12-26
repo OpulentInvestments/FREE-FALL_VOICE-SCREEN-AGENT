@@ -1196,6 +1196,33 @@ def test_queued_delegate_reports_an_uncertain_start_without_replaying(failure):
     asyncio.run(run())
 
 
+def test_queued_delegate_waits_for_the_whole_running_task_list():
+    """Between two tasks of a list no single job runs, but the turn is still taken."""
+
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        agent.backend.send_text = AsyncMock()
+        try:
+            loop = asyncio.get_running_loop()
+            s.job, s.list_job = loop.create_future(), loop.create_future()
+            reply = await agent.tool_task("delegate", "Read the second label")
+            assert reply["queued"]
+            s.start = AsyncMock(side_effect=ValueError("fixture"))
+            s.job.set_result(None)
+            for _ in range(5):
+                await asyncio.sleep(0)
+            s.start.assert_not_awaited()
+            s.list_job.set_result(None)
+            async with asyncio.timeout(2):
+                await asyncio.gather(*agent.tasks)
+            s.start.assert_awaited_once()
+        finally:
+            await s.close()
+
+    asyncio.run(run())
+
+
 def test_cancelling_a_queued_delegate_leaves_the_running_job_alone():
     async def run():
         s, _ = local_session()
@@ -1634,6 +1661,7 @@ def test_live_missing_key_keeps_session_available_for_retry(monkeypatch, capsys)
             assert event.args == ("live.state",) and event.kwargs["on"] is False
             assert event.kwargs["provider"] == spec
             assert "GEMINI_API_KEY" in event.kwargs["error"]
+            assert event.kwargs["error"].startswith("Live needs a Gemini API key: add one in Settings > Models")
             await s.receive(json.dumps({"type": "live.start", "data": {}}))
             assert s.live is not None
         finally:
