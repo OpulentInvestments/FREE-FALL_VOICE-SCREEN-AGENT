@@ -214,32 +214,4 @@ struct FrameGateDriftTests {
         #expect(gate.feed(grid, width: 1280, height: 800) == [0, 0, 1280, 800])
         #expect(gate.changedRects == nil)
     }
-
-    /// #3212 through the capturer's own sampling: wherever the 5x7 light falls
-    /// on the grid, the click beside it goes through, and one on a changed
-    /// 16x16 control in the same place does not.
-    @Test func aBlinkingLightBesideTheTargetIsLetThroughWhereverItIsSampled() {
-        let width = 1280, height = 831
-        var pixels = [UInt8](repeating: 240, count: width * height * 4)
-        func paint(_ x: Int, _ y: Int, _ w: Int, _ h: Int, _ value: UInt8) {
-            for row in y..<(y + h) {
-                for i in (row * width + x) * 4..<(row * width + x + w) * 4 { pixels[i] = value }
-            }
-        }
-        var listed = Set<[Int]>()
-        for (w, h, blocks) in [(5, 7, false), (16, 16, true)] {
-            for y in 400..<406 {
-                var gate = FrameGate()
-                var history = FrameHistory()
-                for (i, value) in [UInt8(240), 40, 240].enumerated() {
-                    paint(600, y, w, h, value)
-                    let rect = gate.feed(FrameGate.grid(bytes: pixels, width: width, height: height, bytesPerRow: width * 4), width: width, height: height)
-                    history.record(seq: UInt32(i + 1), ts: Double(i), changedRect: rect, changedRects: gate.changedRects)
-                    if i == 1, !blocks { listed.formUnion((gate.changedRects ?? []).map { [$0[2], $0[3]] }) }
-                }
-                #expect(history.isStale(seq: 1, now: 9, point: (616 + w, y + h + 15)) == blocks, "\(w)x\(h) at y \(y)")
-            }
-        }
-        #expect(listed.contains { $0[1] < 8 } && listed.contains { $0[1] >= 10 })  // one row of samples, and two
-    }
 }

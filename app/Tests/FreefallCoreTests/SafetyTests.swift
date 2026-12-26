@@ -175,51 +175,45 @@ import Testing
         #expect(h.isStale(seq: 1, now: 2.0))
     }
 
-    /// Frame 2, 3, ... changed the listed areas; the click was planned on frame 1.
-    func stale(_ point: (x: Int, y: Int), _ frames: [[Int]]...) -> Bool {
+    /// A click planned on frame 1, then one frame in which `areas` changed.
+    /// `box` is the box around them unless given.
+    func stale(_ point: (x: Int, y: Int), _ areas: [[Int]], box: [Int]? = nil) -> Bool {
+        let x = areas.map { $0[0] }.min()!, y = areas.map { $0[1] }.min()!
+        let around = [x, y, areas.map { $0[0] + $0[2] }.max()! - x, areas.map { $0[1] + $0[3] }.max()! - y]
         var h = FrameHistory()
         h.record(seq: 1, ts: 0, changedRect: nil)
-        for (i, rects) in frames.enumerated() {
-            let x = rects.map { $0[0] }.min()!, y = rects.map { $0[1] }.min()!
-            let box = [x, y, rects.map { $0[0] + $0[2] }.max()! - x, rects.map { $0[1] + $0[3] }.max()! - y]
-            h.record(seq: UInt32(i + 2), ts: Double(i) / 10 + 0.1, changedRect: box, changedRects: rects)
-        }
+        h.record(seq: 2, ts: 1, changedRect: box ?? around, changedRects: areas)
         return h.isStale(seq: 1, now: 9, point: point)
     }
 
     static let farClock = [1180, 700, 40, 12]
 
-    /// The deciding case in the review of #2890: 15 px away on a diagonal,
-    /// outside the row and the column.
-    @Test func aControlThatChangedBesideTheTargetMakesItStale() {
+    /// The cases from the review of #2890. Main refuses all of them.
+    @Test func changesBesideTheTargetOrItsRowAndColumnMakeItStale() {
         #expect(stale((100, 100), [[115, 115, 10, 10]]))
-        #expect(stale((100, 100), [[115, 115, 10, 10], Self.farClock]))
-        #expect(stale((100, 100), [[140, 140, 16, 16], Self.farClock]))
-        // pieces of one change, in one frame or over several
-        #expect(stale((100, 100), [[115, 115, 5, 5], [125, 125, 5, 5]]))
-        #expect(stale((100, 100), [[115, 115, 5, 5]], [[120, 115, 5, 5]], [[125, 115, 5, 5]]))
-        #expect(stale((100, 100), [[115, 115, 5, 15]]))
-        // two lights near the target are not one speck
-        #expect(stale((100, 100), [[115, 115, 5, 5], [70, 70, 5, 5]]))
+        #expect(stale((100, 100), [[115, 115, 9, 9]]))
+        #expect(stale((100, 100), [[140, 140, 5, 5]]))
+        #expect(stale((100, 100), [[140, 140, 5, 5], Self.farClock]))
+        let corners = [[0, 0, 40, 40], [1240, 760, 40, 40]]
+        #expect(!stale((640, 400), corners))
+        for change in [[940, 413, 160, 12], [940, 416, 160, 12], [940, 376, 160, 12], [652, 100, 12, 20]] {
+            #expect(stale((640, 400), corners + [change]), "\(change)")
+        }
     }
 
-    /// #3212, frame pixels from the report: in Gmail's dark theme a 5x7 light
-    /// blinks above and left of Compose, alone or while something far away changes.
-    @Test func aBlinkingLightNearTheTargetDoesNotMakeItStale() {
-        let light = [105, 73, 5, 7], compose = (x: 126, y: 95)
-        #expect(!stale(compose, [light]))
-        #expect(!stale(compose, [light, Self.farClock]))
-        #expect(!stale(compose, [light], [light], [light, Self.farClock], [light]))
-        #expect(stale((107, 76), [light]))  // on the light
-        #expect(stale((107, 95), [light]))  // below it, in its column
-        // The capturer listed no areas: the box and its wide margin decide.
-        var h = FrameHistory()
-        h.record(seq: 1, ts: 0, changedRect: nil)
-        h.record(seq: 2, ts: 1, changedRect: light)
-        #expect(h.isStale(seq: 1, now: 9, point: compose))
+    @Test func areasThatDoNotFillTheBoxLeaveTheDecisionToTheBox() {
+        #expect(stale((640, 400), [[0, 0, 40, 40], [1240, 0, 40, 40]], box: [0, 0, 1280, 800]))
+        #expect(stale((640, 400), [[600, 360, 5, 5]], box: [600, 360, 80, 80]))
     }
 
-    /// The other Gmail case in the review: the avatar and the Inbox count
+    /// Known limit, as on main. Frame pixels from the report in #3212: Gmail's
+    /// dark theme blinks a 5x7 light 16 px left of and 15 px above Compose.
+    @Test func aBlinkingLightBesideTheTargetStillMakesItStale() {
+        #expect(stale((126, 95), [[105, 73, 5, 7]]))
+        #expect(stale((126, 95), [[105, 73, 5, 7], Self.farClock]))
+    }
+
+    /// The Gmail case from the review: the avatar and the Inbox count
     /// change, and the click is on Compose or on the message body. The review
     /// gave no coordinates; these are examples.
     @Test func theAvatarAndTheInboxCountDoNotMakeOtherTargetsStale() {

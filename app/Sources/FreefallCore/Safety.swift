@@ -229,30 +229,27 @@ public struct FrameHistory: Sendable {
     public var latest: Entry? { entries.last }
 
     /// How far from its own row and column a target still counts as touched by
-    /// a listed area, in frame pixels. The capturer samples every 5 px, so a
-    /// change can reach up to 2 px past the area listed for it; 8 leaves 6 more.
-    static let bandMargin = 8
+    /// a listed area, in frame pixels.
+    static let bandMargin = 16
 
-    /// One or two samples of the capturer's grid, which is all a small light
-    /// can change: Gmail's dark theme blinks a 5x7 one 15 px from Compose
-    /// (#3212). Listed as 5x5 or 5x10, by where it falls on the grid. 10x10 is
-    /// four samples and counts as a control.
-    static func isSpeck(width: Int, height: Int) -> Bool {
-        min(width, height) < 10 && max(width, height) < 12
+    /// Whether the separate areas account for the whole box around them.
+    static func cover(_ rects: [[Int]], _ box: [Int]) -> Bool {
+        guard !rects.isEmpty, rects.allSatisfy({ $0.count == 4 && $0[2] > 0 && $0[3] > 0 }) else { return false }
+        let x = rects.map { $0[0] }.min()!, y = rects.map { $0[1] }.min()!
+        return box == [x, y, rects.map { $0[0] + $0[2] }.max()! - x, rects.map { $0[1] + $0[3] }.max()! - y]
     }
 
     /// True when the command written against `seq` should be dropped. `point`
     /// is the command's target in frame pixels. Only a frame whose changes come
     /// within `radius` of the target, taken as one box, can make it stale. It
-    /// does when a changed area is in the target's own row or column, or within
-    /// `radius` of the target itself, unless all of those are one speck.
+    /// does when a changed area is within `radius` of the target itself, or in
+    /// the target's own row or column.
     public func isStale(seq: UInt32?, now: Double, point: (x: Int, y: Int)? = nil, radius: Int = 48) -> Bool {
         guard let seq, let base = entries.first(where: { $0.seq == seq }) else { return false }
         guard (now - base.ts) * 1000 > staleMs else { return false }
         let later = entries.filter { $0.seq > seq }
         guard !later.isEmpty else { return false }
         guard let p = point else { return true }
-        var near: (Int, Int, Int, Int)?  // left, top, right, bottom of what changed near the target
         for e in later {
             guard let r = e.changedRect else { return true }  // unknown region: assume it changed
             if r.isEmpty { continue }  // heartbeat: nothing changed since the previous frame
@@ -262,21 +259,11 @@ public struct FrameHistory: Sendable {
 
             // Row and column, not only the point: a list can scroll under
             // identical checkboxes, which leaves the target's own pixels as
-            // they were. With no list of areas the box alone decides.
-            guard let rects = e.changedRects, !rects.isEmpty else { return true }
-            let m = Self.bandMargin
+            // they were. Without areas that add up to the box, the box decides.
+            guard let rects = e.changedRects, Self.cover(rects, r) else { return true }
             for c in rects {
-                guard c.count == 4, c[2] > 0, c[3] > 0 else { return true }
-                if p.x + m >= c[0] && p.x - m <= c[0] + c[2] { return true }
-                if p.y + m >= c[1] && p.y - m <= c[1] + c[3] { return true }
-                guard p.x + radius >= c[0], p.x - radius <= c[0] + c[2],
-                      p.y + radius >= c[1], p.y - radius <= c[1] + c[3] else { continue }
-                // Pieces of one change, or a change that grows over several
-                // frames, count together.
-                let n = near ?? (c[0], c[1], c[0] + c[2], c[1] + c[3])
-                let all = (min(n.0, c[0]), min(n.1, c[1]), max(n.2, c[0] + c[2]), max(n.3, c[1] + c[3]))
-                if !Self.isSpeck(width: all.2 - all.0, height: all.3 - all.1) { return true }
-                near = all
+                let dx = max(c[0] - p.x, p.x - c[0] - c[2], 0), dy = max(c[1] - p.y, p.y - c[1] - c[3], 0)
+                if min(dx, dy) <= Self.bandMargin || max(dx, dy) <= radius { return true }
             }
         }
         return false
