@@ -272,13 +272,35 @@ fn name_is_sensitive(words: &[String], squashed: &str, value: &str) -> bool {
             .any(|w| has(w))
 }
 
+/// A checkbox, radio or switch holding only its on or off state. That
+/// state is what the planner acts on, not a secret, even when the label
+/// names one ("Enable two-factor authentication" = 1). Only state
+/// values count, so a longer value in a toggle role still takes the
+/// sensitive rules below.
+fn toggle_state(el: &Map<String, Value>, value: &str) -> bool {
+    let Some(role) = el.get("role").and_then(Value::as_str) else {
+        return false;
+    };
+    let squashed: String = lower(role).chars().filter(|c| c.is_alphanumeric()).collect();
+    if !["checkbox", "radio", "switch", "toggle"]
+        .iter()
+        .any(|kind| squashed.contains(kind))
+    {
+        return false;
+    }
+    matches!(
+        lower(value).as_str(),
+        "0" | "1" | "on" | "off" | "true" | "false" | "checked" | "unchecked" | "mixed"
+    )
+}
+
 /// Python's `sensitive_value`: a filled secret a plain field is holding.
 pub fn sensitive_value(el: &Map<String, Value>) -> bool {
     let Some(value) = el.get("value").and_then(Value::as_str) else {
         return false;
     };
     let value = value.trim();
-    if value.is_empty() {
+    if value.is_empty() || toggle_state(el, value) {
         return false;
     }
     let own_names: Vec<&str> = OWN_NAME_KEYS
@@ -706,6 +728,7 @@ mod tests {
             ("Authenticator", "482913"),
             ("Account number", "12345678"),
             ("Tax ID", "12-3456789"),
+            ("Tax ID, date of issue", "12-3456789"),
             ("National insurance number", "QQ123456C"),
             ("Driver's license", "D1234567"),
             ("Date of birth", "1990-01-01"),
@@ -766,6 +789,26 @@ mod tests {
         assert!(sensitive_value(&el));
         let el = obj(json!({"title": "Booking reference", "value": "4111111111111111"}));
         assert!(!sensitive_value(&el));
+        // Checkbox, radio and switch states are on or off, not secrets,
+        // even when the label names one. A longer value in a toggle
+        // role still takes the sensitive rules.
+        for (role, value) in [
+            ("AXCheckBox", "1"),
+            ("AXCheckBox", "0"),
+            ("AXRadioButton", "on"),
+            ("AXSwitch", "off"),
+            ("check box", "checked"),
+            ("toggle button", "mixed"),
+        ] {
+            let el = obj(json!({
+                "role": role,
+                "title": "Enable two-factor authentication",
+                "value": value,
+            }));
+            assert!(!sensitive_value(&el), "{role} {value}");
+        }
+        let el = obj(json!({"role": "AXCheckBox", "title": "Tax ID", "value": "12-3456789"}));
+        assert!(sensitive_value(&el));
     }
 
     #[test]

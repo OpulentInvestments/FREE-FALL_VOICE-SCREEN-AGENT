@@ -233,9 +233,9 @@ def _name_is_sensitive(words: list[str], squashed: str, value: str) -> bool:
     ):
         return True
     pairs = list(zip(words, words[1:]))
-    if any(
-        pair in pairs for pair in (("tax", "id"), ("national", "insurance"), ("date", "of"), ("two", "factor"))
-    ) and not (("date", "of") in pairs and "birth" not in words):
+    if any(pair in pairs for pair in (("tax", "id"), ("national", "insurance"), ("two", "factor"))) or (
+        ("date", "of") in pairs and "birth" in words
+    ):
         return True
     if "license" in words and ("driver" in words or "drivers" in words or "driving" in words):
         return True
@@ -258,12 +258,29 @@ def _name_is_sensitive(words: list[str], squashed: str, value: str) -> bool:
     return False
 
 
+def _toggle_state(el: dict, value: str) -> bool:
+    """A checkbox, radio or switch holding only its on or off state.
+    That state is what the planner acts on, not a secret, even when the
+    label names one ("Enable two-factor authentication" = 1). Only
+    state values count, so a longer value in a toggle role still takes
+    the sensitive rules below."""
+    role = el.get("role")
+    if not isinstance(role, str):
+        return False
+    squashed = "".join(ch for ch in role.lower() if ch.isalnum())
+    if not any(kind in squashed for kind in ("checkbox", "radio", "switch", "toggle")):
+        return False
+    return value.lower() in {"0", "1", "on", "off", "true", "false", "checked", "unchecked", "mixed"}
+
+
 def sensitive_value(el: dict) -> bool:
     """True when `el`'s value is a filled secret a plain field is holding."""
     value = el.get("value")
     if not isinstance(value, str) or not value.strip():
         return False
     value = value.strip()
+    if _toggle_state(el, value):
+        return False
     own_names = [el[k] for k in _OWN_NAME_KEYS if isinstance(el.get(k), str) and el[k].strip()]
     names = own_names
     if not names and isinstance(el.get("ancestor"), str) and el["ancestor"].strip():

@@ -174,6 +174,7 @@ def test_sensitive_values_hide_secrets_not_ordinary_fields():
         ("Authenticator", "482913"),
         ("Account number", "12345678"),
         ("Tax ID", "12-3456789"),
+        ("Tax ID, date of issue", "12-3456789"),
         ("National insurance number", "QQ123456C"),
         ("Driver's license", "D1234567"),
         ("Date of birth", "1990-01-01"),
@@ -240,6 +241,21 @@ def test_sensitive_values_hide_secrets_not_ordinary_fields():
     assert "value" not in without_sensitive_value(el)
     el = dict(role="AXTextField", title="Booking reference", value="4111111111111111")
     assert without_sensitive_value(el)["value"] == "4111111111111111"
+    # Checkbox, radio and switch states are on or off, not secrets,
+    # even when the label names one. A longer value in a toggle role
+    # still takes the sensitive rules.
+    for role, value in [
+        ("AXCheckBox", "1"),
+        ("AXCheckBox", "0"),
+        ("AXRadioButton", "on"),
+        ("AXSwitch", "off"),
+        ("check box", "checked"),
+        ("toggle button", "mixed"),
+    ]:
+        el = dict(role=role, title="Enable two-factor authentication", value=value)
+        assert without_sensitive_value(el)["value"] == value, (role, value)
+    el = dict(role="AXCheckBox", title="Tax ID", value="12-3456789")
+    assert "value" not in without_sensitive_value(el)
     # An ax.query result for a secure role loses every text key.
     el = dict(role="AXSecureTextField", title="Password", value="hunter2", x=4)
     assert without_sensitive_value(el) == {"role": "AXSecureTextField", "x": 4}
