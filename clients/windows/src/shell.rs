@@ -17,6 +17,13 @@ use crate::launcher;
 use crate::provider::ImageInput;
 use crate::provider::{self, ChatMessage, ChatProvider, Event};
 use crate::screen_permission::ScreenPermission;
+use crate::voice::{
+    self,
+    commands::{self, Kind},
+    engine::{Engine, Notice},
+    session::{Event as VoiceEvent, State as VoiceState},
+};
+use crate::voice_host;
 use freefall_client_core::backend::Capture;
 use freefall_client_core::backend::{Accessibility, AxAction, Input};
 use freefall_client_core::plan::PlannedEvent;
@@ -43,6 +50,9 @@ use windows::{
     Win32::{
         Foundation::{E_POINTER, ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, RECT, WPARAM},
         Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmFlush, DwmSetWindowAttribute},
+        System::RemoteDesktop::{
+            NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+        },
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree},
             LibraryLoader::GetModuleHandleW,
@@ -73,6 +83,12 @@ const CONTROL_TIMER: usize = 4;
 /// The task waiting for its app to open: `(task, window, from_prompt)`.
 static CHAIN: std::sync::Mutex<Option<(String, Option<isize>, bool)>> = std::sync::Mutex::new(None);
 const WM_ADD_FOLDER: u32 = WM_APP + 10;
+/// Handle what was said, outside any borrow of the state.
+const WM_VOICE: u32 = WM_APP + 11;
+static SAID: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+const WM_SESSION_CHANGE: u32 = 0x02B1; // WM_WTSSESSION_CHANGE
+const SESSION_LOCK: usize = 7;
+const SESSION_UNLOCK: usize = 8;
 const ERROR_TIMER: usize = 2;
 const AUTH_TIMER: usize = 3;
 const PROMPT_SIZE: (i32, i32) = (420, 230);
@@ -84,6 +100,11 @@ const SETTINGS: usize = 3;
 const TOGGLE_ORB: usize = 4;
 const PAUSE: usize = 5;
 const EXIT: usize = 6;
+const TALK: usize = 9;
+const END_TALK: usize = 10;
+const WAKE_WORD: usize = 11;
+const MUTE: usize = 12;
+const HUSH: usize = 13;
 
 fn capture_token_current(epoch: &AtomicU64, token: u64) -> bool {
     epoch.load(Ordering::SeqCst) == token
@@ -122,6 +143,7 @@ enum Reply {
         result: Result<Option<String>, String>,
     },
     ComputerFinished(u64, u64, Result<String, String>),
+    Voice(Notice),
 }
 
 struct PendingComputer {
@@ -187,6 +209,14 @@ struct App {
     restore_main: bool,
     /// The window in use before the prompt opened.
     previous: isize,
+    voice: Option<Engine>,
+    voice_state: VoiceState,
+    /// The microphone is open right now.
+    microphone: bool,
+    /// A spoken request whose reply is being read out: the number of messages
+    /// before it, and the reply length last passed on.
+    voice_reply: Option<(usize, usize)>,
+    locked: bool,
 }
 
 #[derive(Clone)]
@@ -297,8 +327,117 @@ fn open_main() {
     }
 }
 
+/// Passes the reply to a spoken request on to the voice, as it arrives.
+fn voice_sync(app: &mut App) {
+    let Some((mark, sent)) = app.voice_reply else { return };
+    let waiting = app.pending.is_some()
+        || app.control_awaiting
+        || APPROVING.get()
+        || CONTROL_APPROVING.get()
+        || ROUTE.lock().is_ok_and(|r| r.is_some())
+        || CHAIN.lock().is_ok_and(|c| c.is_some());
+    let finished = !app.chat.is_busy() && !waiting;
+    let mut text = app.chat.reply_after(mark).to_string();
+    if finished && text.is_empty() && app.failed {
+        text = "Sorry, that did not work. The details are on screen.".into();
+    }
+    if finished {
+        app.voice_reply = None;
+    } else if text.len() == sent {
+        return;
+    } else {
+        app.voice_reply = Some((mark, text.len()));
+    }
+    voice_host::send(VoiceEvent::Reply { text, finished });
+}
+
+fn voice_status(app: &App) -> serde_json::Value {
+    serde_json::json!({
+        "type":"voice",
+        "state":app.voice_state.name(),
+        "microphone":app.microphone,
+        "wake":app.settings.voice.wake,
+        "spoken":app.settings.voice.spoken,
+        "phrase":app.settings.voice.phrase,
+    })
+}
+
+/// Runs what was said, the same way as if it had been typed.
+fn voice_submit(hwnd: HWND) {
+    let Some(text) = SAID.lock().ok().and_then(|mut s| s.take()) else {
+        return;
+    };
+    let mut ready = false;
+    with_app(|app| {
+        ready = !app.chat.is_busy() && !app.capturing && !app.paused && app.pending.is_none();
+        if ready {
+            app.voice_reply = Some((app.chat.turn_count(), 0));
+        }
+    });
+    if !ready || APPROVING.get() || CONTROL_APPROVING.get() {
+        voice_host::send(VoiceEvent::Reply {
+            text: "I am still working on the last request.".into(),
+            finished: true,
+        });
+        return;
+    }
+    let kind = match commands::kind(&text) {
+        Kind::Send => "send",
+        Kind::Screen => "inspect",
+        Kind::Computer => "computer",
+    };
+    let request = serde_json::json!({"type":kind,"text":text}).to_string();
+    page_message(hwnd, &request, false);
+    refresh_orb();
+}
+
+fn voice_notice(app: &mut App, hwnd: HWND, notice: Notice) -> Vec<Action> {
+    match notice {
+        Notice::Status { state, microphone } => {
+            app.voice_state = state;
+            app.microphone = microphone;
+            with_ui(|ui| {
+                // The open microphone is always on show, orb setting or not.
+                floating::show_orb(ui.orb, (app.settings.orb || microphone) && !app.capturing);
+                floating::set_microphone(hwnd, ui.orb, microphone);
+            });
+            vec![Action::Emit(voice_status(app))]
+        }
+        Notice::Submit(text) => {
+            if let Ok(mut said) = SAID.lock() {
+                *said = Some(text);
+                // SAFETY: posting to our own window.
+                let _ = unsafe { PostMessageW(Some(hwnd), WM_VOICE, WPARAM(0), LPARAM(0)) };
+            }
+            vec![]
+        }
+        Notice::CancelReply => {
+            app.voice_reply = None;
+            if let Ok(mut route) = ROUTE.lock() {
+                *route = None;
+            }
+            if let Ok(mut chain) = CHAIN.lock() {
+                *chain = None;
+            }
+            app.pending = None;
+            app.chat.handle(r#"{"type":"stop"}"#, &mut app.host)
+        }
+        Notice::CloseApp => {
+            // SAFETY: our own window.
+            let _ = unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+            vec![]
+        }
+        Notice::Message(text) => vec![Action::Emit(serde_json::json!({"type":"notice","text":text}))],
+    }
+}
+
+fn pause_voice(app: &App) {
+    voice_host::send(VoiceEvent::Paused(app.paused || app.locked));
+}
+
 fn refresh_orb() {
     with_app(|app| {
+        voice_sync(app);
         let mut prompt_open = false;
         with_ui(|ui| prompt_open = visible(ui.prompt.hwnd));
         let state = Orb::from_facts(Facts {
@@ -315,6 +454,7 @@ fn refresh_orb() {
                 .is_some(),
             control_awaiting: app.control_awaiting || CONTROL_APPROVING.get(),
             control_executing: app.control_executing,
+            voice: app.voice_state,
         });
         with_ui(|ui| floating::set_orb(ui.orb, state));
     });
@@ -1523,6 +1663,7 @@ fn drain(app: &mut App, hwnd: HWND) {
                 actions.push(Action::Emit(desktop_state(app)));
                 actions
             }
+            Reply::Voice(notice) => voice_notice(app, hwnd, notice),
         };
         perform(app, hwnd, actions);
     }
@@ -1530,6 +1671,12 @@ fn drain(app: &mut App, hwnd: HWND) {
 
 /// The shortcut or the orb.
 fn activate(hwnd: HWND) {
+    let mut speaking = false;
+    with_app(|app| speaking = app.voice_state == VoiceState::Speaking);
+    if speaking {
+        voice_host::send(VoiceEvent::Hush);
+        return;
+    }
     let mut executing = false;
     with_app(|app| executing = app.control_executing);
     if executing {
@@ -1692,7 +1839,9 @@ fn approve_inspection(hwnd: HWND) {
     refresh_orb();
     let mut asker = hwnd;
     with_ui(|ui| asker = if from_prompt { ui.prompt.hwnd } else { ui.main.hwnd });
+    voice_host::confirm("Please approve on screen. Primus wants to capture your screen.");
     let duration = screen_approval_dialog(asker);
+    voice_host::confirmed();
     APPROVING.set(false);
     with_app(|app| {
         let Some(duration) = duration else {
@@ -1772,6 +1921,9 @@ fn approve_computer_inspection(hwnd: HWND) {
     let mut granted = false;
     let mut from_prompt = false;
     with_app(|app| (granted, from_prompt) = (control_granted(app), app.from_prompt));
+    if !granted {
+        voice_host::confirm("Please approve on screen. Primus wants to look at your apps.");
+    }
     let mut approved = granted
         || unsafe {
             MessageBoxW(
@@ -1797,6 +1949,7 @@ fn approve_computer_inspection(hwnd: HWND) {
         }
     }
     CONTROL_APPROVING.set(false);
+    voice_host::confirmed();
     if !approved {
         with_app(|app| {
             finish_computer_error(
@@ -1911,6 +2064,9 @@ fn approve_computer_plan(hwnd: HWND) {
     // An unconfirmed last step is always shown, so nothing is done twice.
     let mut granted = false;
     with_app(|app| granted = control_granted(app) && !pending.task.unsure);
+    if !granted {
+        voice_host::confirm("Please check the plan on screen, and click to approve it.");
+    }
     let approved = granted
         || unsafe {
             MessageBoxW(
@@ -1931,6 +2087,7 @@ fn approve_computer_plan(hwnd: HWND) {
                 "This step may have an important effect:\n\n{}\n\nAllow this consequential action?",
                 step_description(step, &pending.elements)
             );
+            voice_host::confirm("Please confirm on screen. This step may have an important effect.");
             if unsafe {
                 MessageBoxW(
                     None,
@@ -1941,6 +2098,7 @@ fn approve_computer_plan(hwnd: HWND) {
             } != IDOK
             {
                 CONTROL_APPROVING.set(false);
+                voice_host::confirmed();
                 with_app(|app| {
                     decline_computer(
                         app,
@@ -1956,6 +2114,7 @@ fn approve_computer_plan(hwnd: HWND) {
         }
     }
     CONTROL_APPROVING.set(false);
+    voice_host::confirmed();
     if !approved {
         with_app(|app| {
             decline_computer(
@@ -2126,6 +2285,18 @@ fn desktop_state(app: &App) -> serde_json::Value {
         "controlActive":app.control_permission.is_active() || control_granted(app),
         "controlRemaining":app.control_grant.remaining(Instant::now(),SystemTime::now()).unwrap_or_default().as_secs(),
         "controlTarget":app.control_target_name,
+        "voice":{
+            "wake":app.settings.voice.wake,
+            "phrase":app.settings.voice.phrase,
+            "sensitivity":app.settings.voice.sensitivity_name(),
+            "microphone":app.settings.voice.microphone,
+            "voice":app.settings.voice.voice,
+            "rate":app.settings.voice.rate,
+            "spoken":app.settings.voice.spoken,
+            "followUp":app.settings.voice.follow_up,
+            "recognizer":app.settings.voice.recognizer_name(),
+            "bargeIn":app.settings.voice.barge_in_name(),
+        },
     })
 }
 
@@ -2133,7 +2304,7 @@ fn desktop_state(app: &App) -> serde_json::Value {
 fn keep_settings(app: &App) {
     let saved = save_settings(&app.settings);
     with_ui(|ui| {
-        floating::show_orb(ui.orb, app.settings.orb && !app.capturing);
+        floating::show_orb(ui.orb, (app.settings.orb || app.microphone) && !app.capturing);
         post(&ui.main, &desktop_state(app));
         if let Err(e) = saved {
             post(&ui.main, &serde_json::json!({"type":"notice","text":e}));
@@ -2181,6 +2352,37 @@ fn change_desktop(hwnd: HWND, request: &serde_json::Value) {
                 &serde_json::json!({"type":"notice","text":"Computer-control permission revoked. The current task was stopped."}),
             );
         }
+        if let Some(changes) = request["voice"].as_object() {
+            for (name, key) in [
+                ("wake", "voice_wake"),
+                ("phrase", "voice_phrase"),
+                ("sensitivity", "voice_sensitivity"),
+                ("microphone", "voice_microphone"),
+                ("voice", "voice_name"),
+                ("rate", "voice_rate"),
+                ("spoken", "voice_spoken"),
+                ("followUp", "voice_follow_up"),
+                ("recognizer", "voice_recognizer"),
+                ("bargeIn", "voice_barge_in"),
+            ] {
+                let value = match changes.get(name) {
+                    Some(serde_json::Value::Bool(on)) => if *on { "on" } else { "off" }.to_string(),
+                    Some(serde_json::Value::String(text)) => text.clone(),
+                    Some(serde_json::Value::Number(n)) => n.to_string(),
+                    _ => continue,
+                };
+                if name == "phrase" && voice::valid_phrase(&value).is_none() {
+                    emit(
+                        app,
+                        &serde_json::json!({"type":"notice","text":"The wake phrase needs two to four plain words, such as \"Hey Primus\"."}),
+                    );
+                    continue;
+                }
+                app.settings.voice.read(key, &value);
+            }
+            voice_host::send(VoiceEvent::Settings(app.settings.voice.clone()));
+            emit(app, &voice_status(app));
+        }
         if let Some(activation) = request["activation"].as_str() {
             app.settings.open_main = activation == "main";
         }
@@ -2210,12 +2412,38 @@ fn change_desktop(hwnd: HWND, request: &serde_json::Value) {
 
 fn show_menu(hwnd: HWND) {
     let (mut orb, mut paused) = (true, false);
-    with_app(|app| (orb, paused) = (app.settings.orb, app.paused));
+    let (mut wake, mut spoken, mut talking) = (false, true, false);
+    with_app(|app| {
+        (orb, paused) = (app.settings.orb, app.paused);
+        (wake, spoken) = (app.settings.voice.wake, app.settings.voice.spoken);
+        talking = !matches!(app.voice_state, VoiceState::Off | VoiceState::Standby);
+    });
     // The menu runs its own message loop, so the state must not be borrowed.
     let chosen = floating::menu(
         hwnd,
         &[
             (OPEN, "Open Primus", true),
+            (TALK, "Talk to Primus", !paused),
+            (END_TALK, "End voice conversation", talking),
+            (HUSH, "Stop speaking", talking),
+            (
+                WAKE_WORD,
+                if wake {
+                    "Turn wake word off"
+                } else {
+                    "Turn wake word on"
+                },
+                true,
+            ),
+            (
+                MUTE,
+                if spoken {
+                    "Mute spoken replies"
+                } else {
+                    "Unmute spoken replies"
+                },
+                true,
+            ),
             (INSPECT, "Ask about screen", !paused),
             (7, "Revoke screen authorization", true),
             (8, "Stop computer task and revoke control", true),
@@ -2251,9 +2479,17 @@ fn show_menu(hwnd: HWND) {
         8 => change_desktop(hwnd, &serde_json::json!({"revokeControlAuthorization":true})),
         TOGGLE_ORB => change_desktop(hwnd, &serde_json::json!({"orb":!orb})),
         PAUSE => {
-            with_app(|app| app.paused = !paused);
+            with_app(|app| {
+                app.paused = !paused;
+                pause_voice(app);
+            });
             refresh_orb();
         }
+        TALK => voice_host::send(VoiceEvent::Talk),
+        END_TALK => voice_host::send(VoiceEvent::End),
+        HUSH => voice_host::send(VoiceEvent::Hush),
+        WAKE_WORD => change_desktop(hwnd, &serde_json::json!({"voice":{"wake":!wake}})),
+        MUTE => change_desktop(hwnd, &serde_json::json!({"voice":{"spoken":!spoken}})),
         // SAFETY: our own window.
         EXIT => {
             let _ = unsafe { DestroyWindow(hwnd) };
@@ -2651,6 +2887,22 @@ fn page_message(hwnd: HWND, message: &str, from_prompt: bool) {
             });
             open_main();
         }
+        "voice" if !from_prompt => match request["action"].as_str().unwrap_or_default() {
+            "talk" => voice_host::send(VoiceEvent::Talk),
+            "end" => voice_host::send(VoiceEvent::End),
+            "hush" => voice_host::send(VoiceEvent::Hush),
+            _ => {}
+        },
+        "voiceDevices" if !from_prompt => with_app(|app| {
+            emit(
+                app,
+                &serde_json::json!({
+                    "type":"voiceDevices",
+                    "microphones":crate::win::audio::devices(),
+                    "voices":crate::win::tts::voices(),
+                }),
+            );
+        }),
         "folders" if !from_prompt => with_app(|app| emit(app, &folder_list())),
         // Posted: a modal box must not open inside the page's callback.
         "addFolder" if !from_prompt => {
@@ -2681,6 +2933,7 @@ fn page_message(hwnd: HWND, message: &str, from_prompt: bool) {
             let actions = app.chat.handle(message, &mut app.host);
             perform(app, hwnd, actions);
             emit(app, &desktop_state(app));
+            emit(app, &voice_status(app));
         }),
         "stop" => with_app(|app| {
             let actions = app.chat.handle(message, &mut app.host);
@@ -2714,6 +2967,12 @@ extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 let _ = unsafe { ShowWindow(ui.prompt.hwnd, SW_HIDE) };
             });
             provider::cancel();
+            // Outside the borrow: this waits for the microphone to close.
+            let mut voice = None;
+            with_app(|app| voice = app.voice.take());
+            drop(voice);
+            // SAFETY: registered for this window at start.
+            let _ = unsafe { WTSUnRegisterSessionNotification(h) };
             with_app(|app| {
                 app.capture_epoch.fetch_add(1, Ordering::SeqCst);
                 app.screen_permission.revoke();
@@ -2770,6 +3029,14 @@ extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         WM_APPROVE_PLAN => approve_computer_plan(h),
         WM_CHAIN => continue_chain(h),
         WM_ROUTE => continue_route(h),
+        WM_VOICE => voice_submit(h),
+        WM_SESSION_CHANGE if !is_prompt && (w.0 == SESSION_LOCK || w.0 == SESSION_UNLOCK) => {
+            // A locked computer is not listened to.
+            with_app(|app| {
+                app.locked = w.0 == SESSION_LOCK;
+                pause_voice(app);
+            });
+        }
         WM_TIMER if w.0 == CONTROL_TIMER => {
             let mut expired = false;
             with_app(|app| {
@@ -2971,6 +3238,19 @@ fn listen(owner: HWND, view: &ICoreWebView2, from_prompt: bool) -> windows::core
                 args.TryGetWebMessageAsString(&mut raw)?;
                 let message = raw.to_string().unwrap_or_default();
                 CoTaskMemFree(Some(raw.0.cast()));
+                let kind = serde_json::from_str::<serde_json::Value>(&message)
+                    .ok()
+                    .and_then(|m| m["type"].as_str().map(String::from))
+                    .unwrap_or_default();
+                if ["send", "inspect", "computer", "stop", "new", "open", "delete", "cancel"].contains(&kind.as_str()) {
+                    with_app(|app| app.voice_reply = None);
+                    voice_host::send(VoiceEvent::Hush);
+                    // A spoken request still being answered is over.
+                    voice_host::send(VoiceEvent::Reply {
+                        text: String::new(),
+                        finished: true,
+                    });
+                }
                 page_message(HWND(window as *mut _), &message, from_prompt);
                 Ok(())
             })),
@@ -3124,6 +3404,11 @@ fn start() -> Result<(), String> {
                 capturing: false,
                 restore_main: false,
                 previous: 0,
+                voice: None,
+                voice_state: VoiceState::Off,
+                microphone: false,
+                voice_reply: None,
+                locked: false,
             })
         });
         main.view.NavigateToString(&HSTRING::from(PAGE)).map_err(fail)?;
@@ -3137,6 +3422,21 @@ fn start() -> Result<(), String> {
         });
         reveal(&main, SW_SHOW);
         focus(&main);
+        let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
+        let window = hwnd.0 as usize;
+        with_app(|app| {
+            let tx = app.tx.clone();
+            let started = voice_host::start(app.settings.voice.clone(), load_model, move |notice| {
+                if tx.send(Reply::Voice(notice)).is_ok() {
+                    // SAFETY: posting to a closed window only fails.
+                    let _ = PostMessageW(Some(HWND(window as *mut _)), WM_PROVIDER, WPARAM(0), LPARAM(0));
+                }
+            });
+            match started {
+                Ok(engine) => app.voice = Some(engine),
+                Err(e) => log(&format!("voice could not start: {e}")),
+            }
+        });
         if let Some(e) = shortcut_error {
             MessageBoxW(Some(hwnd), &HSTRING::from(e), w!("Primus"), MB_OK | MB_ICONWARNING);
         }

@@ -56,6 +56,7 @@ impl Host for FileHost<'_> {
         if self.stopped() {
             return false;
         }
+        crate::voice_host::confirm(&format!("Please confirm on screen. {title}."));
         // SAFETY: both strings live for the call. No owner: this thread has
         // no window, and the box stays on top.
         let answer = unsafe {
@@ -66,6 +67,7 @@ impl Host for FileHost<'_> {
                 MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND,
             )
         };
+        crate::voice_host::confirmed();
         // Stop pressed while the box was open wins over OK.
         answer == IDOK && !self.stopped()
     }

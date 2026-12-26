@@ -34,6 +34,7 @@ pub mod hooks;
 pub mod keys;
 pub mod launcher;
 pub mod uia;
+pub mod voice;
 pub mod winlist;
 
 #[cfg(windows)]
@@ -45,6 +46,8 @@ pub mod provider;
 pub mod screen_permission;
 #[cfg(windows)]
 pub mod shell;
+#[cfg(windows)]
+mod voice_host;
 #[cfg(windows)]
 pub mod win;
 

@@ -141,3 +141,22 @@ def test_rate_limit_and_network_failures_are_reported_without_secrets():
 
 async def _collect(events):
     return [event async for event in events]
+
+
+def test_a_recording_is_sent_inline_as_audio():
+    wav = b"RIFF" + bytes(4) + b"WAVE" + bytes(36)
+    _, _, _, media = parse_request(request(audio={"data": base64.b64encode(wav).decode()}))
+    payload = build_payload([Message("user", "Transcribe")], media, 512, None)
+    assert payload["contents"][-1]["parts"][0]["inline_data"] == {
+        "mime_type": "audio/wav", "data": base64.b64encode(wav).decode()
+    }
+
+
+def test_a_malformed_recording_is_refused():
+    for bad in ({"data": "!!"}, {"data": base64.b64encode(b"not audio").decode()}, "text"):
+        try:
+            parse_request(request(audio=bad))
+        except ValueError as error:
+            assert "recording" in str(error)
+        else:
+            raise AssertionError(bad)

@@ -23,11 +23,24 @@ from .providers.gemini import GeminiProvider
 
 MAX_INPUT = 16 * 1024 * 1024
 MAX_IMAGE = 8 * 1024 * 1024
+MAX_AUDIO = 1024 * 1024  # 30 s of 16 kHz mono 16-bit
 MODEL_RE = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")
 
 
 class ChatRequestError(ValueError):
     pass
+
+
+class AudioClip:
+    """One spoken utterance, sent inline for transcription and never stored."""
+
+    mime = "audio/wav"
+
+    def __init__(self, wav: bytes) -> None:
+        self._wav = wav
+
+    def b64(self) -> str:
+        return base64.b64encode(self._wav).decode("ascii")
 
 
 def parse_request(raw: bytes) -> tuple[str, str, list[Message], list[Frame]]:
@@ -76,6 +89,18 @@ def parse_request(raw: bytes) -> tuple[str, str, list[Message], list[Frame]]:
         if not jpeg or len(jpeg) > MAX_IMAGE:
             raise ChatRequestError("screen inspection image is too large")
         images.append(Frame(jpeg=jpeg, width=width, height=height, t=0.0, label="Primus screen inspection"))
+    audio = obj.get("audio")
+    if audio is not None:
+        data = audio.get("data") if isinstance(audio, dict) else None
+        if not isinstance(data, str) or len(data) > ((MAX_AUDIO + 2) // 3) * 4:
+            raise ChatRequestError("the recording is too large or malformed")
+        try:
+            wav = base64.b64decode(data, validate=True)
+        except (binascii.Error, ValueError):
+            raise ChatRequestError("the recording is malformed") from None
+        if images or len(wav) < 44 or wav[:4] != b"RIFF" or wav[8:12] != b"WAVE":
+            raise ChatRequestError("the recording is malformed")
+        images.append(AudioClip(wav))
     return model, key.strip(), messages, images
 
 
