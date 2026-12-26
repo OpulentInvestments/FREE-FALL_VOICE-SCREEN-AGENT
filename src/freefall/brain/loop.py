@@ -1104,6 +1104,9 @@ class Brain:
         self._prev_turn_lines: list[str] | None = None
         self._table0: dict[int, dict] | None = None
         self._still_streak = 0
+        # A client refusal that posted nothing (controls loading, window
+        # raised): the turn is not counted as still.
+        self._turn_control_refresh = False
         self.replans_skipped = 0  # stale-plan checks the element table answered without a frame upload
         # Areas (changed_rect) that changed on their own during this task, not
         # right after an action: a video, a ticker, an animated ad.
@@ -2934,6 +2937,10 @@ class Brain:
                 self.feedback.append(BACKGROUND_OPENED.format(line=cmd.as_written))
         if res.error:
             timing.extra["error"] = res.error
+            if res.error in ("loading_controls", "window_raised"):
+                # Nothing was posted: the client asked for a fresh frame while
+                # the window focused or the browser controls loaded.
+                self._turn_control_refresh = True
             self._not_run(cmd)
             if cmd.verb == "hold" and not self._may_have_sent(cmd, res.error) and cmd.args["key"] not in held:
                 # A failed hold never went down: the gate must not count it as
@@ -4204,6 +4211,10 @@ class Brain:
             # A takeover during the turn is the user acting: as a change.
             self._still_streak = 0
             return False
+        if self._turn_control_refresh:
+            # A refused click that posted nothing while the screen settled:
+            # neither counts as a still turn nor resets the streak.
+            return False
         verbs = [v for v in self._turn_action_verbs if v not in draw.ALL_DRAW_VERBS]
         if verbs and self.cfg.dry_run:
             return False  # its actions post nothing: neither counts nor resets
@@ -4974,6 +4985,7 @@ class Brain:
                 early = asyncio.create_task(self._early_done())
             self._turn_mutated = False
             self._inspected = self._showed = self._refused_turn = False
+            self._turn_control_refresh = False
             self._turn_strokes = self._stroke_points = 0
             self._stroke_capped = False
             self._turn_verbs = set()

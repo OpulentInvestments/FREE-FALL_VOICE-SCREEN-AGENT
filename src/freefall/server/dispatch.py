@@ -1788,7 +1788,6 @@ class SessionBrain(Brain):
             # or blocker (_show_needed). The planner is told nothing about it.
             self._log("say_quiet", before_turn=turn, held=len(sink.held_says))
             sink.held_says = []
-        result = await super()._turn(turn)
         desktop = self.cfg.observe_steps and not self.executor.s.target_app
         hint = await self._visible_controls() if desktop else None
         if desktop:
