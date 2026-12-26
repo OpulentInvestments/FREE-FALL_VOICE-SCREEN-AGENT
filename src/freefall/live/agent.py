@@ -106,6 +106,8 @@ def wikipedia_url_hint(text: str) -> str:
     """
     if "http" in text.lower() or "wikipedia" not in text.lower():
         return ""
+    if "\n" in text.strip():
+        return ""  # an added line would break up a task list
     clean = text.split("\n")[0].strip().rstrip(".!?")
     words = clean.replace("-", " ").replace("–", " ").split()
     idx = next((i for i, w in enumerate(words) if w.lower().strip(".,!?") == "wikipedia"), -1)
@@ -155,8 +157,9 @@ def full_delegate_text(delegated: str, heard: str) -> str:
     # request the voice model wrote itself stays as it is: the transcript can
     # hold several things the user said, and gluing them together gave the
     # planner requests like "how are you ... open the page".
+    # Its line breaks stay too: they are what makes a numbered task list.
     if not heard or not text[0].islower():
-        return text
+        return str(delegated).strip()
     low_text = text.lower()
     parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", heard) if p.strip()]
     for part in reversed(parts):
@@ -170,7 +173,7 @@ def full_delegate_text(delegated: str, heard: str) -> str:
             # through "do".
             if re.search(re.escape(core) + r"(?!\w)", low_part):
                 return part
-    return text
+    return str(delegated).strip()
 
 
 TOOLS = [

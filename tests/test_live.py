@@ -1250,8 +1250,12 @@ def test_cancelling_a_queued_delegate_leaves_the_running_job_alone():
 
 
 def test_delegate_fragment_uses_the_full_heard_sentence_and_url():
-    from freefall.live.agent import full_delegate_text
+    from freefall.live.agent import full_delegate_text, wikipedia_url_hint
 
+    # A task list keeps its lines and gets no extra one.
+    listed = "1. open the One Piece Wikipedia page\n2. open Safari"
+    assert full_delegate_text(listed, "One Piece.") == listed
+    assert wikipedia_url_hint(listed) == ""
     # A clean request is never glued to other things the user said.
     heard = "Bro, hörst du mich? Wie sieht die Arbeit aus. Öffne die One-Piece-Seite in Safari."
     assert full_delegate_text("Öffne die One-Piece-Seite in Safari", heard) == "Öffne die One-Piece-Seite in Safari"
