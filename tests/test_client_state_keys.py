@@ -1,7 +1,7 @@
 """`client.state` keeps only the keys the protocol declares.
 
 $defs/ClientState in protocol/freefall-protocol.v1.json is
-`additionalProperties: false` with eight properties, but nothing validates an
+`additionalProperties: false` with nine properties, but nothing validates an
 inbound event against the schema at runtime (jsonschema appears nowhere in
 src/), and session.py merged the whole payload into Session.state, which is
 never pruned for the life of the session.
