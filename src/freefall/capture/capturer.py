@@ -10,6 +10,7 @@ from PIL import Image
 
 from ..clock import SessionClock
 from ..types import DisplayGeometry, Frame
+from .backends import _autorelease_pool
 from .gate import ChangeGate, encode_jpeg
 from .ring import FrameRing
 
@@ -54,6 +55,8 @@ class Capturer:
         t1 = time.monotonic()
         self.stats["grabs"] += 1
         self.stats["grab_ms"] = round((t1 - t0) * 1000, 1)
+        if self._stop.is_set():
+            return None
         keep, changed, score = self.gate.check(img, t)
         if not keep:
             # The screen still matches the newest kept frame: record that so the
@@ -80,6 +83,8 @@ class Capturer:
             # Where it changed ([] for a heartbeat), as the Mac client reports
             # it: the loop's caret, churn and small-change checks read it.
             frame.meta["changed_rect"] = list(rect)
+        if self._stop.is_set():
+            return None
         self.ring.push(frame)
         if self.on_frame:
             self.on_frame(frame)
@@ -90,7 +95,8 @@ class Capturer:
         while not self._stop.is_set():
             start = time.monotonic()
             try:
-                self.capture_once()
+                with _autorelease_pool():
+                    self.capture_once()
             except Exception as exc:
                 self.stats["errors"] += 1
                 self.last_error = str(exc)
