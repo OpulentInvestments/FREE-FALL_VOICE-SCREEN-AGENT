@@ -1143,7 +1143,6 @@ class Session:
         self.mode = mode or self.mode
         try:
             b = self.brain(provider, decider, planning=True, model=NoModel() if routine else None)
-            await self._add_guide_preferences(b, provider or self.cfg.provider, user)
         except Exception:
             self.mode = previous
             raise
@@ -1157,6 +1156,8 @@ class Session:
         self.current = t.id
         if not routine and user and self.private_capture and "routines" in self.capabilities and not b.cfg.guide:
             b.recording = Recording(t.title, self.target_app)
+        if user and b.cfg.guide:
+            b.guide_provider = provider or self.cfg.provider
         self.job = asyncio.create_task(self.plan(b, t, routine))
         return self.describe(t)
 
@@ -1248,6 +1249,8 @@ class Session:
                 self.planning = b
                 try:
                     if routine is None:
+                        if guide_provider := getattr(b, "guide_provider", None):
+                            await self._add_guide_preferences(b, guide_provider, user=True)
                         result = await b.run(t.title)
                     else:
                         result = await routines.replay(b, routine)

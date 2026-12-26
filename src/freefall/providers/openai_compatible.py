@@ -121,10 +121,10 @@ class OpenAICompatibleProvider:
             if usage:
                 self.timing.input_tokens = usage.get("prompt_tokens")
                 self.timing.output_tokens = usage.get("completion_tokens")
+        self.timing.mark_done()
         # An explicit stop reason takes precedence over a trailing [DONE].
         if finish_reason is not None:
             self.timing.finished = finish_reason == "stop"
-        self.timing.mark_done()
 
 
 def is_ollama(vendor: str, base_url: str) -> bool:

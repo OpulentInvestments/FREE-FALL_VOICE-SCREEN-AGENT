@@ -183,6 +183,49 @@ def test_guide_reads_only_matching_app_preferences_and_rechecks_deletion(tmp_pat
         session.tasks.close()
 
 
+def test_guide_preference_is_read_when_the_user_request_runs(monkeypatch, tmp_path):
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from freefall.brain import RunResult
+    from freefall.chat_profile import GuidePreferences
+    from freefall.server.session import Session
+
+    cfg = Config(provider="fake:demo", decider="fake", data_dir=str(tmp_path))
+    profile = Profile(cfg, "guide")
+    topics = profile.load()
+    topics.current.select_app("Mail")
+    topics.current.selected.pins.put("style", "brief subject")
+    profile.save(topics)
+    cfg._guide_preferences = GuidePreferences(cfg, "guide", "1", "Mail")
+
+    async def exercise():
+        session = Session(cfg, ws=object())
+        session.mode = "guide"
+        session.modes = {"guide"}
+        session.target_app, session.capture_mode = "Mail", "app"
+        session.emit = AsyncMock()
+        seen = []
+
+        async def run(brain, text):
+            seen.append("brief subject" in str(brain.hints))
+            return RunResult("done", summary="ok")
+
+        monkeypatch.setattr("freefall.server.session.SessionBrain.run", run)
+        try:
+            for user, provider in [(True, None), (False, None), (True, "fake:other"), (True, None)]:
+                await session.start("explain the toolbar", user=user, provider=provider)
+                if len(seen) == 3:
+                    topics.current.selected.pins.remove("style")
+                    profile.save(topics)
+                await session.job
+            assert seen == [True, False, False, False]
+        finally:
+            session.tasks.close()
+
+    asyncio.run(exercise())
+
+
 def test_old_profile_remains_readable_and_upgrades_on_save(tmp_path):
     profile = Profile(Config(provider="fake:demo", data_dir=str(tmp_path)), "work")
     profile.load()

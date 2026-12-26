@@ -30,7 +30,8 @@ QUESTION = re.compile(
 # value and must neither invalidate "预算是430元" nor become a saved fact.
 _FIELD_QUESTION = re.compile(
     r"^(?:哪(?:一?个|些)|谁的|(?:which|whose)\s+).{0,48}(?:数据库|\bdatabase\b)|"
-    rf"(?:{_CHANGE}|是|为|在|有|用|：|=)\s*"
+    r"[:：]\s*(?:what(?: time| day)?|when|where|who|which|how much|how many)[.!]*$|"
+    rf"(?:{_CHANGE}|是|为|在|有|用|[:：]|=)\s*"
     r"(?:谁|多少(?:钱|元)?|几点(?:钟)?|几号|(?:周|星期|礼拜)几|哪(?:里|儿|一?[天个种家款位])?|什么时候)"
     r"[啊呀呢吗]?[。.!！]*$",
     re.I,
@@ -194,6 +195,14 @@ _TENTATIVE = re.compile(
     re.I,
 )
 _ASSIGNMENT = re.compile(rf"^(.{{2,48}}?)(?:{_CHANGE}|(?<=地点)在|是|=|：|\s+is\s+)\s*\S", re.I)
+# A short label can introduce a new value without a verb. A colon in
+# a clock time, URL or model ID on its own is not a field separator.
+_COLON_FIELD = re.compile(
+    r"^((?!which\b|whose\b|where\b|who\b|请|我想知道)[\w -]{0,40}?"
+    r"(?:预算|代号|数据库|地点|会议|例会|周会|截止日期|\b(?:budget|codename|database|location|meeting|standup|deadline)))"
+    r"\s*[:：]\s*[^\s。.!！]",
+    re.I,
+)
 _RESCHEDULE = re.compile(r"^(we|i)\s+(?:moved|rescheduled)\s+(?:the\s+)?(.{2,48}?)\s+to\s+\S", re.I)
 
 
@@ -212,7 +221,7 @@ def _field_label(note: str) -> str:
         if not subject.startswith(("my ", "our ", "your ", "their ")):
             subject = f"{owner} {subject}"
         return subject
-    if match := _ASSIGNMENT.match(note) or _DATABASE_CHOICE.fullmatch(note):
+    if match := _COLON_FIELD.match(note) or _ASSIGNMENT.match(note) or _DATABASE_CHOICE.fullmatch(note):
         return match[1]
     return ""
 
@@ -402,7 +411,10 @@ class Recall:
             if not 4 <= len(note) <= MAX_CHARS or _tentative(statement):
                 continue
             if not (
-                STATEMENT.search(statement) or _RESCHEDULE.match(statement) or _DATABASE_CHOICE.fullmatch(statement)
+                STATEMENT.search(statement)
+                or _RESCHEDULE.match(statement)
+                or _DATABASE_CHOICE.fullmatch(statement)
+                or _COLON_FIELD.match(statement)
             ):
                 continue
             if _matches_pin(note, keys):

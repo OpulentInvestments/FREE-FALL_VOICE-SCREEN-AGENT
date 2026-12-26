@@ -257,6 +257,22 @@ I replayed [eight synthetic cases](../tests/test_chat_recall.py) in English and 
 
 All eight `/once` controls per mode kept the original value. Separate checks for a different topic, app, model, paused lookup, one-off lookup and deletion sent no earlier notes. I alternated the two builds over 320 warm lookups per mode and build with two notes each. Median lookup time went from 0.263 to 0.247 ms with keywords and from 1.778 to 1.791 ms with local BGE. These offline timings exclude profile I/O and model responses.
 
+## Corrections written as a label and a value
+
+On [`802393c`](https://github.com/codingfeng-fufu/freefall/commit/802393c872eaafc4ac7aa9be2419336f8b18089f), “设计团队预算: 870元。” could leave the old 430 yuan budget in the prompt. “My travel budget: 650.” could leave the previous budget as the only note. The field matcher now recognizes these short labels with either colon.
+
+I used the [eight English and Chinese corrections](../tests/test_chat_recall.py) either immediately or after the original value left the recent window. I added eight filler exchanges after the correction, reopened the encrypted Windows profile and compared the preview with the messages sent to a fake provider. I also paused recall, purged a replacement while both values were recent and sent the correction through `/once` in separate profiles.
+
+| Per mode | Keyword before → after | Local BGE before → after |
+|---|---:|---:|
+| Old value sent after correction | 16/16 → 0/16 | 16/16 → 0/16 |
+| Only the corrected fact returned | 0/16 → 16/16 | 0/16 → 16/16 |
+| Empty after a paused correction | 0/8 → 8/8 | 0/8 → 8/8 |
+| Empty after purging the correction | 0/8 → 8/8 | 0/8 → 8/8 |
+| Independent fact retrieved on its own question | 40/40 → 40/40 | 40/40 → 40/40 |
+
+All eight one-off corrections preserved the prior fact. Separate checks for a different app, model, topic, one-off query and paused lookup sent no earlier notes. Alternating builds over 320 warm lookups per mode and build gave median times of 0.343 → 0.259 ms for keywords and 1.233 → 1.143 ms for BGE. The corrected index held one fewer fact. Timings exclude profile I/O and generation.
+
 ## Synthetic history
 
 The following statements were entered in order. The assistant response for every seeded turn was `收到。` (acknowledged).

@@ -979,6 +979,77 @@ def test_correction_after_a_period_replaces_only_its_field(
     assert other in sent[-1][-1] and change not in sent[-1][-1]
 
 
+@pytest.mark.parametrize(
+    ("original", "change", "question"),
+    [
+        ("设计团队预算是430元。", "设计团队预算: 870元。", "设计团队预算是多少？"),
+        ("我的差旅预算是280元。", "更正：我的差旅预算: 650元。", "我的差旅预算是多少？"),
+        ("我们的项目代号是青松。", "项目代号: 海棠。", "项目代号是什么？"),
+        ("订单数据库使用 MySQL。", "更正一下，订单数据库: SQLite。", "订单数据库用什么？"),
+        ("Our meeting is Monday.", "Actually, our meeting: Friday.", "When is our meeting?"),
+        ("My travel budget is 270.", "My travel budget: 650.", "What is my travel budget?"),
+        (
+            "Our inventory database is SQLite.",
+            "Correction: our inventory database: PostgreSQL.",
+            "Which database does inventory use?",
+        ),
+        ("Our office location is London.", "Our office location: Rome.", "What is our office location?"),
+    ],
+)
+def test_colon_correction_replaces_the_previous_value(monkeypatch, tmp_path, original, change, question):
+    sent = chat(
+        monkeypatch,
+        tmp_path,
+        ["/recall on", original, *(["next"] * 8), change, *(["next"] * 8), question],
+    )
+    assert original not in sent[9][-1]
+    assert original not in str(sent[-1])
+    assert change in sent[-1][-1]
+
+
+def test_colon_updates_keep_clock_times_and_other_owners_separate():
+    recall = Recall()
+    recall.restore(
+        {"enabled": True, "notes": ["My meeting is Monday.", "Our meeting is Friday.", "My meeting: 10:30."]}
+    )
+    assert recall.notes == ["Our meeting is Friday.", "My meeting: 10:30."]
+    recall.supersede("my meeting")
+    assert recall.notes == ["Our meeting is Friday."]
+    recall.retire("Our meeting: when?", {})
+    recall.retire("Our meeting: when", {})
+    recall.retire("Our meeting: what time", {})
+    recall.retire("Which meeting: planning", {})
+    recall.retire("设计团队预算: 多少", {})
+    recall.retire("If our meeting: Tuesday.", {})
+    recall.retire("Note: 09:30.", {})
+    recall.retire("Visit: https://example.org/", {})
+    recall.retire("Our train arrives at 10:30.", {})
+    assert recall.notes == ["Our meeting is Friday."]
+
+
+def test_purging_a_colon_correction_cannot_resurrect_an_older_note():
+    topic = Conversation(max_turns=2)
+    topic.recall.enabled = True
+    topic.append("Our meeting is Monday. Our budget is 360.", "ok")
+    topic.append("Our meeting: Friday.", "ok")
+    assert topic.purge("Friday") == 1
+    topic.append("next", "ok")
+    topic.append("next", "ok")
+    assert topic.recall.notes == ["Our budget is 360."]
+
+
+def test_paused_colon_correction_drops_the_old_note_without_learning_the_new_one():
+    history = Conversation(max_turns=1)
+    history.recall.enabled = True
+    history.append("Our meeting is Monday. Our database is SQLite.", "ok")
+    history.append("next", "ok")
+    history.recall.enabled = False
+    history.append("Correction: our meeting: Friday.", "ok")
+    history.recall.enabled = True
+    history.append("next", "ok")
+    assert history.recall.notes == ["Our database is SQLite."]
+
+
 def test_correction_in_one_turn_reconciles_on_retirement_and_restore():
     text = "Our budget is 12.50. Correction: our budget is 15.75."
     recall = Recall()
