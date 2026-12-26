@@ -190,6 +190,9 @@ struct FrameGateDriftTests {
             history.record(seq: UInt32(i + 1), ts: Double(i), changedRect: rect, changedRects: gate.changedRects)
         }
         #expect(history.isStale(seq: 2, now: 3, point: (640, 400)))
+        // Outside the box around both changes, the target is still current.
+        #expect(!history.isStale(seq: 2, now: 3, point: (1000, 600)))
+        // So is one inside it, clear of both rows and columns.
         #expect(!history.isStale(seq: 2, now: 3, point: (320, 200)))
     }
 

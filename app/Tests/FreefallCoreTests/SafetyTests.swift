@@ -217,6 +217,18 @@ import Testing
         #expect(h.isStale(seq: 1, now: 3, point: (1200, 436)))  // level with the count
     }
 
+    /// Known limit of the row and column rule: cards reflow, the switch at the
+    /// bottom right looks the same, and only the title and text at the top left
+    /// changed. The box around the reflow refused this click.
+    @Test func aLabelDiagonalFromItsControlIsNotCheckedForTheClick() {
+        let changed = [[416, 316, 70, 14], [416, 340, 180, 12], [416, 516, 70, 14], [840, 316, 70, 14]]
+        var h = FrameHistory()
+        h.record(seq: 1, ts: 0, changedRect: nil)
+        h.record(seq: 2, ts: 1, changedRect: [416, 316, 494, 214], changedRects: changed)
+        #expect(!h.isStale(seq: 1, now: 3, point: (770, 436)))
+        #expect(h.isStale(seq: 1, now: 3, point: (770, 346)))  // a switch level with its label
+    }
+
     @Test func aChangedControlOrAScrolledRowStillMakesTheTargetStale() {
         let far = [1180, 700, 40, 12]
         for changed in [
