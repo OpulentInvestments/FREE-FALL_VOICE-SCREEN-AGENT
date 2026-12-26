@@ -114,6 +114,10 @@ async def response_events(
         yield {"type": "error", "message": str(exc), "status": None}
         return
 
+    if any(isinstance(item, AudioClip) for item in images):
+        # Tells the app this bridge really passes the recording on.
+        yield {"type": "audio"}
+
     try:
         make = provider_factory or (
             lambda selected_model, api_key: GeminiProvider(

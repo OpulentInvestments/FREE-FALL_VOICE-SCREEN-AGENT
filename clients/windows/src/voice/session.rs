@@ -55,6 +55,9 @@ pub enum Event {
     End,
     /// Stop speaking; a follow-up may still be said.
     Hush,
+    /// The user typed or clicked in the window: the voice conversation is over,
+    /// and what was typed is left alone.
+    Typed,
     /// Activation paused or the session locked: the microphone closes.
     Paused(bool),
     SpeechStarted,
@@ -251,6 +254,15 @@ impl Session {
                 self.speakable.mute();
                 self.speak_next(now, &mut out);
             }
+            Event::Typed => {
+                if !matches!(self.state, State::Off | State::Standby | State::MicUnavailable) {
+                    self.hush(now, &mut out);
+                    self.id += 1;
+                    self.detecting = false;
+                    self.awaiting = false;
+                    self.rest();
+                }
+            }
             Event::Paused(paused) => {
                 if paused != self.paused {
                     self.paused = paused;
@@ -359,6 +371,10 @@ impl Session {
                     );
                 }
                 if self.state == State::Confirming {
+                    if !finished {
+                        return out;
+                    }
+                    // Finished without the dialog reporting back.
                     self.state = State::Thinking;
                 }
                 self.speak_next(now, &mut out);
@@ -406,7 +422,7 @@ impl Session {
                     self.id += 1;
                     self.detecting = false;
                     self.talking = false;
-                    self.deadline = None;
+                    self.deadline = (!self.settings.wake).then(|| now + LISTEN);
                     self.state = State::MicUnavailable;
                 }
             }

@@ -54,16 +54,22 @@ fn recognize(recognizer: &ISpRecognizer, samples: &[i16], grammar: Grammar) -> R
         let stream: ISpStream = CoCreateInstance(&SpStream, None, CLSCTX_ALL).map_err(missing)?;
         stream.SetBaseStream(&memory, &WAVE_FORMAT, &format).map_err(missing)?;
 
+        // The input is set while recognition is stopped.
+        recognizer.SetRecoState(SPRST_INACTIVE).map_err(missing)?;
+        recognizer.SetInput(&stream, true).map_err(missing)?;
+        let mut status = SPRECOGNIZERSTATUS::default();
+        recognizer.GetStatus(&mut status).map_err(missing)?;
+        let language = if status.cLangIDs > 0 { status.aLangID[0] } else { 0x409 };
+
         let context = recognizer.CreateRecoContext().map_err(missing)?;
         context.SetNotifyWin32Event().map_err(missing)?;
         let bit = |e: SPEVENTENUM| 1u64 << e.0;
         let wanted = bit(SPEI_RECOGNITION) | bit(SPEI_END_SR_STREAM) | bit(SPEI_RESERVED1) | bit(SPEI_RESERVED2);
         context.SetInterest(wanted, wanted).map_err(missing)?;
         let rules = context.CreateGrammar(1).map_err(missing)?;
-        recognizer.SetInput(&stream, true).map_err(missing)?;
         match grammar {
             Grammar::Phrase(phrase) => {
-                rules.ResetGrammar(0x409).map_err(missing)?;
+                rules.ResetGrammar(language).map_err(missing)?;
                 let mut start = SPSTATEHANDLE::default();
                 rules
                     .GetRule(
@@ -114,6 +120,8 @@ fn recognize(recognizer: &ISpRecognizer, samples: &[i16], grammar: Grammar) -> R
             }
         }
 
+        recognizer.SetRecoState(SPRST_ACTIVE).map_err(missing)?;
+
         let mut heard = Vec::new();
         let until = Instant::now() + Duration::from_secs(20);
         'listening: while Instant::now() < until {
@@ -136,7 +144,8 @@ fn recognize(recognizer: &ISpRecognizer, samples: &[i16], grammar: Grammar) -> R
             }
         }
         let _ = recognizer.SetRecoState(SPRST_INACTIVE);
-        let _ = recognizer.SetRecoState(SPRST_ACTIVE);
+        // Lets go of this utterance's memory.
+        let _ = recognizer.SetInput(None::<&windows::core::IUnknown>, true);
         Ok(heard)
     }
 }
@@ -166,6 +175,15 @@ pub struct WindowsSpeech {
 }
 
 impl WindowsSpeech {
+    fn recognize(&mut self, samples: &[i16], grammar: Grammar) -> Result<Vec<Heard>, String> {
+        let result = recognize(&self.recognizer()?, samples, grammar);
+        if result.is_err() {
+            // A recognizer that failed is replaced next time.
+            self.recognizer = None;
+        }
+        result
+    }
+
     fn recognizer(&mut self) -> Result<ISpRecognizer, String> {
         if let Some(r) = &self.recognizer {
             return Ok(r.clone());
@@ -185,7 +203,7 @@ impl WakeDetector for WindowsSpeech {
             Sensitivity::Medium => 0,
             Sensitivity::High => -1,
         };
-        let heard = recognize(&self.recognizer()?, samples, Grammar::Phrase(phrase))?;
+        let heard = self.recognize(samples, Grammar::Phrase(phrase))?;
         // The words must start with the phrase, not just sound like anything.
         Ok(heard
             .iter()
@@ -195,7 +213,7 @@ impl WakeDetector for WindowsSpeech {
 
 impl SpeechToText for WindowsSpeech {
     fn transcribe(&mut self, samples: &[i16]) -> Result<String, String> {
-        let heard = recognize(&self.recognizer()?, samples, Grammar::Dictation)?;
+        let heard = self.recognize(samples, Grammar::Dictation)?;
         Ok(heard.iter().map(|h| h.text.as_str()).collect::<Vec<_>>().join(" "))
     }
 }

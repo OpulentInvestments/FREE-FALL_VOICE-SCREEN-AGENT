@@ -3244,12 +3244,7 @@ fn listen(owner: HWND, view: &ICoreWebView2, from_prompt: bool) -> windows::core
                     .unwrap_or_default();
                 if ["send", "inspect", "computer", "stop", "new", "open", "delete", "cancel"].contains(&kind.as_str()) {
                     with_app(|app| app.voice_reply = None);
-                    voice_host::send(VoiceEvent::Hush);
-                    // A spoken request still being answered is over.
-                    voice_host::send(VoiceEvent::Reply {
-                        text: String::new(),
-                        finished: true,
-                    });
+                    voice_host::send(VoiceEvent::Typed);
                 }
                 page_message(HWND(window as *mut _), &message, from_prompt);
                 Ok(())

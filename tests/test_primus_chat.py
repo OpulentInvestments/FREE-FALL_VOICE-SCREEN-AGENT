@@ -160,3 +160,16 @@ def test_a_malformed_recording_is_refused():
             assert "recording" in str(error)
         else:
             raise AssertionError(bad)
+
+
+def test_the_bridge_says_it_took_the_recording():
+    class Heard:
+        async def stream(self, messages, *, images, **kwargs):
+            yield "hello"
+
+    async def run():
+        wav = b"RIFF" + bytes(4) + b"WAVE" + bytes(36)
+        raw = request(audio={"data": base64.b64encode(wav).decode()})
+        return [e["type"] async for e in response_events(raw, lambda *_: Heard())]
+
+    assert asyncio.run(run()) == ["audio", "delta", "complete"]

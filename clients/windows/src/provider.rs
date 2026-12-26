@@ -204,12 +204,14 @@ impl GeminiProvider {
             *current = Some(child);
         }
         let mut got_event = false;
+        let mut took_audio = false;
         for line in BufReader::new(output).lines() {
             let line = line.map_err(|_| "Provider connection ended unexpectedly.".to_string())?;
             let value: serde_json::Value =
                 serde_json::from_str(&line).map_err(|_| "Provider returned a malformed response.".to_string())?;
             got_event = true;
             match value["type"].as_str() {
+                Some("audio") if audio.is_some() => took_audio = true,
                 Some("delta") => emit(Event::Delta(value["text"].as_str().unwrap_or_default().to_owned())),
                 Some("complete") => emit(Event::Complete),
                 Some("error") => emit(Event::Error(
@@ -223,6 +225,12 @@ impl GeminiProvider {
             if let Some(mut process) = current.take() {
                 status = process.wait().ok();
             }
+        }
+        if audio.is_some() && got_event && !took_audio {
+            return Err(
+                "The Gemini helper is out of date and cannot take audio. Reinstall it, or use Windows recognition."
+                    .into(),
+            );
         }
         if !got_event {
             return Err(if status.is_some_and(|s| s.success()) {

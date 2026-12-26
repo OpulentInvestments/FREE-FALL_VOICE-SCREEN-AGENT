@@ -133,6 +133,40 @@ session:
 $env:CARGO_TARGET_DIR = "C:\ft"
 ```
 
+## Voice
+
+Click the microphone, or turn on **Listen for the wake word** in Settings
+(off by default) and say "Hey Primus". After a reply you can follow up without
+the wake phrase for a few seconds. Spoken requests go through the same routes,
+permissions and confirmation boxes as typed ones; confirmations are read out
+but answered only by a click. "Stop" or "that's all" ends the conversation,
+"close Primus" quits.
+
+- The wake phrase is found on this computer, by the Windows speech recognizer
+  (it needs a Windows speech language, for example English). Only short
+  stretches of sound are examined.
+- Speech to text is Gemini by default: the recording of what you say after
+  waking is sent, and not stored. The Windows choice stays on this computer
+  and is less accurate.
+- Replies are spoken by the installed Windows voices.
+- While the microphone is open the orb shows a red dot, even if the orb is
+  otherwise hidden. It closes on pause, screen lock and exit.
+
+### Manual checks
+
+1. Start with the wake word off: no red dot, no Windows microphone icon.
+2. Click the microphone, ask a question; it is shown, answered and spoken.
+3. Ask a follow-up without the wake phrase, then stay quiet until standby.
+4. Turn the wake word on, say "Hey Primus", pause, ask. Then in one breath.
+5. Talk normally near the computer for a few minutes; count false wakes.
+6. While it speaks: say "Hey Primus", press the shortcut, click Stop speaking.
+7. Try a screen question and a file deletion by voice: each still needs a click.
+8. Say "stop", then "close Primus".
+9. Pause activation, lock Windows, exit: the microphone closes each time.
+10. Unplug the chosen microphone and plug it back in.
+11. Refuse microphone access in Windows privacy settings and try to talk.
+12. Watch CPU and memory in Task Manager while it waits for the wake word.
+
 ## What each part does
 
 | Part | Windows API | Decisions (tested on any OS) |

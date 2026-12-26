@@ -1,5 +1,6 @@
 // The whole pipeline with a scripted microphone, recognizers and voice.
 use super::*;
+use crate::voice::session::Action;
 use crate::voice::vad::tests::sound;
 use crate::voice::{BargeIn, Microphone};
 use std::collections::VecDeque;
@@ -418,4 +419,40 @@ fn saying_close_primus_asks_to_quit_and_stop_ends_the_talk() {
     thread::sleep(Duration::from_millis(100));
     rig.speak(900);
     rig.until("close", |n| *n == Notice::CloseApp);
+}
+
+#[test]
+fn typing_ends_the_voice_conversation_without_cancelling_anything() {
+    let now = Instant::now();
+    let mut session = Session::default();
+    session.handle(Event::Settings(awake()), now);
+    session.handle(Event::Talk, now);
+    let [Action::Transcribe { id, .. }] = session.handle(Event::Segment(vec![0; 100]), now)[..] else {
+        panic!("not transcribing");
+    };
+    session.handle(
+        Event::Transcribed {
+            id,
+            result: Ok("hello".into()),
+        },
+        now,
+    );
+    assert_eq!(session.state(), State::Thinking);
+    assert!(session.handle(Event::Typed, now).is_empty());
+    assert_eq!(session.state(), State::Standby);
+    let late = Event::Reply {
+        text: "Late.".into(),
+        finished: true,
+    };
+    assert!(session.handle(late, now).is_empty());
+}
+
+#[test]
+fn a_microphone_error_clears_when_nothing_will_retry() {
+    let now = Instant::now();
+    let mut session = Session::default();
+    session.handle(Event::Talk, now);
+    session.handle(Event::MicFailed("denied".into()), now);
+    session.handle(Event::Tick, now + Duration::from_secs(9));
+    assert_eq!(session.state(), State::Off);
 }
