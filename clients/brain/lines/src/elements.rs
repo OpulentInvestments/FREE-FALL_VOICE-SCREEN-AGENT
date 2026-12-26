@@ -43,9 +43,10 @@ pub const TEXT_KEYS: &[&str] = &[
 /// value into the planner prompt.
 pub const SECURE_ROLE_WORDS: &[&str] = &["secure", "password"];
 pub fn secure_role(role: &str) -> bool {
-    // ASCII only, matching Python: the two languages disagree on which
-    // non-ASCII characters count as alphanumeric (U+24B6 and kin), and a
-    // circled letter inside "password" must not split the word.
+    // ASCII first, then lowercase, matching Python: lowercasing first
+    // turns U+0130 and U+212A into ASCII letters that split "password"
+    // in Python but not here, and non-ASCII alphanumerics like U+24B6
+    // must not split the word either.
     let squashed: String = role
         .chars()
         .filter(char::is_ascii_alphanumeric)
@@ -249,7 +250,7 @@ pub fn parse_table(data: &Map<String, Value>) -> Result<ElementTable, &'static s
                 el.insert((*k).into(), Value::String(v));
             }
         }
-        if secure && !SECURE_ROLE_WORDS.iter().any(|w| lower(&role).contains(w)) {
+        if secure && !SECURE_ROLE_WORDS.iter().any(|w| lower(prefix(&role, 64)).contains(w)) {
             // The text is gone, so the name no longer tells the gate this
             // is a password field. Keep the marker: typing still asks.
             el.insert("secure".into(), Value::Bool(true));
@@ -408,6 +409,8 @@ mod tests {
             "password-text",
             "secure text field",
             "pass\u{24b6}word",
+            "pass\u{130}word",
+            "pass\u{212a}word",
         ] {
             let t = parse_table(&obj(json!({
                 "table": "t1", "frame_seq": 3, "frame": [400, 300],
@@ -423,6 +426,22 @@ mod tests {
             assert!(!t.lines("pixels", MAX_ELEMENTS).join(" ").contains("hunter2"), "{role}");
             assert!(!t.state_text(40).contains("hunter2"), "{role}");
         }
+        // A long role is stored at 64 characters. The marker check
+        // reads that same stored role, so a password marker past the
+        // cut still keeps the secure marker.
+        let long_role = format!("{}password", "x".repeat(60));
+        let t = parse_table(&obj(json!({
+            "table": "t1", "frame_seq": 3, "frame": [400, 300],
+            "elements": [
+                {"n": 1, "role": long_role, "title": "Password", "value": "hunter2",
+                 "x": 10, "y": 10, "w": 80, "h": 20},
+            ],
+        })))
+        .unwrap();
+        let el = t.get(1).unwrap();
+        assert_eq!(el["role"], format!("{}pass", "x".repeat(60)), "{el:?}");
+        assert_eq!(el["secure"], Value::Bool(true), "{el:?}");
+        assert!(!el.contains_key("title") && !el.contains_key("value"), "{el:?}");
         // Secure by subrole only: text drops, the secure marker stays so
         // the gate still always asks before typing.
         let t = parse_table(&obj(json!({

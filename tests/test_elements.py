@@ -134,7 +134,16 @@ def test_secure_role_spellings_never_carry_text_into_the_table():
     # The gate reads any role naming a secure or password field as one.
     # The table must drop the text for the same spellings, not only the
     # three exact role names the current clients send.
-    for role in ("AXSecureTextField", "password", "Password", "password-text", "secure text field", "pass\u24b6word"):
+    for role in (
+        "AXSecureTextField",
+        "password",
+        "Password",
+        "password-text",
+        "secure text field",
+        "pass\u24b6word",
+        "pass\u0130word",
+        "pass\u212aword",
+    ):
         secret = dict(
             n=1,
             role=role,
@@ -153,10 +162,16 @@ def test_secure_role_spellings_never_carry_text_into_the_table():
         )
         t = table(secret)
         want = dict(role=role, x=4, y=10, w=80, h=16)
-        if role == "pass\u24b6word":
+        if role in ("pass\u24b6word", "pass\u0130word", "pass\u212aword"):
             want["secure"] = True  # the role alone does not name it for the gate
         assert t.get(1) == want, role
         assert "hunter2" not in " ".join(t.lines()) and "hunter2" not in t.state_text(), role
+    # A long role is stored at 64 characters. The marker check reads
+    # that same stored role, so a password marker past the cut still
+    # keeps secure: true and typing still always asks.
+    long_role = table(dict(n=1, role="x" * 60 + "password", title="Password", value="hunter2", x=4, y=10, w=80, h=16))
+    assert long_role.get(1) == dict(role="x" * 60 + "pass", x=4, y=10, w=80, h=16, secure=True)
+    assert always_ask_target(long_role.get(1)).startswith("credentials")
     by_subrole = table(
         dict(n=1, role="field", subrole="AXSecureTextField", title="Password", value="hunter2", x=4, y=10, w=80, h=16)
     )

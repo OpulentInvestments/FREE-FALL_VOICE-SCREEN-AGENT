@@ -37,10 +37,11 @@ def secure_role(role: object) -> bool:
     """True when an accessibility role names a secure or password field."""
     if not isinstance(role, str):
         return False
-    # ASCII only, matching the Rust port: Python and Rust disagree on
-    # which non-ASCII characters count as alphanumeric (U+24B6 and kin),
-    # and a circled letter inside "password" must not split the word.
-    squashed = "".join(ch for ch in role.lower() if ch.isascii() and ch.isalnum())
+    # ASCII first, then lowercase, matching the Rust port: lowercasing
+    # first turns U+0130 and U+212A into ASCII letters that split
+    # "password" in Python but not in Rust, and non-ASCII alphanumerics
+    # like U+24B6 must not split the word either.
+    squashed = "".join(ch for ch in role if ch.isascii() and ch.isalnum()).lower()
     return any(word in squashed for word in SECURE_ROLE_WORDS)
 
 
@@ -221,7 +222,7 @@ def parse_table(data: dict) -> ElementTable:
             v = _clean_text(e.get(k))
             if v:
                 el[k] = v
-        if secure and not any(w in role.lower() for w in SECURE_ROLE_WORDS):
+        if secure and not any(w in role[:64].lower() for w in SECURE_ROLE_WORDS):
             # The text is gone, so the name no longer tells the gate this
             # is a password field. Keep the marker: typing still asks.
             el["secure"] = True
