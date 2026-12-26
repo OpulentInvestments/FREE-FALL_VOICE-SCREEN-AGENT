@@ -198,6 +198,7 @@ import Testing
         // pieces of one change, in one frame or over several
         #expect(stale((100, 100), [[115, 115, 5, 5], [125, 125, 5, 5]]))
         #expect(stale((100, 100), [[115, 115, 5, 5]], [[120, 115, 5, 5]], [[125, 115, 5, 5]]))
+        #expect(stale((100, 100), [[115, 115, 5, 15]]))
         // two lights near the target are not one speck
         #expect(stale((100, 100), [[115, 115, 5, 5], [70, 70, 5, 5]]))
     }

@@ -233,10 +233,13 @@ public struct FrameHistory: Sendable {
     /// change can reach up to 2 px past the area listed for it; 8 leaves 6 more.
     static let bandMargin = 8
 
-    /// Changes near a target that together stay under this on both sides are a
-    /// blinking light, not a control: Gmail's dark theme blinks a 5x7 one 15 px
-    /// from Compose (#3212).
-    static let speck = 10
+    /// One or two samples of the capturer's grid, which is all a small light
+    /// can change: Gmail's dark theme blinks a 5x7 one 15 px from Compose
+    /// (#3212). Listed as 5x5 or 5x10, by where it falls on the grid. 10x10 is
+    /// four samples and counts as a control.
+    static func isSpeck(width: Int, height: Int) -> Bool {
+        min(width, height) < 10 && max(width, height) < 12
+    }
 
     /// True when the command written against `seq` should be dropped. `point`
     /// is the command's target in frame pixels. Only a frame whose changes come
@@ -272,7 +275,7 @@ public struct FrameHistory: Sendable {
                 // frames, count together.
                 let n = near ?? (c[0], c[1], c[0] + c[2], c[1] + c[3])
                 let all = (min(n.0, c[0]), min(n.1, c[1]), max(n.2, c[0] + c[2]), max(n.3, c[1] + c[3]))
-                if all.2 - all.0 >= Self.speck || all.3 - all.1 >= Self.speck { return true }
+                if !Self.isSpeck(width: all.2 - all.0, height: all.3 - all.1) { return true }
                 near = all
             }
         }
