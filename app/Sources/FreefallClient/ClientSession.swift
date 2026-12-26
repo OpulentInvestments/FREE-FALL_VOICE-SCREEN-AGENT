@@ -143,11 +143,18 @@ public final class ClientSession {
     /// `close()` ran. Unlike `stopped`, which the user's Stop and Escape set
     /// too, it never clears.
     private(set) var closed = false
+    /// Seconds after approving a confirmation pill during which passive pointer
+    /// motion does not count as user takeover (so moving off the `Now` button
+    /// or lifting off the trackpad does not pause the approved action).
+    public static let confirmPointerGrace = 1.5
+    private var ignoreMouseMoveUntil: Double = -.infinity
     private var planning = false
     private var takeoverPending = false
     var acceptsTakeover: Bool {
-        config.interruptsOnInput && !takeoverPending && !stopped &&
-            (planning || busy || !executor.held.isEmpty)
+        guard config.interruptsOnInput, !takeoverPending, !stopped, !closed else { return false }
+        // A pending confirmation only mutes planning: physical input still
+        // takes over (and halts) while a command runs or input is held.
+        return busy || !executor.held.isEmpty || (planning && overlay?.model.confirm == nil)
     }
     var capturer: ScreenCapturer?
     var tap: UserInputTap?
@@ -186,6 +193,36 @@ public final class ClientSession {
     /// running, or a key or mouse button still held. Stop clears all of it.
     public var inputUnfinished: Bool { inFlight != nil || !queue.isEmpty || !executor.held.isEmpty }
     let work = DispatchQueue(label: "freefall.exec")
+    /// Whether `executor.held` was non-empty after the last command on `work`
+    /// (or a stop's release), so the main thread can check held input during
+    /// the confirmation grace window without blocking on `work`.
+    private let heldLock = NSLock()
+    private var heldSnapshotNonEmpty = false
+
+    private func recordHeldSnapshot() {
+        let nonEmpty = !executor.held.isEmpty
+        heldLock.lock()
+        heldSnapshotNonEmpty = nonEmpty
+        heldLock.unlock()
+    }
+
+    private func hasHeldInputForGrace() -> Bool {
+        if busy {
+            // A hold command still running on `work` has not recorded its
+            // snapshot yet: conservatively count it as held.
+            if let line = inFlight?.line, let command = CommandParser.parse(line)?.command {
+                switch command {
+                case .hold, .holdMouse: return true
+                default: break
+                }
+            }
+            heldLock.lock()
+            let nonEmpty = heldSnapshotNonEmpty
+            heldLock.unlock()
+            return nonEmpty
+        }
+        return !work.sync(execute: { executor.held.isEmpty })
+    }
     /// The task whose opens decide where web links go (Executor.openedApp).
     var openedForTask: String?
 
@@ -459,8 +496,8 @@ public final class ClientSession {
             let t = makeTap(clock)
             t.tolerance = config.takeoverTolerance
             t.agentBusy = { [weak self] in self?.acceptsTakeover ?? false }
-            t.onDecision = { [weak self] d, _ in
-                DispatchQueue.main.async { self?.userInput(d) }
+            t.onDecision = { [weak self] d, input in
+                DispatchQueue.main.async { self?.userInput(d, input: input) }
             }
             t.onEscape = { [weak self] in
                 DispatchQueue.main.async { self?.escapePressed() }
@@ -482,7 +519,7 @@ public final class ClientSession {
         overlay?.model.onStop = { [weak self] in self?.userStop() }
         overlay?.model.onLog = { [weak self] line in self?.events.log(line) }
         overlay?.model.onConfirm = { [weak self] id, ok in
-            self?.send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: ok))
+            self?.confirmAnswered(id: id, approved: ok)
         }
         overlay?.drawing.store.onEvent = { [weak self] e in
             guard let self, !self.stopped else { return }
@@ -494,6 +531,7 @@ public final class ClientSession {
     public func close() {
         stopped = true
         closed = true
+        ignoreMouseMoveUntil = -.infinity
         connection.onEvent = nil
         connection.onOpen = nil
         connection.onClose = nil
@@ -871,6 +909,7 @@ public final class ClientSession {
     }
 
     public func resumeInput() {
+        ignoreMouseMoveUntil = -.infinity
         stopped = false
         tap?.resetKillSwitch()
     }
@@ -1879,8 +1918,12 @@ public final class ClientSession {
                 if env.type == EventType.safetyStarted { preview(s) }
                 events.safety(s, env.type == EventType.safetyFinished)
                 // Blocked, or allowed and then not sent after all (stale target,
-                // repeat guard): no click comes, so the Drop goes back now.
-                if s.outcome == "block" || s.withdrawn == true { overlay?.model.cancelPreview() }
+                // repeat guard): no click comes, so the Drop goes back now, and
+                // pointer motion must be able to interrupt the replanning.
+                if s.outcome == "block" || s.withdrawn == true {
+                    overlay?.model.cancelPreview()
+                    ignoreMouseMoveUntil = -.infinity
+                }
                 if s.outcome == "block" { overlay?.model.showError(s.reason ?? "Blocked for safety") }  // showError fits it in 40
             }
         case EventType.confirmRequest:
@@ -1974,7 +2017,21 @@ public final class ClientSession {
         return min(asked, cap)
     }
 
+    func confirmAnswered(id: String, approved: Bool) {
+        if approved {
+            ignoreMouseMoveUntil = max(ignoreMouseMoveUntil, clock.now() + Self.confirmPointerGrace)
+            // The brain's `Working` label may still be on its way: the user
+            // just handed control back to the agent, so explicit input must
+            // be able to take over in this gap.
+            if !stopped, !closed { planning = true }
+        } else {
+            ignoreMouseMoveUntil = -.infinity
+        }
+        send(EventType.confirmReply, ConfirmReply(confirmID: id, approved: approved))
+    }
+
     func confirm(_ r: ConfirmRequest) {
+        ignoreMouseMoveUntil = -.infinity
         if let o = overlay {
             o.model.requestConfirm(id: r.confirm_id, summary: r.summary,
                                    countdown: Self.confirmWait(requested: r.countdown_s, limit: confirmCountdown))
@@ -2263,6 +2320,7 @@ public final class ClientSession {
             // Point and ink: the executor checks the mode (and posts nothing),
             // then the overlay shows it; the ack does not wait for the flight.
             let out = backend.execute(command, mapping: mapping)
+            recordHeldSnapshot()
             if out.ok, case .draw(let d) = command {
                 runDraw(cmd, d, mapping: mapping, element: nil, ticket: ticket)
                 return
@@ -2292,6 +2350,7 @@ public final class ClientSession {
             }
             let out = backend.execute(command, mapping: mapping, confirmed: cmd.confirmed == true,
                                       activate: cmd.activate == true)
+            recordHeldSnapshot()
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 // The one Background line that changes what the keyboard reaches.
@@ -2537,6 +2596,7 @@ public final class ClientSession {
             let out = backend.executeElement(command, node: entry.ref, expected: entry.snapshot, mapping: mapping,
                                              axOnly: cmd.ax_only == true, confirmed: cmd.confirmed == true,
                                              toggle: cmd.toggle == true)
+            recordHeldSnapshot()
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 if out.ok, case .draw(let d) = command, let area = out.area {
@@ -2562,6 +2622,9 @@ public final class ClientSession {
 
     func finish(_ cmd: WireCommand, _ out: ExecOutcome) {
         guard inFlight?.cmd_id == cmd.cmd_id else { return }  // NACKed meanwhile
+        // Locally refused (stale target, focus moved): the brain is replanning,
+        // so pointer motion must be able to interrupt again right away.
+        if !out.ok { ignoreMouseMoveUntil = -.infinity }
         inFlight = nil
         busy = !queue.isEmpty
         lastRanCmd = cmd.cmd_id
@@ -2584,7 +2647,12 @@ public final class ClientSession {
 
     // MARK: - Stop paths
 
-    func userInput(_ d: InputArbiter.Decision) {
+    func userInput(_ d: InputArbiter.Decision, input: ObservedInput? = nil) {
+        // Let the hand leave the Now button (and the trackpad) without pausing
+        // the action the confirmation just approved. Explicit input still stops,
+        // and held input must be released even during the grace window.
+        if d == .interrupt, let input, input.kind == .mouseMove, input.time < ignoreMouseMoveUntil,
+           !hasHeldInputForGrace() { return }
         switch d {
         case .ignore: return
         case .interrupt: halt(nack: .userInput)
@@ -2598,6 +2666,7 @@ public final class ClientSession {
     public func userStop() {
         halt(nack: .escape)
         stopped = true
+        ignoreMouseMoveUntil = -.infinity
         overlay?.model.set(state: .paused, text: Self.stoppedLabel)
     }
 
@@ -2605,6 +2674,7 @@ public final class ClientSession {
 
     /// Cancel pending work, release held input, tell the brain.
     func halt(nack scope: NackScope?) {
+        ignoreMouseMoveUntil = -.infinity
         let interruptPlan = scope == .userInput && config.interruptsOnInput && planning && !takeoverPending
         planning = false
         overlay?.model.cancelPreview()  // nothing previewed runs after a stop
@@ -2623,7 +2693,9 @@ public final class ClientSession {
         generation = UUID()
         let released = work.sync {
             simulation.releaseAll()
-            return executor.releaseAll()
+            let names = executor.releaseAll()
+            recordHeldSnapshot()
+            return names
         }
         guard let scope else { return }
         if interruptPlan || !ids.isEmpty || scope == .escape || !released.isEmpty {
