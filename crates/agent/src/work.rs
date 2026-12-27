@@ -7,12 +7,11 @@ use crate::{
     go::{at_home, host},
     look::sign,
     words::{DOES, LOG_IN, LOOKS_FOR, TOOLBAR, TRIES, TURNS},
-    write::Said,
 };
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
 use xenode_board::Table;
-use xenode_hands::{Done, Halt, Outcome, sentence};
+use xenode_hands::{Done, Halt, Outcome, said, sentence};
 use xenode_lines::listed::{BROWSERS, Order, Point, brief, unclocked, written};
 use xenode_mind::{
     consent, launcher::search_url, onpage, privacy, rows::Row, tongues, window::Window,
@@ -220,27 +219,33 @@ impl Eyes {
         if secret {
             self.desk.hide(&one.text);
         }
-        let came = self.say_it(one).unwrap_or_else(|_| {
-            self.trace("secret", [("code", "fault".into())]);
-            Said::blocked("none", "I could not read this window.")
+        let came = self.say_it(one).unwrap_or_else(|why| {
+            let why = match why {
+                Halt::Stopped => "_Stopped",
+                Halt::Heard => "Heard",
+                Halt::Unexpected { .. } => "_Unexpected",
+                Halt::Fault(_) => "OSError",
+            };
+            self.trace("secret", [("code", why.into())]);
+            Outcome::new("blocked", "I could not read this window.").with("seen", "none")
         });
         self.seals = None;
         self.kept = None;
-        let good = came.status == "done";
-        if !secret && came.seen == "sealed" {
-            self.desk.hide(&one.text); // letters for a password field
+        let good = came.is("done");
+        let part = |name: &str| came.more.get(name).cloned().unwrap_or_default();
+        let mut told = said([("status", came.status.into())]);
+        for name in ["seen", "size", "name", "boxes", "want", "have"] {
+            told.insert(name.into(), part(name));
         }
-        self.emit_all("secret", came.told());
-        let code = if came.seen.is_empty() {
-            "done"
-        } else {
-            &came.seen
-        };
+        let summary = Some(&*came.summary).filter(|text| !text.is_empty());
+        told.insert("summary".into(), summary.into());
+        self.emit_all("secret", told);
+        let seen = part("seen");
+        let code = seen.as_str().unwrap_or("done");
         self.trace("secret", [("code", code.into())]);
-        let place = if came.name.is_empty() {
-            "the place with the cursor".to_owned()
-        } else {
-            format!("the field “{}”", came.name)
+        let place = match part("name").as_str() {
+            None | Some("") => "the place with the cursor".to_owned(),
+            Some(name) => format!("the field “{name}”"),
         };
         self.story.push(if good {
             format!(

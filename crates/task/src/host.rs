@@ -6,6 +6,7 @@ use std::{any::Any, collections::HashSet, sync::Arc, time::Instant};
 use xenode_agent::{Ahead, Beside, Desk, Eyes, LONG, Memo, Start, Ways};
 use xenode_hands::{
     Body, Done, Halt, Line, Outcome, dictate,
+    forms::{Sign, Told},
     input::How,
     named::{self, Wish},
     playing,
@@ -39,7 +40,7 @@ pub struct Host {
 
 /// What can be done in one step.
 const STEPS: &[&str] = &[
-    "press", "note", "add", "point", "drag", "roll", "dictate", "edit",
+    "press", "note", "add", "point", "drag", "roll", "dictate", "edit", "login", "secret",
 ];
 
 /// Who has worked on it, and how much.
@@ -308,6 +309,23 @@ impl Host {
                 pointer.point(&place(&more)?, How::named(&word("how")), &held)
             }
             "drag" => pointer.drag(&place(&more["start"])?, &place(&more["end"])?),
+            // What goes into a field here may be told nowhere
+            "login" => {
+                let order: Sign = serde_json::from_value(more.clone())
+                    .map_err(|_| Halt::Fault("this order cannot be read".into()))?;
+                Hands::new(body.clone(), focus).sign(&order, &|secret| self.desk.hide(secret))
+            }
+            "secret" => {
+                let text = word("text");
+                let told = Told {
+                    what: &word("what"),
+                    place: &word("place"),
+                    text: &text,
+                    sure: more["sure"] == true,
+                };
+                let hide = || self.desk.hide(&text);
+                Hands::new(body.clone(), focus).secret(&told, more["blind"] == true, &hide)
+            }
             _ => pointer.roll(&word("way"), &place(&more)?),
         });
         Ok(if out.is("error") { out } else { routed(out) })

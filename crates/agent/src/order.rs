@@ -2,7 +2,7 @@
 
 use crate::{Drawing, Eyes, Follow, Next, Step, look::sign, on_if};
 use serde_json::json;
-use xenode_hands::{Done, steps::plain};
+use xenode_hands::{Done, forms::code_in, steps::plain};
 use xenode_lines::{
     listed::{BROWSERS, FIELDS, Order, meant, private},
     research,
@@ -691,7 +691,34 @@ impl Eyes {
 
     /// The code out of a message: a chat, a mail, a text message. It is kept here, and the model never sees it.
     pub(crate) fn on_takecode(&mut self) -> Step {
-        self.refuse("take code: no code stands here. Open the message that has it")
+        let (win, world) = (self.t.win.clone(), self.world().clone());
+        let code = || {
+            let rows = world.rows(&win, false)?;
+            let shown: Vec<&str> = rows
+                .iter()
+                .map(|row| &*row.title)
+                .filter(|title| !title.is_empty())
+                .collect();
+            let code = code_in(&shown.join("\n"), true);
+            if code.is_empty() {
+                return Ok(code_in(&world.page_text(&win, 60000)?, true));
+            }
+            Ok::<_, xenode_screen::Unseen>(code)
+        };
+        self.code = code().unwrap_or_default();
+        if self.code.is_empty() {
+            return self.refuse("take code: no code stands here. Open the message that has it");
+        }
+        self.good += 1;
+        self.desk.hide(&self.code);
+        self.tell(
+            format!(
+                "take code: a code with {} digits is kept on this PC. Go to the page that wants it and write enter code",
+                self.code.size()
+            ),
+            true,
+        );
+        Ok(Next::Again)
     }
 
     pub(crate) fn on_entercode(&mut self) -> Step {

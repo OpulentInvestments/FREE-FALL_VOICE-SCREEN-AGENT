@@ -4,9 +4,9 @@ use crate::{
     Eyes, Next, Secret, Step, end, on_if, put_in,
     words::{ANEW, DESTROYS, DIGITS, MAKES, PHONE, REWRITE, SEEKS, THERE},
 };
-use serde_json::{Map, Value};
 use xenode_hands::{
-    Done, Outcome,
+    Done, Line, Outcome,
+    forms::Told,
     input::{CTRL, END, ENTER, ESCAPE},
     steps::{IN_CHATS, plain},
 };
@@ -20,50 +20,6 @@ use xenode_mind::{
     window::Window,
 };
 use xenode_py::{Re, Str, re, re::escape, unique};
-
-/// What came of something that the user has read out. What it was is in none of it.
-#[derive(Clone, Debug, Default)]
-pub struct Said {
-    /// "done", "blocked" or "failed"
-    pub status: &'static str,
-    /// Where it was put, or why not: "blind", "none", "size", …
-    pub seen: String,
-    /// How many letters it had.
-    pub size: usize,
-    /// The field.
-    pub name: String,
-    /// So many small fields, one for each digit.
-    pub boxes: usize,
-    pub want: Option<usize>,
-    pub have: Option<usize>,
-    pub summary: Option<String>,
-}
-
-impl Said {
-    pub fn blocked(seen: &str, summary: &str) -> Said {
-        Said {
-            status: "blocked",
-            seen: seen.into(),
-            summary: Some(summary.into()),
-            ..Said::default()
-        }
-    }
-
-    pub fn told(&self) -> Map<String, Value> {
-        let good = self.status == "done";
-        let some = |one: Value| if good { one } else { Value::Null };
-        xenode_hands::said([
-            ("status", self.status.into()),
-            ("seen", (&*self.seen).into()),
-            ("size", some(self.size.into())),
-            ("name", some((&*self.name).into())),
-            ("boxes", some(self.boxes.into())),
-            ("want", self.want.into()),
-            ("have", self.have.into()),
-            ("summary", self.summary.clone().into()),
-        ])
-    }
-}
 
 /// Whether a text ends in this way, as a pattern sees it.
 fn ends(text: &str, long: bool) -> bool {
@@ -389,20 +345,29 @@ impl Eyes {
         Ok(there.contains(plain(text).bare()))
     }
 
-    /// What the user has read out, into its field or to where the cursor is.
-    pub(crate) fn say_it(&mut self, one: &Secret) -> Done<Said> {
+    /// What the user has read out, into its field or to where the cursor is. What it was is in nothing that comes back.
+    pub(crate) fn say_it(&mut self, one: &Secret) -> Done<Outcome> {
         let win = self.window()?;
         self.hands.guard(win.hwnd)?;
-        if !one.blind {
-            return Ok(Said::blocked("none", "I don't see a field for that here."));
+        if one.blind {
+            self.hands.write(&one.text, &[ENTER])?;
+            return Ok(Outcome::new("done", "")
+                .with("seen", "blind")
+                .with("size", one.text.size())
+                .with("name", "")
+                .with("boxes", 0));
         }
-        self.hands.write(&one.text, &[ENTER])?;
-        Ok(Said {
-            status: "done",
-            seen: "blind".into(),
-            size: one.text.size(),
-            ..Said::default()
-        })
+        let told = Told {
+            what: &one.what,
+            place: &one.place,
+            text: &one.text,
+            sure: one.sure,
+        };
+        let (world, line) = (self.world().clone(), self.line.clone());
+        let same = || world.foreground().is_some_and(|w| w.hwnd == win.hwnd) && !line.stopped();
+        let desk = self.desk.clone();
+        self.hands
+            .say_it(&win, &told, &same, &|| desk.hide(&one.text))
     }
 
     // ---- a choice in a list
