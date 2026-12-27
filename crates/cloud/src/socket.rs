@@ -2,7 +2,7 @@
 
 use crate::{
     http,
-    line::{Line, Scissors},
+    line::{Line, Scissors, Watch},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha1::{Digest, Sha1};
@@ -52,7 +52,14 @@ pub struct Socket {
     /// The first parts of something that comes in several.
     parts: Vec<u8>,
     kind: u8,
+    /// The number with which the other side has hung up. 0: none was said.
+    farewell: u16,
+    /// What the last answer to “are you there” repeated.
+    pong: Vec<u8>,
 }
+
+/// So long an answer to “are you there” may take to get out, also when nobody wants to wait right now.
+const PROMPT: Duration = Duration::from_secs(2);
 
 fn dice<const N: usize>() -> [u8; N] {
     let mut some = [0; N];
@@ -70,7 +77,19 @@ impl Socket {
         headers: &[(&str, &str)],
         wait: Duration,
     ) -> Result<Socket, No> {
-        let mut line = Line::connect(host, encrypted, wait).map_err(No::Broken)?;
+        Socket::open_at(None, host, path, encrypted, headers, wait)
+    }
+
+    /// The same straight to an address that is known already.
+    pub fn open_at(
+        address: Option<&str>,
+        host: &str,
+        path: &str,
+        encrypted: bool,
+        headers: &[(&str, &str)],
+        wait: Duration,
+    ) -> Result<Socket, No> {
+        let mut line = Line::connect_at(address, host, encrypted, wait).map_err(No::Broken)?;
         let key = STANDARD.encode(dice::<16>());
         let mut all = vec![
             ("Upgrade", "websocket"),
@@ -79,7 +98,7 @@ impl Socket {
             ("Sec-WebSocket-Version", "13"),
         ];
         all.extend_from_slice(headers);
-        http::ask(&mut line, "GET", host, path, &all, None)?;
+        http::greet(&mut line, host, path, &all)?;
         let reply = http::answer(&mut line, true)?;
         if reply.status != 101 {
             return Err(No::Refused(reply.status));
@@ -92,6 +111,8 @@ impl Socket {
             line,
             parts: Vec::new(),
             kind: 0,
+            farewell: 0,
+            pong: Vec::new(),
         })
     }
 
@@ -99,8 +120,28 @@ impl Socket {
         self.line.scissors()
     }
 
+    pub fn watch(&self) -> io::Result<Watch> {
+        self.line.watch()
+    }
+
     pub fn set_wait(&self, wait: Duration) {
         self.line.set_wait(wait);
+    }
+
+    /// The number with which the other side has hung up. 0: it has not, or it said none.
+    pub fn farewell(&self) -> u16 {
+        self.farewell
+    }
+
+    /// Ask whether the other side is still there, and do not wait for its answer: `pong` gives what it repeats.
+    pub fn ping(&mut self) -> Result<[u8; 4], No> {
+        let mark = dice::<4>();
+        self.put(PING, &mark)?;
+        Ok(mark)
+    }
+
+    pub fn pong(&self) -> &[u8] {
+        &self.pong
     }
 
     fn put(&mut self, kind: u8, data: &[u8]) -> io::Result<()> {
@@ -163,10 +204,20 @@ impl Socket {
         loop {
             let (kind, data, last) = self.frame()?;
             match kind {
-                BYE => return Err(No::Closed),
+                BYE => {
+                    if let [a, b, ..] = data[..] {
+                        self.farewell = u16::from_be_bytes([a, b]);
+                    }
+                    return Err(No::Closed);
+                }
                 // It may have hung up right after its last words: they are here already, and must not get lost
-                PING => _ = self.put(PONG, &data),
-                PONG => {}
+                PING => {
+                    let usual = self.line.wait();
+                    self.line.set_wait(usual.max(PROMPT));
+                    _ = self.put(PONG, &data);
+                    self.line.set_wait(usual);
+                }
+                PONG => self.pong = data,
                 _ => {
                     if kind != 0 {
                         (self.kind, self.parts) = (kind, Vec::new());
@@ -228,8 +279,13 @@ impl Socket {
         there
     }
 
+    /// Say goodbye. The line itself is still there.
+    pub fn bye(&mut self) -> Result<(), No> {
+        Ok(self.put(BYE, &1000u16.to_be_bytes())?)
+    }
+
     pub fn close(mut self) {
         self.line.set_wait(Duration::from_millis(500));
-        _ = self.put(BYE, &1000u16.to_be_bytes());
+        _ = self.bye();
     }
 }

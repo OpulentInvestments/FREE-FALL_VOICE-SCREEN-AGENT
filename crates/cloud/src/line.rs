@@ -110,6 +110,16 @@ enum Stream {
 /// Cuts a line from another thread. Whoever reads from it hears that at once.
 pub struct Scissors(TcpStream, Arc<AtomicBool>);
 
+/// Looks whether something comes, without taking it, while somebody else may write.
+pub struct Watch(TcpStream);
+
+impl Watch {
+    /// Whether something has come within this time, or the line has ended.
+    pub fn comes(&self, wait: Duration) -> io::Result<bool> {
+        ready(&self.0, false, wait)
+    }
+}
+
 impl Scissors {
     pub fn cut(&self) {
         self.1.store(true, Ordering::SeqCst);
@@ -154,8 +164,18 @@ fn parts(host: &str, usual: u16) -> io::Result<(String, u16)> {
 impl Line {
     /// `host`: with its port, when that is no usual one.
     pub fn connect(host: &str, encrypted: bool, wait: Duration) -> io::Result<Line> {
+        Line::connect_at(None, host, encrypted, wait)
+    }
+
+    /// The same straight to an address that is known already. Who is there has to prove that it is `host` in any case.
+    pub fn connect_at(
+        address: Option<&str>,
+        host: &str,
+        encrypted: bool,
+        wait: Duration,
+    ) -> io::Result<Line> {
         let (name, port) = parts(host, if encrypted { 443 } else { 80 })?;
-        let places = (name.as_str(), port)
+        let places = (address.unwrap_or(&name), port)
             .to_socket_addrs()
             .map_err(|error| io::Error::new(ErrorKind::NotFound, error))?;
         let mut last = io::Error::from(ErrorKind::NotFound);
@@ -206,6 +226,10 @@ impl Line {
             self.timed().socket.try_clone()?,
             self.timed().cut.clone(),
         ))
+    }
+
+    pub fn watch(&self) -> io::Result<Watch> {
+        Ok(Watch(self.timed().socket.try_clone()?))
     }
 
     /// From now on nothing is waited for longer than this.

@@ -1225,6 +1225,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-ear"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "sha1",
+ "windows",
+ "xenode-cloud",
+ "xenode-fixtures",
+ "xenode-hands",
+ "xenode-home",
+ "xenode-mind",
+ "xenode-py",
+ "xenode-sound",
+ "xenode-theatre",
+]
+
+[[package]]
 name = "xenode-fixtures"
 version = "0.1.0"
 dependencies = [

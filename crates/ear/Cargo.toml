@@ -1,0 +1,24 @@
+[package]
+name = "xenode-ear"
+description = "The process that listens: it finds each phrase in the sound, and has it written down on a server or on this PC"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+serde_json = { workspace = true }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+xenode-cloud = { path = "../cloud" }
+xenode-hands = { path = "../hands" }
+xenode-home = { path = "../home" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+xenode-sound = { path = "../sound" }
+
+[target.'cfg(windows)'.dev-dependencies]
+base64 = "0.22"
+sha1 = "0.10"
+xenode-fixtures = { path = "../fixtures" }
+xenode-theatre = { path = "../theatre" }

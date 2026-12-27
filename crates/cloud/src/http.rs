@@ -27,6 +27,21 @@ pub struct Reply {
     pub closes: bool,
 }
 
+/// A line of a head. A value never begins a line of its own.
+fn named(name: &str, value: &str) -> String {
+    let value: String = value.chars().filter(|one| !one.is_control()).collect();
+    format!("{name}: {value}\r\n")
+}
+
+/// The greeting of a line that stays open.
+pub fn greet(line: &mut Line, host: &str, path: &str, headers: &[(&str, &str)]) -> io::Result<()> {
+    let mut text = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n");
+    for (name, value) in headers {
+        text += &named(name, value);
+    }
+    line.send((text + "\r\n").as_bytes())
+}
+
 pub fn ask(
     line: &mut Line,
     how: &str,
@@ -38,9 +53,7 @@ pub fn ask(
     let mut text =
         format!("{how} {path} HTTP/1.1\r\nHost: {host}\r\nAccept-Encoding: identity\r\n");
     for (name, value) in headers {
-        // A value never begins a line of its own
-        let value: String = value.chars().filter(|one| !one.is_control()).collect();
-        text += &format!("{name}: {value}\r\n");
+        text += &named(name, value);
     }
     if let Some(body) = body {
         text += &format!("Content-Length: {}\r\n", body.len());
