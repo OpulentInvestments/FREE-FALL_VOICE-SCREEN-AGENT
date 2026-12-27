@@ -1,7 +1,11 @@
 //! Logic shared by the desktop shell and contract tests.
+pub mod account;
+pub mod generation;
 pub mod history;
 pub mod notes;
 pub mod preview;
+pub mod usage;
+pub mod voice;
 
 use std::fmt;
 
@@ -16,6 +20,10 @@ pub enum ErrorCode {
     Storage,
     Busy,
     Internal,
+    Unavailable,
+    NotConnected,
+    Credits,
+    Cancelled,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, TS)]

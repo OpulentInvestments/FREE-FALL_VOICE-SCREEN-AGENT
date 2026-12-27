@@ -11,8 +11,20 @@ serde.workspace = true
 serde_json.workspace = true
 indexmap = { version = "2", features = ["serde"] }
 fs2 = "0.4"
+base64 = "0.22"
+futures-util = { version = "0.3", features = ["sink"] }
+getrandom = "0.4"
+reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls-no-provider", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rusqlite = { version = "0.38", features = ["bundled"] }
+sha2 = "0.10"
 tempfile = "3"
+tokio = { version = "1", features = ["rt", "time"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "rustls-tls-native-roots"] }
 ts-rs = "12"
+url = "2"
 xenode-ease-lines = { path = "../../clients/brain/lines" }
 xenode-ease-pycompat = { path = "../../clients/brain/pycompat" }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "net"] }

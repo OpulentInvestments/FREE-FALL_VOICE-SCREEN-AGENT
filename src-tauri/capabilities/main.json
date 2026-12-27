@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The local desktop window can preview commands, edit per-app notes, and read task history.",
+  "description": "Local Xenode Ease desktop operations.",
   "windows": ["main"],
-  "permissions": ["allow-preview-commands", "allow-list-notes", "allow-change-notes", "allow-list-tasks", "allow-task-detail"]
+  "permissions": [
+    "core:event:allow-listen", "core:event:allow-unlisten",
+    "allow-preview-commands", "allow-list-notes", "allow-change-notes", "allow-list-tasks", "allow-task-detail",
+    "allow-plan-status", "allow-plan-action", "allow-local-usage", "allow-model-status", "allow-save-provider-key",
+    "allow-ask-model", "allow-stop-model", "allow-voice-status", "allow-start-voice", "allow-finish-voice",
+    "allow-stop-voice", "allow-hide-main"
+  ]
 }

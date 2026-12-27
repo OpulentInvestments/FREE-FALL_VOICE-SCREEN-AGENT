@@ -14,10 +14,11 @@
       {
         "label": "main",
         "title": "Xenode Ease",
-        "width": 1050,
-        "height": 730,
-        "minWidth": 540,
-        "minHeight": 430
+        "width": 570,
+        "height": 340,
+        "minWidth": 420,
+        "minHeight": 225,
+        "contentProtected": true
       }
     ],
     "security": {
@@ -27,10 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/icon.ico"],
-    "windows": {
-      "nsis": { "installMode": "currentUser" }
-    }
+    "targets": "all",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

@@ -1,6 +1,8 @@
-# Xenode Ease Windows rewrite
+# Xenode Ease desktop rewrite
 
 Baseline: `python-final` at `2f6a5c8444f10b2ba8e6f3a5b477111a828541c9`. The existing implementations remain available while their replacements are verified. This branch is a migration in progress.
+
+The current desktop targets Windows x64, universal macOS, and Linux x64. It follows the custom Xenode Ease blossom, command bar and Settings in the newer local desktop. Billing and provider contracts were reconciled against that code and the existing Xenode account routes.
 
 ## Audit and source index
 
@@ -11,7 +13,7 @@ Baseline: `python-final` at `2f6a5c8444f10b2ba8e6f3a5b477111a828541c9`. The exis
 | Windows tray | `windows-local/Start.bat`, `XenodeEase.pyw`, `ffdesk/main.py`; tray, command field, status pill, captions, overlay, onboarding, AI model, General, Memory, Voice, Safety, About, sign-in, confirmation, dictation, diagnostics | Tauri tray and React screens; capture protection, system hotkeys, and native overlays owned by Rust |
 | Windows workers | `ffdesk/runtime.py`, `plan.py`, `continuous.py`, `watch.py`, `ffdrive/host.py`, `cloud_worker.py`, local/remote/live ASR workers, Piper, `PanelHost.ps1`, `PanelBrain.py`, `Approve.py` | Rust task coordinator, process supervision, worker cancellation and typed UI events |
 | CLI and protocol | `xenode-ease`, `python -m xenode_ease`, native Windows/Linux clients, macOS menu app, loopback brain, MCP and speech service | Retain external CLI commands and protocol endpoints. Replace old UI-only JSON lines with Tauri commands and events |
-| Build and support | Test benches, package scripts, signed updates, source installer, docs site, GitHub workflows | Keep fixture evidence and support contracts until replaced; Windows x64 NSIS is the target |
+| Build and support | Test benches, package scripts, signed updates, source installer, docs site, GitHub workflows | Preserve existing support contracts. The rewrite targets Windows NSIS, Linux DEB and AppImage, and a universal macOS DMG |
 | Non-Windows implementations | `app/`, `clients/linux/`, `scripts/build_dmg.sh`, Linux AppImage and Homebrew packaging | Review genuinely platform-specific behavior for Windows equivalents before removing packaging and old UI |
 
 ### External contracts
@@ -61,24 +63,26 @@ These are candidates for the ports, with build and platform-only packages mapped
 | Local per-app notes CRUD, limits, matching and v1 file format | Rust core and notes screen | Verified storage against 15 captured operations; Windows screen pending |
 | Legacy per-app notes import without overwriting the source | Rust core and app-data setup | Verified portable import, preserving source bytes and existing destination; native Windows path pending |
 | Notes CLI and scoped prompt integration | Rust CLI and planner | Not started |
-| Windows installer, build workflow, resizing, system themes and navigation | Tauri/React, NSIS | Done for the initial three surfaces; Windows build and native UI verification pending |
-| First-run checks, walkthrough, provider choice and consent | Onboarding screen and Rust permission state | Not started |
-| Text command entry, task plan, results, stop and resume | Task screen, commands and progress events | Not started |
-| Tray, shortcuts, hidden status pill, target companion and captions | Tauri and Windows native surfaces | Not started |
+| Desktop bundling, resizing, system themes and navigation | Tauri/React, NSIS, DMG, DEB and AppImage | Windows package and native WebView2 smoke checks. Linux DEB and AppImage startup on Debian 12 under Xvfb. macOS requires a native runner |
+| First-run checks, walkthrough, provider choice and consent | Onboarding screen and Rust permission state | Setup walkthrough in General. First-run gating and native permission checks are open |
+| Text command entry, task plan, results, stop and resume | Task screen, commands and progress events | Text entry and cancellable streaming answers work. Task plans, steps and resume are open |
+| Tray, shortcuts, hidden status pill, target companion and captions | Tauri and native desktop surfaces | Tray, show/stop shortcuts and blossom status exist. Target companion and desktop captions are open |
 | Dry-run planning and explain-only Guide | Rust planner and preview | Not started |
 | Background and Drive execution, takeover, Esc twice, stale target checks | Windows Rust execution and safety | Not started |
 | Instant commands, repeats, app/window/browser/media shortcuts | Rust local intent and dispatch | Not started |
 | Visible window/screen capture, monitor mapping and frame filtering | Windows capture workers | Not started |
 | Window selection, UI Automation, private scope, secure-desktop guards | Native Windows boundary | Not started |
-| Provider configuration, discovery, validation and local endpoints | Rust adapters and AI model settings | Not started |
+| Provider configuration, discovery, validation and local endpoints | Rust adapters and AI model settings | Fireworks DeepSeek, DeepSeek API, paid gateway, and loopback OpenAI-compatible models. Other providers and discovery are open |
+| Device linking, plans, payments, promo codes and credit balance | Rust client for Xenode account and gateway | Covered by offline route fixtures. Live Razorpay and account approval require a configured deployment |
+| Usage and credit reporting | Existing gateway for paid usage and Rust SQLite for local device totals | Plan view and local day/month counters. A legacy settings snapshot can be imported once. Continuous listening budget and voice checkout are open |
 | Codex sign-in, provider bridge and local/cloud planning | Rust coordinator and sign-in UI | Not started |
 | Model decision and completion verification, retries and fallback | Rust decision layer | Not started |
 | Named destination disclosure and consent | Rust policy plus consent screen | Not started |
 | Sensitive text/audio handling, password and OTP entry, Windows vault | Windows Credential Manager and private flows | Not started |
 | Reminder memory, preferences, aliases, spoken words and saved routines | Rust stores and Memory UI | Not started |
-| Microphone permission, device switching, mute, push-to-talk | Windows audio and Voice screen | Not started |
+| Microphone permission, device switching, mute, push-to-talk | Native audio and Voice screen | Record, stop, cancel and edit a transcript using the default microphone. Hold-to-talk registered where global shortcuts are supported. Device selection and native shortcut verification are open |
 | Continuous listening, wake/sleep phrases, multilingual ASR and dictation | Cancellable speech workers | Not started |
-| Local/hosted speech, streamed partials, echo cancellation and VAD | Rust audio and inference | Not started |
+| Local/hosted speech, streamed partials, echo cancellation and VAD | Rust audio and inference | Sarvam direct and through the paid gateway. Optional Whisper transcription uses the existing loopback HTTP contract. Built-in speech models, live partials and echo cancellation are open |
 | Full-duplex live voice, interruption, speech replies and playback | Rust live session and audio workers | Not started |
 | On-device model install, selection and removal | Model store and Voice settings | Not started |
 | Visual pointing, drawing, labels and accessibility readout | Overlay and native canvas | Not started |
@@ -98,8 +102,8 @@ The baseline suite ran on Linux with temporary test data. It reported 5,206 pass
 
 Baseline bug: the existing speech stop test rejects “XenodeEase, stop.” in the shared voice path. Preserve the failing test and address the stop grammar in the voice migration. Linux has no Windows GUI or native NSIS runtime in this workspace. Existing background-worker and service integrations need verified Windows replacements before deleting their launch paths. No external behavior bug was changed during the audit.
 
-## Verification and Windows handoff
+## Verification and release status
 
-- Portable rewrite checks run from the repository root. The Windows desktop workflow runs the requested commands in order and uploads the NSIS installer before exercising the native webview with synthetic command, notes and history records.
+- Portable rewrite checks run from the repository root. The desktop workflow exercises the Windows webview with temporary profile data and builds platform-specific artifacts on native Windows, macOS and Linux runners.
 - Manual Windows checks for the current slices: launch the installed app, resize to the minimum window size, toggle system light and dark, and navigate by keyboard. Exercise accepted, rejected, and unrecognized command lines. Import synthetic app notes once, add and remove notes, clear notes, and confirm the original file stays intact. Open a synthetic task database, search and inspect a task, and verify that the database remains byte-for-byte unchanged. Exercise the missing/corrupt data and loading states.
 - Remaining Python is the baseline implementation. It is retained pending parity, with no packaged Python sidecar. The requested `git ls-files` pattern lists 549 tracked paths. All still-unverified features remain open in the checklist.

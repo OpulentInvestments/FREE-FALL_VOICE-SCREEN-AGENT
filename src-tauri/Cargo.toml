@@ -6,9 +6,29 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-tauri = { version = "2", features = [] }
+[dependencies]
+cpal = "0.17"
+gethostname = "1"
+keyring = { version = "3.6", default-features = false }
+open = "5"
+reqwest = { version = "0.13", default-features = false }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-global-shortcut = "2"
+tokio = { version = "1", features = ["macros", "sync"] }
+url = "2"
 xenode-desktop-core = { path = "../crates/core" }
+serde = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6", features = ["windows-native"] }
+winreg = "0.56"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

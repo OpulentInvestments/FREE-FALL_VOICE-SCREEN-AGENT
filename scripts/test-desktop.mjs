@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -49,12 +50,35 @@ try {
   db.close();
 }
 const originalDb = await readFile(dbFile);
+const modelRequests = [];
+const modelServer = createHttpServer(async (request, response) => {
+  if (request.url !== '/v1/chat/completions' || request.method !== 'POST') {
+    response.writeHead(404).end();
+    return;
+  }
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  modelRequests.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  response.write('data: {"choices":[{"delta":{"content":"Offline "}}]}\n\n');
+  await delay(80);
+  response.end('data: {"choices":[{"delta":{"content":"fixture answer"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+});
+await new Promise((resolveListen, reject) => {
+  modelServer.once('error', reject);
+  modelServer.listen(0, '127.0.0.1', resolveListen);
+});
 const port = await localPort();
 const debugUrl = `http://127.0.0.1:${port}`;
 const app = spawn(resolve(process.argv[2]), {
   env: {
     ...process.env,
     XENODE_EASE_DATA_DIR: root,
+    XENODE_EASE_DESKTOP_DATA_DIR: join(root, 'desktop'),
+    XENODE_EASE_OFFICE: '',
+    XENODE_EASE_GATE: '',
+    XENODE_EASE_LOCAL_MODEL: 'synthetic-local-model',
+    XENODE_EASE_LOCAL_MODEL_BASE_URL: `http://127.0.0.1:${modelServer.address().port}/v1`,
     WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview'),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1`,
   },
@@ -86,13 +110,45 @@ try {
   page.on('pageerror', (error) => diagnostics.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') diagnostics.push(message.text()); });
   try {
+    await page.getByRole('textbox', { name: 'Ask Xenode Ease' }).waitFor();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Appearance' }).selectOption('dark');
+    assert.equal(await page.locator('html').getAttribute('data-look'), 'dark');
+    await page.getByRole('combobox', { name: 'Color' }).selectOption('xenode');
+    assert.equal(await page.locator('html').getAttribute('data-color'), 'xenode');
+    await page.getByRole('button', { name: 'Open setup' }).click();
+    await page.getByRole('heading', { name: 'Meet Xenode Ease' }).waitFor();
+    await page.getByRole('button', { name: 'Get started' }).click();
+    await page.getByRole('heading', { name: 'Choose your AI model' }).waitFor();
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('heading', { name: 'Try voice' }).waitFor();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'AI model', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Provider', exact: true }).selectOption('local');
+    await page.getByRole('button', { name: 'Back to ask' }).click();
+    await page.getByRole('textbox', { name: 'Ask Xenode Ease' }).fill('Synthetic model request');
+    await page.getByRole('button', { name: 'Send request' }).click();
+    await page.getByText('Offline fixture answer', { exact: true }).waitFor();
+    assert.equal(modelRequests.length, 1);
+    assert.equal(modelRequests[0].model, 'synthetic-local-model');
+    assert.equal(modelRequests[0].messages.at(-1).content, 'Synthetic model request');
+    if (process.env.XENODE_EASE_TEST_CAPTURE) {
+      await page.screenshot({ path: process.env.XENODE_EASE_TEST_CAPTURE });
+    }
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Plan', exact: true }).click();
+    await page.getByText('The plan service is unavailable for this installation.').waitFor();
+    await page.getByRole('heading', { name: 'Usage on this device' }).waitFor();
+    await page.getByRole('button', { name: 'Safety', exact: true }).click();
+    await page.locator('summary').filter({ hasText: 'Command preview' }).click();
     await page.getByRole('heading', { name: 'Command preview' }).waitFor();
     await page.getByLabel('Command lines').fill('press ctrl+t\nthis is prose');
     await page.getByRole('button', { name: 'Preview commands' }).click();
     await page.getByText('press ctrl+t', { exact: true }).waitFor();
     await page.getByText('No command recognized.', { exact: true }).waitFor();
 
-    await page.getByRole('button', { name: 'App notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Memory', exact: true }).click();
     await page.getByText('Keep fixture notes on this machine.', { exact: true }).waitFor();
     await page.getByLabel('App name').fill('A second app');
     await page.getByLabel('Note', { exact: true }).fill('A synthetic local note');
@@ -105,6 +161,7 @@ try {
     await page.getByRole('group', { name: 'Confirm removal' }).getByRole('button', { name: 'Remove', exact: true }).click();
     await page.getByText('No saved notes.', { exact: true }).waitFor();
 
+    await page.getByRole('button', { name: 'Back to ask' }).click();
     await page.getByRole('button', { name: 'Task history', exact: true }).click();
     await page.getByLabel('Search tasks').fill('public sample');
     await page.getByRole('button', { name: /Review the public sample/ }).click();
@@ -112,7 +169,8 @@ try {
 
     assert.equal(await readFile(notesFile, 'utf8'), fixtureNote);
     assert.deepEqual(await readFile(dbFile), originalDb);
-    console.log('Windows desktop smoke passed: preview, notes import and edits, and read-only task history.');
+    assert.deepEqual(diagnostics, []);
+    console.log('Windows desktop smoke passed: command bar, appearance, local model, Plan, preview, notes, and history.');
   } catch (error) {
     console.error('Desktop screen at failure:', await page.locator('body').innerText().catch(() => '(unavailable)'));
     console.error('Webview diagnostics:', diagnostics);
@@ -121,5 +179,7 @@ try {
 } finally {
   if (browser) await browser.close().catch(() => {});
   if (app.exitCode === null) app.kill();
+  modelServer.closeAllConnections();
+  modelServer.close();
   await rm(root, { recursive: true, force: true, maxRetries: 5 }).catch(() => {});
 }

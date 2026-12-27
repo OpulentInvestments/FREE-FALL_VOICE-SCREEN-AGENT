@@ -1,0 +1,12 @@
+{
+  "app": { "windows": [{ "label": "main", "title": "Xenode Ease", "width": 570, "height": 340, "minWidth": 420, "minHeight": 225 }] },
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "linux": {
+      "deb": {
+        "depends": ["libasound2t64 | libasound2", "libdbus-1-3"],
+        "recommends": ["at-spi2-core"]
+      }
+    }
+  }
+}
