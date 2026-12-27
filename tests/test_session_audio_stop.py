@@ -125,3 +125,38 @@ def test_cancel_waits_for_early_cleanup_without_delaying_planner_cancel(monkeypa
                 await s.close()
 
     asyncio.run(asyncio.wait_for(run(), 3))
+
+
+@pytest.mark.parametrize("released", [False, True], ids=["recording", "at-release"])
+def test_brain_shutdown_bounds_early_cleanup(monkeypatch, released):
+    async def run():
+        started, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def transcribe(pcm, rate):
+            started.set()
+            try:
+                await release.wait()
+            finally:
+                cleaning.set()
+                await release.wait()
+
+        monkeypatch.setattr("freefall.server.session.make_stt", lambda *_: SimpleNamespace(transcribe=transcribe))
+        monkeypatch.setattr("freefall.server.session.SHUTDOWN_CLOSE_WAIT_S", 0.05)
+        s = Session(Config(stt="fake", stt_early="on"))
+        s.shutting_down = True
+        await s.receive(HEADER.pack(2, 0, 1) + b"\x00\x20" * 7200 + bytes(14400))
+        await started.wait()
+        task = s.early._task
+        try:
+            if released:
+                await s.receive(json.dumps({"type": "input.audio.end", "data": {}}))
+            # Only brain shutdown has a deadline. A stuck recognizer must not
+            # prevent the task store from closing when that deadline expires.
+            await s.close()
+            assert cleaning.is_set() and not task.done()
+        finally:
+            release.set()
+            await asyncio.gather(task, return_exceptions=True)
+        assert task.cancelled()
+
+    asyncio.run(asyncio.wait_for(run(), 3))
