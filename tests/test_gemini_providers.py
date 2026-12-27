@@ -17,7 +17,7 @@ import pytest
 from websockets.exceptions import ConnectionClosedOK
 from websockets.frames import Close
 
-from freefall.commands import Command, parse_line
+from freefall.commands import MAX_TYPE_CHARS, Command, parse_line
 from freefall.config import Config
 from freefall.providers import _http
 from freefall.providers.base import Frame, Message, Provider, ProviderError, ToolSpec
@@ -232,6 +232,21 @@ def test_action_to_lines_supported_actions(action, args, expected):
     for line in lines:
         parsed = parse_line(line, width=1280, height=800)
         assert isinstance(parsed, Command), f"failed to parse {line!r}: {parsed!r}"
+
+
+@pytest.mark.parametrize("action", ["type", "type_text_at"])
+def test_type_crlf_at_chunk_boundary(action):
+    prefix = "x" * (MAX_TYPE_CHARS - 1)
+    args = {"text": prefix + "\r\n\nnext", "press_enter": True}
+    lines = action_to_lines(action, args, width=1280, height=800)
+
+    assert lines.pop() == "press return"
+    chunks = []
+    for line in lines:
+        cmd = parse_line(line)
+        assert isinstance(cmd, Command) and cmd.verb == "type"
+        chunks.append(cmd.args["text"])
+    assert "".join(chunks) == prefix + "\n\nnext"
 
 
 @pytest.mark.parametrize(
