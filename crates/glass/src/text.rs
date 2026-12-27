@@ -483,14 +483,27 @@ impl Letters {
         }
     }
 
+    /// Whether Windows has a typeface of this name.
+    fn has_family(&self, name: &str) -> bool {
+        let (mut at, mut there) = (0, FALSE);
+        // SAFETY: the name and both places outlive the call.
+        let asked = unsafe {
+            self.system
+                .FindFamilyName(&HSTRING::from(name), &mut at, &mut there)
+        };
+        asked.is_ok() && there.as_bool()
+    }
+
     /// The family that is asked for, and how bold it can be.
     fn choice(&self, font: &Font) -> (Option<&IDWriteFontCollection>, String, i32) {
         // Qt knows two weights of a typeface: this one and a bold one
         if !font.family.is_empty() || font.signs {
             let name = if font.signs {
                 "Segoe Fluent Icons"
-            } else {
+            } else if self.has_family(&font.family) {
                 &font.family
+            } else {
+                "Tahoma" // as Qt does it for a name that Windows does not know
             };
             return (
                 None,
@@ -504,6 +517,8 @@ impl Letters {
                 name.clone(),
                 if font.weight >= 600 { 700 } else { 400 },
             ),
+            // This typeface has no leaning letters. Qt bends those that it has for small texts then, and knows no bold ones
+            None if font.italic => (None, "Segoe UI Variable Text".to_owned(), 400),
             None => (
                 None,
                 if font.size >= 20 {
