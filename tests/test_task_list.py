@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from freefall import cli
-from freefall.brain import RunResult
+from freefall.brain import Brain, RunResult
 from freefall.config import Config
 from freefall.providers.fake import FakeProvider
 from freefall.server.session import Session
@@ -251,6 +251,40 @@ def test_a_follow_up_while_one_task_runs_runs_after_it():
     with_session(body)
 
 
+@pytest.mark.parametrize("typed", [True, False], ids=["typed", "spoken"])
+def test_every_task_of_a_list_keeps_whether_it_was_typed(typed):
+    # Grounding skips long typed tasks only (#1953): also those a list, or a
+    # follow-up queued behind a running task, starts later on.
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        made = scripted(s, ["hold", "done", "done", "done", "done"], log, hold)
+        await s.start(LIST, user=True, typed=typed)
+        await asyncio.sleep(0.05)
+        await s.start("then write a summary", user=True, typed=typed)  # joins the list
+        await s.start("describe this chart", user=True, typed=not typed)  # its own mark, not the list's
+        hold.set()
+        await s.list_job
+        assert len(log) == 5
+        assert [b.typed_task for b in made] == [typed] * 4 + [not typed]
+
+    with_session(body)
+
+
+def test_a_typed_request_that_arrives_as_the_list_ends_is_still_typed():
+    # The list has closed but still reports its end: queue_next starts the
+    # request as usual, with its mark (#1953).
+    async def body(s):
+        made = scripted(s, ["done"], [])
+        s.list_job = asyncio.create_task(asyncio.sleep(0.01))
+        await s.queue_next("summarize this page", user=True, typed=True)
+        await s.job
+        assert [b.typed_task for b in made] == [True]
+
+    with_session(body)
+
+
 def test_follow_ups_join_a_running_list_and_wait_after_a_failure():
     log = []
 
@@ -397,6 +431,19 @@ def test_cli_runs_each_text_as_its_own_task(monkeypatch, tmp_path, capsys):
     prompts = [c["messages"][-1].content for c in planner.calls]
     assert "[active] first job" in prompts[0] and "[active] second job" in prompts[1]
     assert "task 1/2: first job" in out and "task 2/2: second job" in out and "task list: 2 of 2 done" in out
+
+
+def test_cli_marks_each_text_of_a_list_typed(monkeypatch, tmp_path, capsys):
+    typed = []
+    run_brain = Brain.run
+
+    async def record(self, task, **kw):
+        typed.append(self.typed_task)
+        return await run_brain(self, task, **kw)
+
+    monkeypatch.setattr(Brain, "run", record)
+    cli_run(monkeypatch, tmp_path, ["first job", "second job"], ['done "one"\n', 'done "two"\n'], capsys)
+    assert typed == [True, True]
 
 
 def test_cli_stops_the_list_after_a_task_that_did_not_finish(monkeypatch, tmp_path, capsys):
