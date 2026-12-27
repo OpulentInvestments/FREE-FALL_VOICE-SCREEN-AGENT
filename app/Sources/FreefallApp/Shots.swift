@@ -29,7 +29,10 @@ enum Shots {
         let state = sample()
         let w: NSWindow
         switch name {
-        case "popover", "popover-demo":
+        case "popover", "popover-demo", "popover-live-error":
+            if name == "popover-live-error" {  // Live turned itself off: no Gemini key (public #119)
+                state.liveError = "Live needs a Gemini API key: add one in Settings > Models (GEMINI_API_KEY), then turn Live on again"
+            }
             if name == "popover-demo" {  // the Demo model with a Codex CLI signed in
                 state.provider = "Demo"
                 state.model = "demo"
@@ -48,7 +51,7 @@ enum Shots {
             w.backgroundColor = .clear
             w.contentView = host
         case _ where name == "onboarding" || name.hasPrefix("onboarding-"):
-            // onboarding (welcome), onboarding-model, -share, -permissions, -voice, -modes, -try
+            // onboarding (agent), onboarding-share, -permissions, -voice, -practice (old names still work)
             let step = OnboardingRender.step(named: String(name.dropFirst("onboarding".count).drop { $0 == "-" }))
             w = AppWindows.make("onboarding", state: state)
             w.contentViewController = NSHostingController(rootView: OnboardingView(state: state, flow: .walked(to: step)))
@@ -91,7 +94,9 @@ enum Shots {
             x.waitedMs = waited
             return x
         }
-        var current = TaskRecord(id: "9", title: "Search for Jev", state: "active", started: now.addingTimeInterval(-6), mode: "background")
+        s.brainSession = "s_shots"  // the sample's active task belongs to this session
+        var current = TaskRecord(id: "9", run: TaskBook.run(session: s.brainSession, task: "9"), title: "Search for Jev", state: "active",
+                                 started: now.addingTimeInterval(-6), mode: "background")
         current.steps = [
             step("c1", "say \"search for Jev\"", "Heard \"search for Jev\"", .done, [120, 60, 520, 40, 80, 80]),
             step("c2", "click 712 116", "Clicked the search field", .done, [90, 40, 610, 60, 210, 130]),

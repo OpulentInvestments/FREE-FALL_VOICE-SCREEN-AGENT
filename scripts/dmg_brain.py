@@ -7,8 +7,12 @@ and tested on its own:
     python3 scripts/dmg_brain.py stage  --app APP --cache DIR  runtime + pinned brain into APP/Contents/Resources/brain
     python3 scripts/dmg_brain.py sign   --app APP [--identity ID]  sign the brain inside out, then the app
     python3 scripts/dmg_brain.py plan                          which release steps the environment allows
-    python3 scripts/dmg_brain.py lock                          regenerate scripts/brain-lock.txt (needs uv)
+    python3 scripts/dmg_brain.py lock                          regenerate scripts/brain-lock.txt and
+                                                               scripts/brain-lock-windows.txt (needs uv)
     python3 scripts/dmg_brain.py leaks  --app APP              fail if the build root or home folder is inside APP
+    python  scripts/dmg_brain.py check-lock   --target windows  the Windows lock matches the pins (build-msi.ps1)
+    python  scripts/dmg_brain.py check-report --target windows --report FILE
+                                                               pip installed exact pins only (build-msi.ps1)
 
 The runtime is a relocatable CPython from python-build-standalone, pinned by
 exact release, version and SHA-256 below. The brain's dependencies are the
@@ -30,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +54,10 @@ RUNTIME_URL = (
 )
 
 LOCK = ROOT / "scripts" / "brain-lock.txt"  # every wheel the brain installs, by SHA-256
+# The Windows MSI's brain (clients/windows/packaging/build-msi.ps1): base
+# dependencies only, for the python.org embeddable Python's minor version.
+WINDOWS_LOCK = ROOT / "scripts" / "brain-lock-windows.txt"
+WINDOWS_PY_MINOR = "3.13"
 INDEX_URL = "https://pypi.org/simple"
 BRAIN_DIR = "Contents/Resources/brain"  # inside Freefall.app
 PY_REL = "python/bin/python3"  # inside BRAIN_DIR; BrainLaunch.swift uses the same path
@@ -92,30 +101,35 @@ def fetch(cache: Path) -> Path:
     dest = cache / RUNTIME["asset"]
     if not dest.exists():
         log(f"downloading {RUNTIME['asset']}")
-        tmp = dest.with_suffix(".part")
-        # macOS curl uses the system trust store (a python.org or pyenv Python
-        # may have no CA bundle); https only, redirects to GitHub's CDN allowed.
-        subprocess.run(
-            [
-                "curl",
-                "-fsSL",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "--retry",
-                "2",
-                "-o",
-                str(tmp),
-                RUNTIME_URL,
-            ],
-            check=True,
-        )
-        tmp.rename(dest)
-    got = sha256(dest)
-    if got != RUNTIME["sha256"]:
-        dest.unlink()
-        raise SystemExit(f"error: {RUNTIME['asset']} has SHA-256 {got}, expected {RUNTIME['sha256']}; deleted it")
+        with tempfile.TemporaryDirectory(prefix="runtime-", dir=cache) as scratch:
+            tmp = Path(scratch) / dest.name
+            # macOS curl uses the system trust store (a python.org or pyenv Python
+            # may have no CA bundle); https only, redirects to GitHub's CDN allowed.
+            subprocess.run(
+                [
+                    "curl",
+                    "-fsSL",
+                    "--proto",
+                    "=https",
+                    "--proto-redir",
+                    "=https",
+                    "--retry",
+                    "2",
+                    "-o",
+                    str(tmp),
+                    RUNTIME_URL,
+                ],
+                check=True,
+            )
+            got = sha256(tmp)
+            if got != RUNTIME["sha256"]:
+                raise SystemExit(f"error: {RUNTIME['asset']} has SHA-256 {got}, expected {RUNTIME['sha256']}")
+            tmp.replace(dest)
+    else:
+        got = sha256(dest)
+        if got != RUNTIME["sha256"]:
+            dest.unlink()
+            raise SystemExit(f"error: {RUNTIME['asset']} has SHA-256 {got}, expected {RUNTIME['sha256']}; deleted it")
     log(f"runtime CPython {RUNTIME['python']} ({RUNTIME['release']}) sha256 ok")
     return dest
 
@@ -125,15 +139,67 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def pinned(pyproject: Path, build: bool = False) -> dict[str, str]:
-    """Exact pins of the brain's runtime dependencies (name -> version), or
-    with build=True of its build backend (build-system.requires)."""
+# Extras the DMG brain ships with. local-stt: on-device speech (public #115);
+# shipped here, hashed in the lock, so nothing installs packages at runtime.
+BRAIN_EXTRAS = ("local-stt",)
+# What each shipped extra must import in the staged brain (smoke): a broken
+# speech engine then fails the build instead of the first on-device request.
+EXTRA_IMPORTS = {"local-stt": ("onnxruntime", "onnx_asr", "numpy")}
+
+
+_OPS = {
+    "==": lambda a, b: a == b,
+    "!=": lambda a, b: a != b,
+    ">=": lambda a, b: a >= b,
+    "<=": lambda a, b: a <= b,
+    ">": lambda a, b: a > b,
+    "<": lambda a, b: a < b,
+}
+
+
+def _for_platform(dep: str, platform: str, py_minor: str) -> bool:
+    """Whether a dependency applies on sys.platform `platform` with Python
+    `py_minor`. Understood: `sys_platform == / != '...'` and
+    `python_version <op> 'X.Y'` clauses joined by `and`; any other marker stops
+    the build rather than guess."""
+    if ";" not in dep:
+        return True
+    ok = True
+    for clause in re.split(r"\s+and\s+", dep.split(";", 1)[1].strip()):
+        m = re.fullmatch(r"(sys_platform|python_version)\s*(==|!=|>=|<=|>|<)\s*['\"]([A-Za-z0-9.]+)['\"]", clause)
+        if not m or (m.group(1) == "sys_platform" and m.group(2) not in ("==", "!=")):
+            raise SystemExit(f"error: unsupported marker in dependency {dep!r}")
+        key, op, value = m.groups()
+        if key == "sys_platform":
+            ok &= _OPS[op](platform, value)
+        else:
+            ok &= _OPS[op](tuple(map(int, py_minor.split("."))), tuple(map(int, value.split("."))))
+    return ok
+
+
+def pinned(
+    pyproject: Path,
+    build: bool = False,
+    platform: str = "darwin",
+    extras: tuple[str, ...] = BRAIN_EXTRAS,
+    py_minor: str = PY_MINOR,
+) -> dict[str, str]:
+    """Exact pins of the brain's runtime dependencies and `extras` (name ->
+    version) that apply on sys.platform `platform` with Python `py_minor` (the
+    DMG: darwin, its runtime), or with build=True of its build backend
+    (build-system.requires)."""
     import tomllib
 
-    data = tomllib.loads(pyproject.read_text())
-    deps = data["build-system"]["requires"] if build else data["project"]["dependencies"]
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    if build:
+        deps = data["build-system"]["requires"]
+    else:
+        optional = data["project"].get("optional-dependencies", {})
+        deps = data["project"]["dependencies"] + [d for name in extras for d in optional[name]]
     out = {}
     for d in deps:
+        if not _for_platform(d, platform, py_minor):
+            continue
         spec = d.split(";")[0].strip()
         m = re.fullmatch(r"([A-Za-z0-9_.\-]+)==([A-Za-z0-9_.+\-]+)", spec)
         if not m:
@@ -142,19 +208,54 @@ def pinned(pyproject: Path, build: bool = False) -> dict[str, str]:
     return out
 
 
-def parse_lock(text: str) -> dict[str, tuple[str, list[str]]]:
-    """A pip hash lock (`name==version \\` then `--hash=sha256:...` lines):
-    name -> (version, sha256 hashes)."""
+def pin_markers(
+    pyproject: Path,
+    platform: str = "darwin",
+    extras: tuple[str, ...] = BRAIN_EXTRAS,
+    py_minor: str = PY_MINOR,
+) -> dict[str, str]:
+    """name -> pyproject.toml's environment marker, for each pin of the
+    target (runtime, `extras` and build backend) that has one. The lock
+    carries the same markers, so a hashed install on another platform or
+    Python (Linux, 3.14) skips the pins pyproject.toml skips there."""
+    import tomllib
+
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    optional = data["project"].get("optional-dependencies", {})
+    deps = data["build-system"]["requires"] + data["project"]["dependencies"]
+    deps += [d for name in extras for d in optional[name]]
+    marked: dict[str, str] = {}
+    bare = set()
+    for d in deps:
+        if not _for_platform(d, platform, py_minor):
+            continue
+        name = _norm(re.match(r"[A-Za-z0-9_.\-]+", d).group(0))
+        if ";" in d:
+            marked.setdefault(name, " ".join(d.split(";", 1)[1].split()))
+        else:
+            bare.add(name)
+    return {n: m for n, m in marked.items() if n not in bare}
+
+
+_LOCK_REQ = re.compile(r"([A-Za-z0-9_.\-]+)==([A-Za-z0-9_.+\-]+)(?:\s*;\s*(.+?))?")
+
+
+def parse_lock(text: str, markers: dict[str, str] | None = None) -> dict[str, tuple[str, list[str]]]:
+    """A pip hash lock (`name==version[ ; marker] \\` then `--hash=sha256:...`
+    lines): name -> (version, sha256 hashes). Each entry's marker goes into
+    `markers` when given."""
     out: dict[str, tuple[str, list[str]]] = {}
     current = None
     for raw in text.splitlines():
         line = raw.split("#", 1)[0].strip().rstrip("\\").strip()
         if not line:
             continue
-        m = re.fullmatch(r"([A-Za-z0-9_.\-]+)==([A-Za-z0-9_.+\-]+)", line)
+        m = _LOCK_REQ.fullmatch(line)
         if m:
             current = _norm(m.group(1))
             out[current] = (m.group(2), [])
+            if markers is not None and m.group(3):
+                markers[current] = " ".join(m.group(3).split())
             continue
         h = re.fullmatch(r"--hash=sha256:([0-9a-f]{64})", line)
         if h and current:
@@ -164,8 +265,30 @@ def parse_lock(text: str) -> dict[str, tuple[str, list[str]]]:
     return out
 
 
-def check_lock(lock: dict[str, tuple[str, list[str]]], pins: dict[str, str]) -> None:
-    """The lock holds exactly the pins (same versions), each with a hash."""
+def add_markers(text: str, markers: dict[str, str]) -> str:
+    """The lock with each requirement line carrying its pin's marker (and
+    no marker where pyproject.toml has none). Versions and hashes as they were."""
+    lines = []
+    for raw in text.splitlines(keepends=True):
+        m = _LOCK_REQ.fullmatch(raw.split("#", 1)[0].strip().rstrip("\\").strip())
+        if m and not raw.startswith((" ", "\t")):
+            marker = markers.get(_norm(m.group(1)))
+            cont = " \\" if raw.rstrip().endswith("\\") else ""
+            end = raw[len(raw.rstrip("\r\n")) :]
+            raw = f"{m.group(1)}=={m.group(2)}" + (f" ; {marker}" if marker else "") + cont + end
+        lines.append(raw)
+    return "".join(lines)
+
+
+def check_lock(
+    lock: dict[str, tuple[str, list[str]]],
+    pins: dict[str, str],
+    name: str = LOCK.name,
+    markers: dict[str, str] | None = None,
+    want_markers: dict[str, str] | None = None,
+) -> None:
+    """The lock holds exactly the pins (same versions), each with a hash,
+    and with want_markers given, each with pyproject.toml's marker."""
     problems = [
         f"{n}: lock {lock[n][0] if n in lock else 'missing'}, pinned {v}"
         for n, v in pins.items()
@@ -173,21 +296,64 @@ def check_lock(lock: dict[str, tuple[str, list[str]]], pins: dict[str, str]) -> 
     ]
     problems += [f"{n}: in the lock but not pinned" for n in lock if n not in pins]
     problems += [f"{n}: no sha256 hash" for n, (_, hashes) in lock.items() if not hashes]
+    if want_markers is not None:
+        have = markers or {}
+        problems += [
+            f"{n}: lock marker {have.get(n) or 'none'}, pyproject.toml {want_markers.get(n) or 'none'}"
+            for n in lock
+            if have.get(n) != want_markers.get(n)
+        ]
     if problems:
         raise SystemExit(
-            f"error: {LOCK.name} does not match pyproject.toml (run: python3 scripts/dmg_brain.py lock): "
+            f"error: {name} does not match pyproject.toml (run: python3 scripts/dmg_brain.py lock): "
             + "; ".join(problems)
         )
 
 
-def write_lock(root: Path = ROOT) -> None:
-    """Regenerate scripts/brain-lock.txt from pyproject.toml's exact pins with
-    uv (hashes from PyPI only, no config files, no resolution of extra deps)."""
-    pins = pinned(root / "pyproject.toml") | pinned(root / "pyproject.toml", build=True)
+# Each hash lock: file, uv's --python-platform, sys.platform for the markers,
+# the extras it ships, and the Python minor version it installs into.
+TARGETS = {
+    "macos": (LOCK, "aarch64-apple-darwin", "darwin", BRAIN_EXTRAS, PY_MINOR),
+    "windows": (WINDOWS_LOCK, "x86_64-pc-windows-msvc", "win32", (), WINDOWS_PY_MINOR),
+}
+
+
+def target_pins(target: str, root: Path = ROOT) -> dict[str, str]:
+    """Runtime and build-backend pins for one TARGETS entry."""
+    _, _, platform, extras, minor = TARGETS[target]
+    pyproject = root / "pyproject.toml"
+    return pinned(pyproject, platform=platform, extras=extras, py_minor=minor) | pinned(
+        pyproject, build=True, platform=platform, extras=extras, py_minor=minor
+    )
+
+
+def target_markers(target: str, root: Path = ROOT) -> dict[str, str]:
+    """pyproject.toml's marker for each marked pin of one TARGETS entry."""
+    _, _, platform, extras, minor = TARGETS[target]
+    return pin_markers(root / "pyproject.toml", platform=platform, extras=extras, py_minor=minor)
+
+
+def check_target_lock(target: str, root: Path = ROOT) -> dict[str, str]:
+    """The target's lock file matches its pins and their markers; returns the pins."""
+    lock_file = root / TARGETS[target][0].relative_to(ROOT)
+    pins = target_pins(target, root)
+    markers: dict[str, str] = {}
+    lock = parse_lock(lock_file.read_text(encoding="utf-8"), markers)
+    check_lock(lock, pins, lock_file.name, markers, target_markers(target, root))
+    return pins
+
+
+def write_lock(root: Path = ROOT, target: str = "macos") -> None:
+    """Regenerate a hash lock (scripts/brain-lock.txt for the DMG,
+    scripts/brain-lock-windows.txt for the MSI) from pyproject.toml's exact pins
+    with uv (hashes from PyPI only, no config files, no resolution of extra deps)."""
+    lock_path, uv_platform, _, _, minor = TARGETS[target]
+    lock_file = root / lock_path.relative_to(ROOT)
+    pins = target_pins(target, root)
     work = root / "build" / "dmg" / "lock"
     work.mkdir(parents=True, exist_ok=True)
-    req = work / "in.txt"
-    req.write_text("".join(f"{n}=={v}\n" for n, v in sorted(pins.items())))
+    req = work / f"in-{target}.txt"
+    req.write_text("".join(f"{n}=={v}\n" for n, v in sorted(pins.items())), encoding="utf-8")
     env = dict(os.environ, UV_CONFIG_FILE=os.devnull, UV_NO_CONFIG="1")
     subprocess.run(
         [
@@ -198,22 +364,26 @@ def write_lock(root: Path = ROOT) -> None:
             "--generate-hashes",
             "--no-deps",
             "--python-version",
-            PY_MINOR,
+            minor,
             "--python-platform",
-            "aarch64-apple-darwin",
+            uv_platform,
             "--index-url",
             "https://pypi.org/simple",
             "--no-header",
             "--no-annotate",
             "--quiet",
             "-o",
-            str(LOCK),
+            str(lock_file),
         ],
         check=True,
         env=env,
     )
-    check_lock(parse_lock(LOCK.read_text()), pins)
-    log(f"wrote {LOCK.relative_to(root)} ({len(pins)} packages with hashes)")
+    # uv writes the pins for the one target; the markers from pyproject.toml
+    # let the same lock install on Linux or another Python (local-stt < 3.14).
+    marked = add_markers(lock_file.read_text(encoding="utf-8"), target_markers(target, root))
+    lock_file.write_text(marked, encoding="utf-8")
+    check_target_lock(target, root)
+    log(f"wrote {lock_file.relative_to(root)} ({len(pins)} packages with hashes)")
 
 
 def check_report(report: dict, pins: dict[str, str], project: str = "freefall") -> list[dict]:
@@ -275,10 +445,10 @@ def strip_install_paths(py: Path) -> None:
         if record.exists():
             keep = [
                 ln
-                for ln in record.read_text().splitlines(keepends=True)
+                for ln in record.read_text(encoding="utf-8").splitlines(keepends=True)
                 if not ln.startswith(f"{direct.parent.name}/direct_url.json,")
             ]
-            record.write_text("".join(keep))
+            record.write_text("".join(keep), encoding="utf-8")
         direct.unlink()
 
 
@@ -321,7 +491,14 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
     # setuptools the lock just installed (--no-build-isolation).
     runtime_pins = pinned(root / "pyproject.toml")
     pins = runtime_pins | pinned(root / "pyproject.toml", build=True)
-    check_lock(parse_lock(LOCK.read_text()), pins)
+    lock_marks: dict[str, str] = {}
+    check_lock(
+        parse_lock(LOCK.read_text(encoding="utf-8"), lock_marks),
+        pins,
+        LOCK.name,
+        lock_marks,
+        target_markers("macos", root),
+    )
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PIP_", "PYTHON"))}
     env.update(PIP_CONFIG_FILE=os.devnull, PIP_NO_INPUT="1", TMPDIR=str(work))  # scratch stays in the build folder
     common = [
@@ -357,7 +534,9 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
         ],
         "install the locked wheels",
     )
-    rows = [r for r in check_report(json.loads(report_path.read_text()), pins) if r["name"] in runtime_pins]
+    rows = [
+        r for r in check_report(json.loads(report_path.read_text(encoding="utf-8")), pins) if r["name"] in runtime_pins
+    ]
     pip(common + ["--no-build-isolation", "--no-index", str(project)], "install the brain")
     pip(["-I", "-m", "pip", "check"], "confirm every dependency is installed")
     log(f"brain installed with {len(rows)} hash-locked dependencies")
@@ -403,7 +582,7 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
         "freefall": {"version": _project_version(root), "commit": git_head(root)},
         "dependencies": rows,
     }
-    (brain / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (brain / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(work, ignore_errors=True)  # manifest.json keeps what the pip report said
     smoke(py)
     return brain
@@ -412,41 +591,114 @@ def stage(app: Path, cache: Path, root: Path = ROOT) -> Path:
 def _project_version(root: Path) -> str:
     import tomllib
 
-    return tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    return tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
 
-def leak_needles(root: Path = ROOT, home: str | None = None) -> list[bytes]:
-    """The build root and the home folder, both as given and resolved: none of
-    them may appear in a shipped file."""
-    home = home if home is not None else os.environ.get("HOME", "")
+def _path_needles(*paths: str) -> list[bytes]:
+    """Each path as given and resolved; never "" or "/", which match everything."""
     out: list[bytes] = []
-    for p in (str(root), os.path.realpath(root), home, os.path.realpath(home) if home else ""):
-        b = p.rstrip("/").encode()
-        if len(b) > 1 and b not in out:  # never "" or "/", which match everything
-            out.append(b)
+    for path in paths:
+        for p in (path, os.path.realpath(path) if path else ""):
+            b = p.rstrip("/").encode()
+            if len(b) > 1 and b not in out:
+                out.append(b)
     return out
 
 
-def leaks(app: Path, needles: list[bytes]) -> list[str]:
-    """Files under `app` that contain any needle (relative paths)."""
+def root_needles(root: Path = ROOT) -> list[bytes]:
+    """The build root: it may not appear in any shipped file."""
+    return _path_needles(str(root))
+
+
+def home_needles(home: str | None = None) -> list[bytes]:
+    """The home folder: it may not appear in any file we build (own_files)."""
+    return _path_needles(home if home is not None else os.environ.get("HOME", ""))
+
+
+def leak_needles(root: Path = ROOT, home: str | None = None) -> list[bytes]:
+    """The build root and the home folder, both as given and resolved."""
+    return root_needles(root) + [n for n in home_needles(home) if n not in root_needles(root)]
+
+
+# The brain's own import package inside the bundled runtime's site-packages.
+PACKAGE = "freefall"
+
+
+def _files(top: Path) -> list[Path]:
+    return [p for p in top.rglob("*") if p.is_file() and not p.is_symlink()] if top.is_dir() else []
+
+
+def own_files(app: Path) -> list[Path]:
+    """The files we build: everything in the app outside the bundled Python
+    runtime (the app binaries, resources, the brain manifest), plus the brain's
+    own package and its dist-info inside it. Not the runtime or the prebuilt
+    PyPI wheels: those are built on their makers' machines, and on GitHub's
+    macOS runners every build has the same home folder, theirs and ours.
+    Stops when a group is missing, so a renamed folder cannot empty the check."""
+    contents = app / "Contents"
+    runtime = app / BRAIN_DIR / "python"
+    outside = [p for p in _files(contents) if runtime not in p.parents]
+    binaries = [p for p in outside if contents / "MacOS" in p.parents]
+    sites = sorted(runtime.glob("lib/python*/site-packages"))
+    package = [p for s in sites for p in _files(s / PACKAGE)]
+    dist = [p for s in sites for d in sorted(s.glob("freefall-*.dist-info")) for p in _files(d)]
+    missing = [
+        name
+        for name, group in (
+            ("app binaries in Contents/MacOS", binaries),
+            (f"the brain package {PACKAGE}", package),
+            ("its dist-info", dist),
+        )
+        if not group
+    ]
+    if missing:
+        raise SystemExit(f"error: leak check cannot find our own files in {app}: " + ", ".join(missing))
+    return outside + package + dist
+
+
+def leaks(app: Path, needles: list[bytes], own_needles: list[bytes] | None = None) -> list[str]:
+    """Files under `app` that contain any of `needles`, and with `own_needles`,
+    files we build (own_files) that contain one of those (relative paths)."""
+    own = set(own_files(app)) if own_needles else set()
     found = []
     for p in sorted(app.rglob("*")):
         if p.is_symlink() or not p.is_file():
             continue
         data = p.read_bytes()
-        if any(n in data for n in needles):
+        if any(n in data for n in needles) or (p in own and any(n in data for n in own_needles or [])):
             found.append(str(p.relative_to(app)))
     return found
 
 
-def smoke(py: Path) -> None:
-    """The staged brain imports everything it needs with no outside Python."""
-    env = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/")}
-    code = (
-        "import sys, freefall.cli, freefall.server, websockets, PIL, mss, objc, Quartz, AppKit, "
-        "ScreenCaptureKit, mcp, cryptography, pydantic_core; "
+SMOKE_IMPORTS = (
+    "sys",
+    "freefall.cli",
+    "freefall.server",
+    "websockets",
+    "PIL",
+    "mss",
+    "objc",
+    "Quartz",
+    "AppKit",
+    "ScreenCaptureKit",
+    "mcp",
+    "cryptography",
+    "pydantic_core",
+) + tuple(m for name in BRAIN_EXTRAS for m in EXTRA_IMPORTS[name])
+
+
+def smoke_code() -> str:
+    return (
+        f"import {', '.join(SMOKE_IMPORTS)}; "
         "assert sys.prefix.endswith('/brain/python'), sys.prefix; print(sys.version.split()[0])"
     )
+
+
+def smoke(py: Path) -> None:
+    """The staged brain imports everything it needs with no outside Python,
+    the shipped extras included."""
+    env = {"PATH": "/usr/bin:/bin", "HOME": os.environ.get("HOME", "/")}
+    code = smoke_code()
     out = subprocess.run([py, "-I", "-B", "-c", code], capture_output=True, text=True, env=env, cwd="/")
     if out.returncode != 0:
         raise SystemExit(f"error: the staged brain did not import:\n{out.stderr[-2000:]}")
@@ -587,6 +839,11 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("plan")
     p.add_argument("--field", choices=["mode", "identity", "notary", "why"])
     sub.add_parser("lock")
+    c = sub.add_parser("check-lock")
+    c.add_argument("--target", choices=sorted(TARGETS), required=True)
+    r = sub.add_parser("check-report")
+    r.add_argument("--target", choices=sorted(TARGETS), required=True)
+    r.add_argument("--report", type=Path, required=True)
     k = sub.add_parser("leaks")
     k.add_argument("--app", type=Path, required=True)
     a = ap.parse_args(argv)
@@ -600,14 +857,22 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "sign":
         sign(a.app, a.identity or None, a.work)
     elif a.cmd == "lock":
-        write_lock()
+        for target in TARGETS:
+            write_lock(target=target)
+    elif a.cmd == "check-lock":
+        pins = check_target_lock(a.target)
+        log(f"{TARGETS[a.target][0].name} matches pyproject.toml ({len(pins)} exact pins, each hashed)")
+    elif a.cmd == "check-report":
+        rows = check_report(json.loads(a.report.read_text(encoding="utf-8")), target_pins(a.target))
+        log(f"pip installed {len(rows)} packages, every one an exact pin")
     elif a.cmd == "leaks":
-        found = leaks(a.app, leak_needles())
+        found = leaks(a.app, root_needles(), home_needles())
         if found:
             raise SystemExit(
-                "error: build paths (the build root or the home folder) inside the app:\n  " + "\n  ".join(found[:20])
+                "error: build paths (the build root, or the home folder in our own files) inside the app:\n  "
+                + "\n  ".join(found[:20])
             )
-        log("no build paths inside the app (build root and home folder, as given and resolved)")
+        log("no build paths inside the app (build root in every file, home folder in ours; as given and resolved)")
     else:
         pl = plan(dict(os.environ))
         if a.field == "notary":

@@ -64,6 +64,13 @@ struct ModeSegments: View {
     }
 }
 
+extension AppState {
+    /// The mode pickers' binding: a change there is the user's pick (chooseMode).
+    var modePick: Binding<InputMode> {
+        Binding(get: { self.mode }, set: { self.chooseMode($0) })
+    }
+}
+
 extension InputMode {
     var title: String {
         switch self {
@@ -171,7 +178,10 @@ struct CanopySwitch: ToggleStyle {
                 .animation(Theme.Motion.snappy, value: configuration.isOn)
             }
             .buttonStyle(.plain)
-            .accessibilityValue(configuration.isOn ? "on" : "off")
+        }
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
         }
     }
 }
