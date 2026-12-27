@@ -197,12 +197,7 @@ pub fn compile(pieces: &[Piece], language: u16, id: u128) -> Vec<u8> {
     out.extend([guid(KIND), guid(id)].concat());
     out.extend([language.to_le_bytes(), [0; 2]].concat());
     let largest = largest.unwrap_or(0);
-    out.extend(numbers(&[
-        largest,
-        letters,
-        net.words.len(),
-        HEADER,
-    ]));
+    out.extend(numbers(&[largest, letters, net.words.len(), HEADER]));
     out.extend(numbers(&[
         names.len() / 2,
         at_names,

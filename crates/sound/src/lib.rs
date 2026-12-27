@@ -13,10 +13,7 @@ mod transcribe;
 pub mod ways;
 pub mod windows;
 
-use std::{
-    fmt,
-    path::{Path, PathBuf},
-};
+use std::{fmt, path::PathBuf};
 
 /// Something about sound that did not work. The text can be shown to the user.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,16 +39,13 @@ impl From<::windows::core::Error> for Problem {
     }
 }
 
-/// A large part that does not come with the app, such as a speech model. It lies beside the program or with the things of the user, or in the
-/// folder that `XENODE_PARTS` names. The path of the place where it is, else of the place where it belongs.
+/// A large part that does not come with the app, such as a speech model. It lies beside the program, with the things of the user or in the folder
+/// of the app from before, or in the folder that `XENODE_PARTS` names. The path of the place where it is, else of the place where it belongs.
 pub fn part(name: &str) -> PathBuf {
-    let places: Vec<PathBuf> = match std::env::var_os("XENODE_PARTS") {
-        Some(folder) => vec![folder.into()],
-        None => vec![xenode_home::beside(), xenode_home::folder()],
-    };
-    let place = |folder: &PathBuf| folder.join(name);
-    let there = places.iter().map(place).find(|file| file.exists());
-    there.unwrap_or_else(|| places.last().map_or_else(|| Path::new(name).into(), place))
+    match std::env::var_os("XENODE_PARTS") {
+        Some(folder) => PathBuf::from(folder).join(name),
+        None => xenode_home::part(name).unwrap_or_else(|| xenode_home::file(name)),
+    }
 }
 
 /// 16-bit samples out of the bytes of the microphone.

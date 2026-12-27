@@ -32,17 +32,24 @@ const SURE: f32 = 0.3;
 /// So many lines go to the reader at once.
 const LINES: usize = 24;
 
-/// Where a file is: in the folder that the environment names, beside the program, or with the things of the user.
+/// In the folder of the app from before, the library lies here.
+const RUNS_BEFORE: &str = "app/brain/python/Lib/site-packages/onnxruntime/capi";
+
+/// Where a file is: in the folder that the environment names, beside the program, with the things of the user, or in the folder of the app from
+/// before.
 fn file(name: &str) -> Option<PathBuf> {
     let named = |name| std::env::var_os(name).map(PathBuf::from);
     let library = named("XENODE_ONNXRUNTIME").filter(|_| name == RUNS);
-    let own = [xenode_home::beside(), xenode_home::folder()].map(|one| one.join("models/reading"));
+    let places = xenode_home::places();
+    let own = places.iter().map(|one| one.join("models/reading"));
+    let before = places.iter().filter(|_| name == RUNS);
     library
         .into_iter()
         .chain(
             named("XENODE_READING")
                 .into_iter()
                 .chain(own)
+                .chain(before.map(|one| one.join(RUNS_BEFORE)))
                 .map(|folder| folder.join(name)),
         )
         .find(|file| file.is_file())

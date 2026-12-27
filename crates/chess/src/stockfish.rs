@@ -25,9 +25,9 @@ const BEHIND: u32 = 0x0800_0000 | 0x0000_4000;
 /// How often somebody looks whether it shall stop.
 const LOOKS: Duration = Duration::from_millis(30);
 
-/// The program, when it lies in the folder of the app or of the user.
+/// The program, when it lies in the folder of the app, of the user or of the app from before.
 pub fn find() -> Option<PathBuf> {
-    [xenode_home::beside(), xenode_home::folder()]
+    xenode_home::places()
         .iter()
         .find_map(|one| inside(&one.join("stockfish")))
 }
