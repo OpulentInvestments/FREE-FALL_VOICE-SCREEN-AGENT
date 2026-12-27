@@ -42,6 +42,20 @@ impl Default for Dict {
     }
 }
 
+impl Drop for Dict {
+    fn drop(&mut self) {
+        let all = self.all.take();
+        let mut gone = Vec::with_capacity(all.len() * 2);
+        for one in all {
+            gone.extend([one.key, one.value]);
+        }
+        if let Extra::Default(make) = &mut self.extra {
+            gone.push(std::mem::replace(make, Value::None));
+        }
+        crate::room::bury(gone);
+    }
+}
+
 impl Dict {
     pub fn new(extra: Extra) -> Dict {
         Dict {

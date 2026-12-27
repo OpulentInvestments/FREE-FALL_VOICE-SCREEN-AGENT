@@ -257,19 +257,15 @@ fn write_new(value: &Value, out: &mut String, within: &mut Vec<usize>) -> Do<()>
         }
         Value::Space(one) => {
             out.push_str("namespace(");
-            for (n, (name, value)) in one.0.iter().enumerate() {
+            let all = one.0.borrow().clone();
+            for (n, (name, value)) in all.iter().enumerate() {
                 out.push_str(if n > 0 { ", " } else { "" });
                 _ = write!(out, "{name}=");
                 write(value, out, within)?;
             }
             out.push(')');
         }
-        Value::Found(one) => {
-            let (from, to) = one.spans[0].unwrap_or_default();
-            let (a, b) = (one.text.number(from), one.text.number(to));
-            let what = quoted(&one.text.as_str()[from..to]);
-            _ = write!(out, "<re.Match object; span=({a}, {b}), match={what}>");
-        }
+        Value::Found(one) => out.push_str(&crate::patterns::shown(one)),
         Value::Flag(2) => out.push_str("re.IGNORECASE"),
         Value::Flag(0) => out.push_str("re.NOFLAG"),
         Value::Flag(n) => _ = write!(out, "re.RegexFlag({n})"),

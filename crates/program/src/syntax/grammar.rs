@@ -4,7 +4,7 @@ use super::{
     make::{self, Act},
     token::Tok,
 };
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, sync::LazyLock};
 
 pub enum Item {
     /// This word or this sign.
@@ -59,10 +59,10 @@ struct Reader {
     signs: Vec<String>,
 }
 
-thread_local!(static GRAMMAR: Rc<Grammar> = Rc::new(read()));
+static GRAMMAR: LazyLock<Grammar> = LazyLock::new(read);
 
-pub fn grammar() -> Rc<Grammar> {
-    GRAMMAR.with(Rc::clone)
+pub fn grammar() -> &'static Grammar {
+    &GRAMMAR
 }
 
 /// The words and signs of the notation itself.

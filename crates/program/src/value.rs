@@ -83,13 +83,14 @@ pub enum Value {
     Complex(Rc<(f64, f64)>),
     Str(Rc<Text>),
     Bytes(Rc<Vec<u8>>),
-    Tuple(Rc<Vec<Value>>),
+    Tuple(Rc<Row>),
     List(Rc<List>),
     Dict(Rc<Dict>),
     Set(Rc<Set>),
     Deque(Rc<Deque>),
     Range(Rc<Range>),
-    Slice(Rc<[Value; 3]>),
+    /// Its start, stop and step.
+    Slice(Rc<Row>),
     /// The keys, the values or the items of a dict.
     View(Rc<View>),
     /// Everything that gives one after the other.
@@ -194,6 +195,17 @@ impl Text {
     }
 }
 
+/// What is in a tuple.
+pub struct Row(pub Vec<Value>);
+
+impl std::ops::Deref for Row {
+    type Target = [Value];
+
+    fn deref(&self) -> &[Value] {
+        &self.0
+    }
+}
+
 /// A list, which can change.
 pub struct List(pub RefCell<Vec<Value>>);
 
@@ -232,8 +244,8 @@ pub struct Raised {
     pub args: Vec<Value>,
     /// The line of the program. 0: nobody has noted it yet.
     pub line: Cell<u32>,
-    /// `error.name`, for a name or a part that is not there.
-    pub name: Option<Box<str>>,
+    /// `error.name`, for a name or a part that is not there, and what the program has noted on it.
+    pub parts: RefCell<Names>,
 }
 
 impl Raised {
@@ -242,8 +254,15 @@ impl Raised {
             kind,
             args,
             line: Cell::new(0),
-            name: None,
+            parts: RefCell::default(),
         })
+    }
+
+    /// One about a name or a part that is not there.
+    pub fn about(kind: Kind, why: String, name: &str) -> Stop {
+        let one = Raised::new(kind, vec![why.into()]);
+        one.parts.borrow_mut().push(("name".into(), name.into()));
+        Stop::Raise(one)
     }
 }
 
@@ -254,12 +273,44 @@ impl std::fmt::Debug for Raised {
     }
 }
 
+/// Names with their values.
+pub type Names = Vec<(Rc<str>, Value)>;
+
+/// `one.name`, among names that somebody has given it.
+pub fn named(all: &RefCell<Names>, name: &str) -> Option<Value> {
+    let all = all.borrow();
+    all.iter().find(|one| &*one.0 == name).map(|one| one.1.clone())
+}
+
+/// `one.name = value`. Without a value the name goes away. The answer is whether it was there.
+pub fn set_named(all: &RefCell<Names>, name: &str, value: Option<Value>) -> bool {
+    let mut all = all.borrow_mut();
+    let at = all.iter().position(|one| &*one.0 == name);
+    let old = match (at, value) {
+        (Some(n), Some(value)) => std::mem::replace(&mut all[n].1, value),
+        (Some(n), None) => all.remove(n).1,
+        (None, Some(value)) => {
+            all.push((name.into(), value));
+            return false;
+        }
+        (None, None) => return false,
+    };
+    drop(all);
+    drop(old);
+    true
+}
+
 /// Names with what they stand for, such as `math`.
-pub struct Space(pub Vec<(&'static str, Value)>);
+pub struct Space(pub RefCell<Names>);
 
 impl Space {
-    pub fn get(&self, name: &str) -> Option<&Value> {
-        self.0.iter().find(|one| one.0 == name).map(|one| &one.1)
+    pub fn new(all: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+        let all = all.into_iter().map(|(name, value)| (name.into(), value));
+        Value::Space(Rc::new(Space(RefCell::new(all.collect()))))
+    }
+
+    pub fn get(&self, name: &str) -> Option<Value> {
+        named(&self.0, name)
     }
 }
 
@@ -358,7 +409,7 @@ impl Value {
     }
 
     pub fn tuple(all: Vec<Value>) -> Value {
-        Value::Tuple(Rc::new(all))
+        Value::Tuple(Rc::new(Row(all)))
     }
 
     pub fn thing(one: impl Thing) -> Value {

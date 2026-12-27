@@ -16,7 +16,7 @@ const DEEPEST: usize = 4000;
 const SOFT: &[&str] = &["_", "case", "match", "type"];
 
 pub struct Parser {
-    grammar: Rc<Grammar>,
+    grammar: &'static Grammar,
     pub reader: Reader,
     pub tokens: Vec<Token>,
     /// The number of the word or sign that a token is. 0: none that the grammar knows.
@@ -153,7 +153,7 @@ impl Parser {
     }
 
     fn rule(&mut self, n: u16) -> Read<Option<Got>> {
-        let grammar = self.grammar.clone();
+        let grammar = self.grammar;
         let rule = &grammar.rules[n as usize];
         if self.level > DEEPEST {
             return self.wrong(1, "this program is too complex");

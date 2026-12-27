@@ -16,7 +16,7 @@ unicode-ident = "1"
 xenode-py = { path = "../py" }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61.3", features = ["Win32_Globalization", "Win32_System_Threading"] }
+windows = { version = "0.61.3", features = ["Win32_Globalization", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [dev-dependencies]
 serde_json.workspace = true

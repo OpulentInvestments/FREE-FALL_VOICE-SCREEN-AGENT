@@ -79,6 +79,17 @@ impl Iterator for Way {
     }
 }
 
+impl Drop for Set {
+    fn drop(&mut self) {
+        let slots = std::mem::take(&mut self.table.get_mut().slots);
+        let keys = slots.into_iter().filter_map(|one| match one {
+            Slot::Has(_, key) => Some(key),
+            _ => None,
+        });
+        crate::room::bury(keys.collect());
+    }
+}
+
 impl Set {
     pub fn new(fixed: bool) -> Set {
         Set {

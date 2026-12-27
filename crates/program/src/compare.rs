@@ -48,7 +48,7 @@ pub struct Deeper;
 impl Deeper {
     pub fn new(doing: &str) -> Do<Deeper> {
         let deep = DEEP.get();
-        if deep >= DEEPEST {
+        if deep >= DEEPEST || !crate::room::room() {
             return Err(Stop::new(
                 Sort::RecursionError,
                 format!("maximum recursion depth exceeded{doing}"),

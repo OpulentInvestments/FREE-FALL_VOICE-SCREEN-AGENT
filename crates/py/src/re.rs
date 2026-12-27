@@ -730,7 +730,9 @@ impl Node {
     fn width(&self) -> Option<usize> {
         match self {
             Node::One(_) => Some(1),
-            Node::Row(row) => row.iter().map(Node::width).sum(),
+            Node::Row(row) => row
+                .iter()
+                .try_fold(0usize, |sum, node| sum.checked_add(node.width()?)),
             Node::Ways(ways) => {
                 let first = ways.first()?.width()?;
                 ways.iter()
@@ -739,7 +741,7 @@ impl Node {
             }
             Node::Group(_, node) | Node::Atomic(node) => node.width(),
             Node::Repeat(node, min, max, _) => (min == max)
-                .then(|| node.width().map(|w| w * *min as usize))
+                .then(|| node.width()?.checked_mul(*min as usize))
                 .flatten(),
             Node::At(_) | Node::Look { .. } => Some(0),
             Node::Again(..) => None,
@@ -1029,9 +1031,42 @@ struct Machine<'r, 't> {
     whole: bool,
     /// The match may not be empty here.
     moved: usize,
+    /// Whoever may end a search that takes long, how much was done since that was asked, and whether it is ended.
+    ask: Option<Ask<'r>>,
+    busy: usize,
+    ended: bool,
+}
+
+/// So much is done between two questions whether to go on.
+const BUSY: usize = 1 << 14;
+
+/// Whether a search shall go on.
+pub type Ask<'a> = &'a mut dyn FnMut() -> bool;
+
+/// A search was ended before it was through.
+#[derive(Debug)]
+pub struct Ended;
+
+/// Where a pattern has to fit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Where {
+    /// Anywhere from here on. `true`: it may not be nothing right here.
+    From(bool),
+    Here,
+    /// From here to the end of the text.
+    Whole,
 }
 
 impl Machine<'_, '_> {
+    /// Whether somebody wants it to end.
+    fn ended(&mut self) -> bool {
+        if self.busy >= BUSY {
+            self.busy = 0;
+            self.ended |= self.ask.as_mut().is_some_and(|ask| !ask());
+        }
+        self.ended
+    }
+
     fn char_at(&self, at: usize) -> Option<char> {
         match self.text.as_bytes().get(at) {
             Some(&b) if b < 128 => Some(b as char),
@@ -1096,6 +1131,10 @@ impl Machine<'_, '_> {
         let base = self.stack.len();
         let ops = self.ops;
         loop {
+            self.busy += 1;
+            if self.busy >= BUSY && self.ended() {
+                return None;
+            }
             let fits = match &ops[op] {
                 Op::Text(text) => {
                     let there = self.text.as_bytes()[at..].starts_with(text.as_bytes());
@@ -1145,6 +1184,7 @@ impl Machine<'_, '_> {
                             low = at;
                         }
                     }
+                    self.busy += n as usize / 8;
                     if n < *min {
                         false
                     } else if *lazy {
@@ -1605,6 +1645,16 @@ impl Re {
         made
     }
 
+    /// How many groups it has, besides all of it.
+    pub fn groups(&self) -> usize {
+        self.groups
+    }
+
+    /// The groups with a name, and their numbers.
+    pub fn names(&self) -> &[(String, usize)] {
+        &self.names
+    }
+
     pub fn pattern(&self) -> &str {
         &self.pattern
     }
@@ -1618,6 +1668,9 @@ impl Re {
             stack: vec![],
             whole,
             moved: NONE,
+            ask: None,
+            busy: 0,
+            ended: false,
         }
     }
 
@@ -1643,7 +1696,16 @@ impl Re {
 
     /// The first place from `from` on where it fits. `moved`: it may not be empty right there.
     fn seek<'t>(&self, text: &'t str, from: usize, moved: bool) -> Option<Caps<'t>> {
-        let mut machine = self.machine(text, false);
+        self.seek_with(self.machine(text, false), from, moved).ok()?
+    }
+
+    fn seek_with<'t>(
+        &self,
+        mut machine: Machine<'_, 't>,
+        from: usize,
+        moved: bool,
+    ) -> Result<Option<Caps<'t>>, Ended> {
+        let text = machine.text;
         machine.moved = if moved { from } else { NONE };
         let bytes = text.as_bytes();
         let mut at = from;
@@ -1653,18 +1715,42 @@ impl Re {
             {
                 machine.saves.fill(NONE);
                 if let Some(end) = machine.run(0, at) {
-                    return Some(self.caps(machine, at, end));
+                    return Ok(Some(self.caps(machine, at, end)));
                 }
                 machine.stack.clear();
             }
+            machine.busy += 1;
+            if machine.ended() {
+                return Err(Ended);
+            }
             if at >= bytes.len() || self.at_start {
-                return None;
+                return Ok(None);
             }
             machine.moved = NONE;
             at += 1;
             while at < bytes.len() && !text.is_char_boundary(at) {
                 at += 1;
             }
+        }
+    }
+
+    /// What it finds, and `ask` may end it in the middle: a pattern can take longer than anybody lives.
+    pub fn find<'t>(
+        &self,
+        text: &'t str,
+        from: usize,
+        at: Where,
+        ask: Ask<'_>,
+    ) -> Result<Option<Caps<'t>>, Ended> {
+        let mut machine = self.machine(text, at == Where::Whole);
+        machine.ask = Some(ask);
+        if let Where::From(moved) = at {
+            return self.seek_with(machine, from, moved);
+        }
+        match machine.run(0, from) {
+            Some(end) => Ok(Some(self.caps(machine, from, end))),
+            None if machine.ended => Err(Ended),
+            None => Ok(None),
         }
     }
 
