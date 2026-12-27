@@ -461,6 +461,7 @@ class LiveAgent:
         self.metrics = LiveMetrics()
         self.refs: dict[str, Found] = {}
         self.tasks: set[asyncio.Task] = set()
+        self.queued: set[str] = set()  # queued delegations, until their task ends
         self._tool_tasks: dict[str, asyncio.Task] = {}
         self._cancelled_calls: set[str] = set()
         # Answers to finished calls by id (the newest 64): a call the
@@ -1223,9 +1224,14 @@ class LiveAgent:
                 # instead. A busy Live act batch is short and stays a refusal.
                 if not self._planner_jobs() or getattr(s, "acting", False):
                     return {"ok": False, "error": str(exc)}
-                watcher = asyncio.create_task(self._queued_delegate(text.strip()))
-                self.tasks.add(watcher)
-                watcher.add_done_callback(self.tasks.discard)
+                # The voice model can send a request again while it waits or runs: one is enough.
+                key = " ".join(text.split()).rstrip(".!?").casefold()
+                if key not in self.queued:
+                    self.queued.add(key)
+                    watcher = asyncio.create_task(self._queued_delegate(text.strip()))
+                    self.tasks.add(watcher)
+                    watcher.add_done_callback(self.tasks.discard)
+                    watcher.add_done_callback(lambda _: self.queued.discard(key))
                 return {
                     "ok": True,
                     "queued": True,

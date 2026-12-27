@@ -1240,6 +1240,61 @@ def test_delegate_while_a_planner_job_runs_is_queued_not_dropped():
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(
+    ("requests", "expected"),
+    [
+        (["Open the dictionary", "Open the calculator"], ["Open the dictionary", "Open the calculator"]),
+        (["Open the dictionary", "open the dictionary."], ["Open the dictionary"]),
+    ],
+)
+def test_queued_delegates_run_in_order_and_a_repeat_only_once(requests, expected):
+    """ChatGPT Live sent the same request twice while a task ran, and both copies ran."""
+
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        started = []
+
+        async def fake_start(text, user=False):
+            if not s.job.done():
+                raise ValueError("busy, stop the active task first")
+            started.append(text)
+            s.job = asyncio.get_running_loop().create_future()
+            return {"task_id": len(started), "state": "active"}
+
+        async def watch(task_id, listed=None):
+            await asyncio.wait([s.job])
+
+        async def finish_job():
+            s.job.set_result(None)
+            await asyncio.sleep(0.02)
+
+        try:
+            s.start = fake_start
+            agent._watch_delegate = watch
+            s.job = asyncio.get_running_loop().create_future()
+            for text in requests:
+                assert (await agent.tool_task("delegate", text))["queued"]
+            await finish_job()
+            assert started == expected[:1]
+            # Sent once more while it runs: still the same request.
+            assert (await agent.tool_task("delegate", requests[0]))["queued"]
+            for _ in expected:
+                await finish_job()
+            assert started == expected
+            # Asked again after it ended: a new request.
+            s.job = asyncio.get_running_loop().create_future()
+            await agent.tool_task("delegate", requests[0])
+            await finish_job()
+            assert started == [*expected, requests[0]]
+            await finish_job()
+        finally:
+            await agent.close()
+            await s.close()
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("failure", ["busy", "reply", "disconnected"])
 def test_queued_delegate_reports_an_uncertain_start_without_replaying(failure):
     async def run():
