@@ -174,6 +174,8 @@ pub struct Settings {
     pub orb_position: Option<(i32, i32)>,
     /// The shortcut and orb open the main window instead of the prompt.
     pub open_main: bool,
+    /// Put away pop-ups in apps that Primus opens for the user.
+    pub close_popups: bool,
     pub capture_duration: CaptureDuration,
     pub voice: VoiceSettings,
 }
@@ -186,6 +188,7 @@ impl Default for Settings {
             orb: true,
             orb_position: None,
             open_main: false,
+            close_popups: true,
             capture_duration: CaptureDuration::AskEveryTime,
             voice: VoiceSettings::default(),
         }
@@ -204,6 +207,7 @@ impl Settings {
                 "orb_x" => x = value.parse().ok(),
                 "orb_y" => y = value.parse().ok(),
                 "activation" => s.open_main = value == "main",
+                "popups" => s.close_popups = value != "leave",
                 "capture_duration" => capture = value,
                 "capture_custom_minutes" => custom = value.parse().unwrap_or(10),
                 _ => s.voice.read(name, value),
@@ -225,6 +229,7 @@ impl Settings {
             out += &format!("orb_x={x}\norb_y={y}\n");
         }
         out += &format!("activation={}\n", if self.open_main { "main" } else { "prompt" });
+        out += &format!("popups={}\n", if self.close_popups { "close" } else { "leave" });
         out += &format!("capture_duration={}\n", self.capture_duration.setting_value());
         if let CaptureDuration::CustomMinutes(minutes) = &self.capture_duration {
             out += &format!("capture_custom_minutes={minutes}\n");
@@ -502,6 +507,7 @@ mod tests {
             orb: false,
             orb_position: Some((-1900, 40)),
             open_main: true,
+            close_popups: false,
             capture_duration: CaptureDuration::AskEveryTime,
             voice: VoiceSettings {
                 wake: true,

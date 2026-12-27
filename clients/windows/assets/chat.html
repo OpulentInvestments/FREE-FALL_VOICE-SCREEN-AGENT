@@ -137,6 +137,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
     <label for="s-activation">The shortcut and orb open</label>
     <select id="s-activation"><option value="prompt">The floating prompt</option><option value="main">The main window</option></select>
     <label><input type="checkbox" id="s-orb"> Show the floating orb</label>
+    <label><input type="checkbox" id="s-popups"> Close pop-ups in apps I open</label>
     <button type="button" id="s-reset-orb">Reset orb position</button>
     <h3>Screen privacy</h3>
     <div class="fine" id="s-auth-status">Screen capture asks every time.</div>
@@ -369,6 +370,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
     $("s-hotkey-error").textContent = desktop.error || "";
     $("s-activation").value = desktop.activation;
     $("s-orb").checked = desktop.orb;
+    $("s-popups").checked = desktop.closePopups !== false;
     $("s-capture-duration").value = desktop.captureDuration || "ask";
     $("s-custom-minutes").value = desktop.customMinutes || 10;
     updateAuthorization();
@@ -378,7 +380,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
     d.onclose = () => {
       if (d.returnValue === "ok") {
         post({type: "settings", model: $("s-model").value, key: $("s-key").value});
-        post({type: "desktop", hotkey: $("s-hotkey").value, orb: $("s-orb").checked, activation: $("s-activation").value, captureDuration: $("s-capture-duration").value, customMinutes: Number($("s-custom-minutes").value), voice: voiceChoices()});
+        post({type: "desktop", hotkey: $("s-hotkey").value, orb: $("s-orb").checked, closePopups: $("s-popups").checked, activation: $("s-activation").value, captureDuration: $("s-capture-duration").value, customMinutes: Number($("s-custom-minutes").value), voice: voiceChoices()});
       }
       $("s-key").value = "";
     };

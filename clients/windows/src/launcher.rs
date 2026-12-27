@@ -5,6 +5,8 @@
 pub enum Request {
     Open(String),
     Close(String),
+    /// Put away a pop-up in an open app.
+    ClosePopup,
     /// Bring an open window to the front.
     Switch(String),
 }
@@ -68,6 +70,27 @@ pub fn parse(text: &str) -> Option<Request> {
         return None;
     }
     let name = said.join(" ");
+    if ["close", "dismiss", "quit", "exit"].contains(&verb.as_str()) || verb == "clear" {
+        let what: Vec<&str> = said
+            .iter()
+            .map(String::as_str)
+            .filter(|w| !["that", "this", "a", "annoying"].contains(w))
+            .collect();
+        if matches!(
+            what.join(" ").as_str(),
+            "popup"
+                | "popups"
+                | "pop up"
+                | "pop ups"
+                | "dialog"
+                | "dialogue"
+                | "dialog box"
+                | "popup window"
+                | "pop up window"
+        ) {
+            return Some(Request::ClosePopup);
+        }
+    }
     match verb.as_str() {
         "open" | "launch" | "start" => Some(Request::Open(name)),
         "close" | "quit" | "exit" => Some(Request::Close(name)),
@@ -217,6 +240,14 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn closing_a_pop_up_is_not_closing_an_app() {
+        for said in ["close the popup", "dismiss that pop-up", "please close this dialog box"] {
+            assert_eq!(parse(said), Some(Request::ClosePopup), "{said}");
+        }
+        assert_eq!(parse("close Word"), Some(Request::Close("word".into())));
     }
 
     #[test]

@@ -33,6 +33,7 @@ pub mod frame;
 pub mod hooks;
 pub mod keys;
 pub mod launcher;
+pub mod popups;
 pub mod uia;
 pub mod voice;
 pub mod winlist;

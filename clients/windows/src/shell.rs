@@ -10,10 +10,11 @@ use crate::file_host::{self, FileHost, Note, RecycleBin};
 use crate::files::{
     access::{self, Access},
     assistant::{Memory, Session},
-    plan,
+    media, plan,
 };
 use crate::floating::{self, SystemKeys};
 use crate::launcher;
+use crate::popups;
 use crate::provider::ImageInput;
 use crate::provider::{self, ChatMessage, ChatProvider, Event};
 use crate::screen_permission::ScreenPermission;
@@ -56,7 +57,7 @@ use windows::{
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree},
             LibraryLoader::GetModuleHandleW,
-            Threading::CreateMutexW,
+            Threading::{AttachThreadInput, CreateMutexW, GetCurrentThreadId},
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
@@ -143,6 +144,8 @@ enum Reply {
         result: Result<Option<String>, String>,
     },
     ComputerFinished(u64, u64, Result<String, String>),
+    /// What was done about pop-ups.
+    Popups(String),
     Voice(Notice),
 }
 
@@ -478,8 +481,13 @@ impl Host for Windows {
         save_settings(&settings)
     }
     fn wants_files(&self, text: &str) -> bool {
-        (plan::file_request(text) || (FILES_OPEN.get() && plan::follow_up(text)) || FILES_ASKED.get())
-            && !allowed_folders().roots().is_empty()
+        // "Play me a video" is answered even with no folder yet, by saying so.
+        media::request(text).is_some_and(|p| p.kind_named)
+            || ((plan::file_request(text)
+                || media::request(text).is_some()
+                || (FILES_OPEN.get() && plan::follow_up(text))
+                || FILES_ASKED.get())
+                && !allowed_folders().roots().is_empty())
     }
 }
 
@@ -850,7 +858,7 @@ fn computer_prompt(instruction: &str, title: &str, elements: &[freefall_client_c
     let table = serde_json::to_string(elements).unwrap_or_else(|_| "[]".into());
     format!(
         "You are Primus, preparing a Windows computer task. User instruction: {instruction}\nTarget application: {title}\nAccessible controls, numbered exactly as shown: {table}\n\
-Return ONLY one JSON object with this schema: {{\"summary\":string,\"steps\":[{{\"element\":integer,\"action\":\"press\"|\"focus\"|\"type\"|\"select\"|\"scroll\"|\"key\"|\"shortcut\",\"reason\":string, optional \"text\":string, optional \"direction\":\"up\"|\"down\", optional \"notches\":1..3, optional \"keys\":\"ctrl+a\"|\"ctrl+c\"|\"ctrl+x\"|\"ctrl+v\"|\"ctrl+z\"|\"ctrl+y\"|\"ctrl+f\"|\"ctrl+t\"|\"ctrl+n\"|\"ctrl+l\"|\"ctrl+s\"|\"ctrl+w\"|\"shift+tab\", optional \"key\":\"tab\"|\"escape\"|\"enter\"|\"up\"|\"down\"|\"left\"|\"right\"|\"home\"|\"end\"|\"pageup\"|\"pagedown\"}}],\"more\":boolean}}. \"select\" highlights the exact \"text\" inside a control. \"type\" works on fields, comboboxes and documents, always appends and never replaces a selection. When asked to write something, compose it yourself and put all of it in one type step of at most 900 characters. Shortcuts apply only to fields, comboboxes and documents. \"press\" works only on button, link, menuitem, tab, checkbox, radio and combobox roles. Never type into any other role. If there is no field or document to type into yet, only press the control that creates or opens one (such as Blank document or New) and set \"more\" to true. Set \"more\" to true only if further steps are needed after these, for example inside a dialog they open. Use at most six steps. Keep the target in the background: never use focus; type into fields with the type action. Use only element numbers present in the table. Never invent coordinates, controls, element IDs, or executable commands. If the target is ambiguous or the request cannot be performed with these controls, return {{\"summary\":\"Cannot safely identify the requested control\",\"steps\":[]}}. Do not plan sending/submitting/purchasing/deleting/installing/overwriting or other consequential actions unless the user explicitly requested that exact action."
+Return ONLY one JSON object with this schema: {{\"summary\":string,\"steps\":[{{\"element\":integer,\"action\":\"press\"|\"focus\"|\"type\"|\"select\"|\"scroll\"|\"key\"|\"shortcut\",\"reason\":string, optional \"text\":string, optional \"direction\":\"up\"|\"down\", optional \"notches\":1..3, optional \"keys\":\"ctrl+a\"|\"ctrl+c\"|\"ctrl+x\"|\"ctrl+v\"|\"ctrl+z\"|\"ctrl+y\"|\"ctrl+f\"|\"ctrl+t\"|\"ctrl+n\"|\"ctrl+l\"|\"ctrl+s\"|\"ctrl+w\"|\"shift+tab\", optional \"key\":\"tab\"|\"escape\"|\"enter\"|\"up\"|\"down\"|\"left\"|\"right\"|\"home\"|\"end\"|\"pageup\"|\"pagedown\"}}],\"more\":boolean}}. \"select\" highlights the exact \"text\" inside a control. \"type\" works on fields, comboboxes and documents, always appends and never replaces a selection. When asked to write something, compose it yourself and put all of it in one type step of at most 900 characters. Shortcuts apply only to fields, comboboxes and documents. \"press\" works only on button, link, menuitem, tab, checkbox, radio and combobox roles. Never type into any other role. If there is no field or document to type into yet, only press the control that creates or opens one (such as Blank document or New) and set \"more\" to true. Set \"more\" to false only if the whole instruction is finished once these steps have run; otherwise true, and you will be shown the app again. If a pop-up or dialog that the instruction did not ask for is in the way, first press its Close, Not now or Cancel button; never accept, agree, buy, sign in or install to get past it. Use at most six steps. Keep the target in the background: never use focus; type into fields with the type action. Use only element numbers present in the table. Never invent coordinates, controls, element IDs, or executable commands. If the target is ambiguous or the request cannot be performed with these controls, return {{\"summary\":\"Cannot safely identify the requested control\",\"steps\":[]}}. Do not plan sending/submitting/purchasing/deleting/installing/overwriting or other consequential actions unless the user explicitly requested that exact action."
     )
 }
 
@@ -980,7 +988,7 @@ fn ask_plan(
     let retry = format!(
         "{prompt}\nYour previous reply was rejected: {error}. Reply again with a corrected plan that follows the rules for each control's role."
     );
-    computer::parse_plan(&ask_model(model, key, retry)?, elements)
+    computer::parse_plan_prefix(&ask_model(model, key, retry)?, elements)
 }
 
 /// The open window the request names; see [`computer::pick_target`].
@@ -1071,7 +1079,13 @@ fn plan_computer(
                             continue;
                         }
                     };
-                    let tree = ax.tree(target.binding, target.region, target.frame)?;
+                    let tree = match ax.tree(target.binding, target.region, target.frame) {
+                        Ok(tree) => tree,
+                        Err(error) => {
+                            why = error;
+                            continue;
+                        }
+                    };
                     let (elements, _) = privacy::element_table(&tree, target.binding, target.frame);
                     if elements.is_empty() {
                         why = format!("Primus could not find accessible controls in {}.", target.title);
@@ -1148,7 +1162,66 @@ enum Outcome {
     Verified,
     /// Sent, and Windows offers no way to see its effect.
     Unchecked,
+    /// A click or key was accepted, but nothing in the control list changed:
+    /// a toggle, or an effect the list cannot show.
+    NoChange,
+    /// Text was sent and cannot be found afterwards.
     Unverified,
+}
+
+/// How long a slow app gets to show the effect of a step.
+const EFFECT_WAIT: Duration = Duration::from_millis(3000);
+const EFFECT_POLL: Duration = Duration::from_millis(250);
+
+/// Puts the app in front, so keys reach it. Windows ignores the plain call
+/// from a background process, so the input queues are joined for the moment.
+fn to_front(hwnd: HWND) {
+    // SAFETY: plain window calls; a stale handle only makes them fail.
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+        }
+        if SetForegroundWindow(hwnd).as_bool() {
+            return;
+        }
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let me = GetCurrentThreadId();
+        if front != 0 && front != me && AttachThreadInput(me, front, true).as_bool() {
+            let _ = SetForegroundWindow(hwnd);
+            let _ = AttachThreadInput(me, front, false);
+        }
+    }
+}
+
+/// Appends text at the end of a focused control through the clipboard.
+fn paste_at_end(
+    ax: &mut crate::win::ax::WinAx,
+    input: &mut crate::win::input::WinInput,
+    target: TargetBinding,
+    hwnd: HWND,
+    element: &freefall_client_core::protocol::AxElement,
+    text: &str,
+    live: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    to_front(hwnd);
+    ax.focus_element(target, element)?;
+    thread::sleep(Duration::from_millis(150));
+    ax.has_focus(target, element)?;
+    if !live() {
+        return Err("Computer task stopped.".into());
+    }
+    let events = [
+        PlannedEvent::KeyDown { key: "ctrl".into() },
+        PlannedEvent::KeyDown { key: "end".into() },
+        PlannedEvent::KeyUp { key: "end".into() },
+        PlannedEvent::KeyUp { key: "ctrl".into() },
+        PlannedEvent::KeyDown { key: "ctrl".into() },
+        PlannedEvent::KeyDown { key: "v".into() },
+        PlannedEvent::KeyUp { key: "v".into() },
+        PlannedEvent::KeyUp { key: "ctrl".into() },
+    ];
+    // Pasted, not typed: see win::clipboard.
+    crate::win::clipboard::lend(text, || input.post(&events, Mode::Drive, Some(target))).map(|_| ())
 }
 
 fn run_step(
@@ -1159,13 +1232,23 @@ fn run_step(
     step: &computer::Step,
     elements: &[freefall_client_core::protocol::AxElement],
     live: &dyn Fn() -> bool,
+    // Set once text may have reached the app.
+    sent: &mut bool,
 ) -> Result<Outcome, String> {
-    let (_, before) = read_computer_tree(ax, target, hwnd)?;
     let original = elements
         .iter()
         .find(|e| e.n == Some(step.element))
         .ok_or("Planned UI element is missing.")?;
-    let current = computer::find_revalidated_element(original, &before)?;
+    // A control made by the step before can take a moment to appear.
+    let started = Instant::now();
+    let (before, current) = loop {
+        let (_, before) = read_computer_tree(ax, target, hwnd)?;
+        match computer::find_revalidated_element(original, &before) {
+            Ok(current) => break (before, current),
+            Err(error) if started.elapsed() >= EFFECT_WAIT || !live() => return Err(error),
+            Err(_) => thread::sleep(EFFECT_POLL),
+        }
+    };
     // SAFETY: a plain read.
     let clipboard = unsafe { GetClipboardSequenceNumber() };
     if !live() {
@@ -1185,32 +1268,18 @@ fn run_step(
             if computer::browser_app(&image) {
                 return Err("Primus does not type into a whole web page.".into());
             }
-            // SAFETY: a stale window handle only makes this fail.
-            unsafe {
-                let _ = SetForegroundWindow(hwnd);
-            }
-            ax.focus_element(target, &current)?;
-            thread::sleep(Duration::from_millis(100));
-            ax.has_focus(target, &current)?;
-            if !live() {
-                return Err("Computer task stopped.".into());
-            }
-            let events = [
-                PlannedEvent::KeyDown { key: "ctrl".into() },
-                PlannedEvent::KeyDown { key: "end".into() },
-                PlannedEvent::KeyUp { key: "end".into() },
-                PlannedEvent::KeyUp { key: "ctrl".into() },
-                PlannedEvent::KeyDown { key: "ctrl".into() },
-                PlannedEvent::KeyDown { key: "v".into() },
-                PlannedEvent::KeyUp { key: "v".into() },
-                PlannedEvent::KeyUp { key: "ctrl".into() },
-            ];
-            // Pasted, not typed: see win::clipboard.
-            crate::win::clipboard::lend(text, || input.post(&events, Mode::Drive, Some(target)))?;
+            paste_at_end(ax, input, target, hwnd, &current, text, live)?;
+            *sent = true;
         }
-        StepAction::Type(text) => {
-            ax.act(target, &current, &AxAction::Insert(text.clone()))?;
-        }
+        StepAction::Type(text) => match ax.act(target, &current, &AxAction::Insert(text.clone())) {
+            Ok(_) => *sent = true,
+            // Many search and address boxes take no value, only keys.
+            Err(error) if error.contains("takes no text") => {
+                paste_at_end(ax, input, target, hwnd, &current, text, live)?;
+                *sent = true;
+            }
+            Err(error) => return Err(error),
+        },
         StepAction::Select(text) => {
             ax.select_text(target, &current, text)?;
             return Ok(Outcome::Verified);
@@ -1234,20 +1303,28 @@ fn run_step(
             )?;
         }
         StepAction::Key(key) => {
+            // Office, browsers and Store apps ignore keys posted to them in
+            // the background, so the app is brought to the front.
+            to_front(hwnd);
+            if matches!(current.role.as_str(), "field" | "combobox" | "document") {
+                ax.focus_element(target, &current)?;
+                thread::sleep(Duration::from_millis(100));
+                ax.has_focus(target, &current)?;
+            }
+            if !live() {
+                return Err("Computer task stopped.".into());
+            }
             let key = key.name();
             let events = [
                 PlannedEvent::KeyDown { key: key.into() },
                 PlannedEvent::KeyUp { key: key.into() },
             ];
-            input.post(&events, Mode::Background, Some(target))?;
+            input.post(&events, Mode::Drive, Some(target))?;
         }
         StepAction::Shortcut(shortcut) => {
             // Windows only honors a shortcut in the app that is in front, so
             // bring it there; the input layer refuses if it is not.
-            // SAFETY: a stale window handle only makes this fail.
-            unsafe {
-                let _ = SetForegroundWindow(hwnd);
-            }
+            to_front(hwnd);
             ax.focus_element(target, &current)?;
             thread::sleep(Duration::from_millis(100));
             ax.has_focus(target, &current)?;
@@ -1264,46 +1341,75 @@ fn run_step(
             input.post(&events, Mode::Drive, Some(target))?;
         }
     }
-    thread::sleep(Duration::from_millis(250));
-    match &step.action {
-        StepAction::Shortcut(computer::Shortcut::Copy | computer::Shortcut::Cut) => {
+    // Selections and focus moves do not show in the control tree.
+    if matches!(
+        step.action,
+        StepAction::Focus
+            | StepAction::Shortcut(
+                computer::Shortcut::SelectAll | computer::Shortcut::Address | computer::Shortcut::PreviousField,
+            )
+    ) {
+        thread::sleep(EFFECT_POLL);
+        return Ok(Outcome::Unchecked);
+    }
+    let started = Instant::now();
+    loop {
+        thread::sleep(EFFECT_POLL);
+        let done = match &step.action {
             // SAFETY: a plain read.
-            return Ok(if unsafe { GetClipboardSequenceNumber() } != clipboard {
-                Outcome::Verified
-            } else {
-                Outcome::Unverified
-            });
+            StepAction::Shortcut(computer::Shortcut::Copy | computer::Shortcut::Cut) => unsafe {
+                GetClipboardSequenceNumber() != clipboard
+            },
+            // A dialog that the step closed is itself the effect.
+            // SAFETY: a plain query.
+            _ if !unsafe { IsWindow(Some(hwnd)) }.as_bool() => {
+                crate::win::probe::start_time(target.pid) == Some(target.start_time)
+            }
+            action => {
+                let (_, after) = read_computer_tree(ax, target, hwnd)?;
+                match action {
+                    // The control is read in full here only to check the
+                    // result; it is not sent anywhere. The table itself keeps
+                    // just the start of a long value.
+                    StepAction::Type(text) => computer::find_revalidated_element(original, &after).is_ok_and(|e| {
+                        ax.document_text(target, &e)
+                            .is_ok_and(|all| computer::holds_typed(&all, text))
+                            || ax
+                                .field_value(target, &e)
+                                .is_ok_and(|all| computer::holds_typed(&all, text))
+                    }),
+                    _ => before != after,
+                }
+            }
+        };
+        if done {
+            return Ok(Outcome::Verified);
         }
-        // Selections and focus moves do not show in the control tree.
-        StepAction::Shortcut(
-            computer::Shortcut::SelectAll | computer::Shortcut::Address | computer::Shortcut::PreviousField,
-        ) => return Ok(Outcome::Unchecked),
-        _ => {}
-    }
-    // A dialog that the step closed is itself the effect.
-    // SAFETY: a plain query.
-    if !unsafe { IsWindow(Some(hwnd)) }.as_bool()
-        && crate::win::probe::start_time(target.pid) == Some(target.start_time)
-    {
-        return Ok(Outcome::Verified);
-    }
-    let (_, after) = read_computer_tree(ax, target, hwnd)?;
-    let verified = match &step.action {
-        StepAction::Type(text) if current.role == "document" => {
-            // Read here only to check the result; it is not sent anywhere.
-            computer::find_revalidated_element(original, &after)
-                .and_then(|e| ax.document_text(target, &e))
-                .is_ok_and(|all| computer::holds_typed(&all, text))
+        if started.elapsed() >= EFFECT_WAIT || !live() {
+            break;
         }
-        StepAction::Type(text) => computer::find_revalidated_element(original, &after)
-            .is_ok_and(|e| e.value.as_deref().is_some_and(|v| v.contains(text.as_str()))),
-        _ => before != after,
-    };
-    Ok(if verified {
-        Outcome::Verified
-    } else {
-        Outcome::Unverified
+    }
+    Ok(match step.action {
+        StepAction::Type(_) => Outcome::Unverified,
+        _ => Outcome::NoChange,
     })
+}
+
+/// Waits until the app's controls stop changing, so the next plan is not made
+/// from a half-drawn window.
+fn settle(ax: &mut crate::win::ax::WinAx, target: TargetBinding, hwnd: HWND, live: &dyn Fn() -> bool) {
+    let started = Instant::now();
+    let mut last = None;
+    while live() && started.elapsed() < Duration::from_secs(4) {
+        thread::sleep(Duration::from_millis(400));
+        let Ok((_, now)) = read_computer_tree(ax, target, hwnd) else {
+            return;
+        };
+        if last.as_ref() == Some(&now) {
+            return;
+        }
+        last = Some(now);
+    }
 }
 
 fn execute_computer_plan(
@@ -1340,6 +1446,8 @@ fn execute_computer_plan(
                 let mut verified = 0;
                 let mut unchecked = 0;
                 let mut problem = None;
+                let mut quiet = 0;
+                let mut typing_failed = false;
                 for (index, step) in plan.steps.iter().enumerate() {
                     if !live() {
                         return Err("Computer task stopped or control permission was revoked.".into());
@@ -1348,7 +1456,8 @@ fn execute_computer_plan(
                     let _ = worker_tx.send(Reply::ComputerProgress(token, text));
                     wake();
                     let what = step_description(step, &elements);
-                    match run_step(&mut ax, &mut input, target, hwnd, step, &elements, &live) {
+                    let mut sent = false;
+                    match run_step(&mut ax, &mut input, target, hwnd, step, &elements, &live, &mut sent) {
                         Ok(Outcome::Verified) => {
                             verified += 1;
                             task.done.push(format!("Done and verified: {what}"));
@@ -1357,7 +1466,14 @@ fn execute_computer_plan(
                             unchecked += 1;
                             task.done.push(format!("Sent, effect not observable: {what}"));
                         }
+                        Ok(Outcome::NoChange) => {
+                            quiet += 1;
+                            task.done.push(format!(
+                                "Sent, but nothing visibly changed (it may still have worked): {what}"
+                            ));
+                        }
                         Ok(Outcome::Unverified) => {
+                            typing_failed = true;
                             task.done.push(format!("Sent, but nothing visibly changed: {what}"));
                             problem = Some(format!("The result of \"{what}\" could not be verified."));
                             break;
@@ -1366,6 +1482,7 @@ fn execute_computer_plan(
                             if !live() {
                                 return Err(error);
                             }
+                            typing_failed = sent && matches!(step.action, StepAction::Type(_));
                             task.done.push(format!("Failed ({error}): {what}"));
                             problem = Some(format!("\"{what}\" failed: {error}"));
                             break;
@@ -1376,28 +1493,27 @@ fn execute_computer_plan(
                 if unchecked > 0 {
                     report.push_str(&format!(" {unchecked} could not be checked."));
                 }
+                if quiet > 0 {
+                    report.push_str(&format!(" {quiet} showed no visible change."));
+                }
                 if let Some(problem) = &problem {
                     report.push(' ');
                     report.push_str(problem);
                 }
                 // Text that may be partly or wholly in place is never planned
                 // again: that writes it twice.
-                let typing_failed = problem.is_some()
-                    && plan
-                        .steps
-                        .get(verified + unchecked)
-                        .is_some_and(|s| matches!(s.action, StepAction::Type(_)));
                 if typing_failed {
                     report.push_str(" Primus stopped so it does not type the text twice. Check the document.");
                     return Ok(Reply::ComputerFinished(generation, token, Ok(report)));
                 }
-                if problem.is_none() && !plan.more {
+                // A step with no visible effect is checked by looking again.
+                if problem.is_none() && quiet == 0 && !plan.more {
                     return Ok(Reply::ComputerFinished(generation, token, Ok(report)));
                 }
                 task.round += 1;
-                task.unsure = problem.is_some();
+                task.unsure = problem.is_some() || quiet > 0;
                 if task.round >= computer::MAX_ROUNDS {
-                    report.push_str(" The task reached its limit and stopped here; check the app.");
+                    report.push_str(" The task is not finished: it reached its step limit. Ask me to carry on.");
                     return Ok(Reply::ComputerFinished(generation, token, Ok(report)));
                 }
                 let text = "Looking at the app again to plan the next steps…".to_string();
@@ -1407,6 +1523,7 @@ fn execute_computer_plan(
                 thread::sleep(Duration::from_millis(400));
                 let next = (|| {
                     let now = current_window(target, target_hwnd, primus_pid)?;
+                    settle(&mut ax, target, now.hwnd, &live);
                     let (_, elements) = read_computer_tree(&mut ax, target, now.hwnd)?;
                     if !live() {
                         return Err("Computer task stopped.".to_string());
@@ -1663,6 +1780,7 @@ fn drain(app: &mut App, hwnd: HWND) {
                 actions.push(Action::Emit(desktop_state(app)));
                 actions
             }
+            Reply::Popups(text) => vec![Action::Emit(serde_json::json!({"type":"notice","text":text}))],
             Reply::Voice(notice) => voice_notice(app, hwnd, notice),
         };
         perform(app, hwnd, actions);
@@ -2277,6 +2395,7 @@ fn desktop_state(app: &App) -> serde_json::Value {
         "type":"desktop",
         "hotkey":app.settings.hotkey.label(),
         "orb":app.settings.orb,
+        "closePopups":app.settings.close_popups,
         "activation":if app.settings.open_main { "main" } else { "prompt" },
         "error":app.shortcut_error,
         "captureDuration":app.settings.capture_duration.setting_value(),
@@ -2317,6 +2436,9 @@ fn change_desktop(hwnd: HWND, request: &serde_json::Value) {
         app.settings.model = load_settings().model;
         if let Some(orb) = request["orb"].as_bool() {
             app.settings.orb = orb;
+        }
+        if let Some(close) = request["closePopups"].as_bool() {
+            app.settings.close_popups = close;
         }
         if let Some(value) = request["captureDuration"].as_str() {
             let custom = request["customMinutes"].as_u64().unwrap_or(10).clamp(1, 1440) as u16;
@@ -2539,10 +2661,169 @@ fn closable_windows() -> Vec<(isize, String, String)> {
         .collect()
 }
 
+/// Puts away the pop-ups of the app that owns `window`, using only buttons
+/// that accept nothing (see `popups`). The controls are read on this computer
+/// and sent nowhere. Returns what was closed.
+fn close_popups(ax: &mut crate::win::ax::WinAx, window: isize) -> Vec<String> {
+    let mut closed = Vec::new();
+    // One pop-up often hides another; never more than a few.
+    for _ in 0..3 {
+        let Ok(target) = computer_target(window, std::process::id()) else {
+            break;
+        };
+        // The whole desktop, so a pop-up beside the main window is seen too.
+        // SAFETY: plain queries.
+        let (x, y, w, h) = unsafe {
+            (
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+                GetSystemMetrics(SM_CXVIRTUALSCREEN),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN),
+            )
+        };
+        let frame = [w.max(1) as u32, h.max(1) as u32];
+        let region = [f64::from(x), f64::from(y), f64::from(frame[0]), f64::from(frame[1])];
+        let Ok(tree) = ax.tree(target.binding, region, frame) else {
+            break;
+        };
+        let (elements, _) = privacy::element_table(&tree, target.binding, frame);
+        let Some(button) = popups::find(&elements) else {
+            break;
+        };
+        let said = popups::describe(button);
+        // The same pop-up still there after pressing means the press failed.
+        if closed.contains(&said) || ax.act(target.binding, button, &AxAction::Press).is_err() {
+            break;
+        }
+        closed.push(said);
+        thread::sleep(Duration::from_millis(700));
+    }
+    closed
+}
+
+/// The on-screen windows of an app, by the name it was opened under.
+fn app_windows(app_name: &str) -> Vec<isize> {
+    let open = closable_windows();
+    let listed: Vec<(String, String)> = open.iter().map(|w| (w.1.clone(), w.2.clone())).collect();
+    launcher::matching_windows(app_name, &listed)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| open[i].0)
+        .collect()
+}
+
+/// Watches an app just opened for the pop-ups that appear as it starts. The
+/// windows are looked up each time: a splash screen comes and goes.
+fn watch_popups(app_name: &str) -> Vec<String> {
+    let mut closed: Vec<String> = Vec::new();
+    if !load_settings().close_popups || crate::win::init().is_err() {
+        return closed;
+    }
+    let Ok(mut ax) = crate::win::ax::WinAx::new(true) else {
+        return closed;
+    };
+    let started = Instant::now();
+    // Office shows its pop-ups a few seconds after the window itself.
+    while started.elapsed() < Duration::from_secs(8) && closed.len() < 4 {
+        let mut seen = Vec::new();
+        for window in app_windows(app_name) {
+            let owner = crate::win::probe::owner_of(crate::win::probe::hwnd(window)).0;
+            if !seen.contains(&owner) && computer_target(window, std::process::id()).is_ok() {
+                seen.push(owner);
+                closed.extend(close_popups(&mut ax, window));
+            }
+        }
+        thread::sleep(Duration::from_millis(1000));
+    }
+    closed
+}
+
+/// The window of an app that was just opened, once there is one.
+fn new_window(app_name: &str, before: &[isize], reuse: bool) -> Option<isize> {
+    for attempt in 0..60 {
+        thread::sleep(Duration::from_millis(300));
+        let open = closable_windows();
+        let listed: Vec<(String, String)> = open.iter().map(|w| (w.1.clone(), w.2.clone())).collect();
+        let matching = launcher::matching_windows(app_name, &listed).unwrap_or_default();
+        // A new window first; after 3 s, one the app already had.
+        let found = matching
+            .iter()
+            .find(|i| !before.contains(&open[**i].0))
+            .or_else(|| matching.first().filter(|_| reuse && attempt >= 10))
+            .map(|i| open[*i].0);
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+/// After a plain "open X": waits for the window and clears its pop-ups,
+/// reporting through `tx`.
+fn after_opening(hwnd: HWND, app_name: String, before: Vec<isize>) {
+    let mut tx = None;
+    with_app(|app| tx = Some(app.tx.clone()));
+    let Some(tx) = tx else { return };
+    let window = hwnd.0 as usize;
+    thread::spawn(move || {
+        if new_window(&app_name, &before, false).is_none() {
+            return;
+        }
+        let closed = watch_popups(&app_name);
+        if !closed.is_empty() && tx.send(Reply::Popups(closed_text(&closed))).is_ok() {
+            // SAFETY: posting to our own window.
+            let _ = unsafe { PostMessageW(Some(HWND(window as *mut _)), WM_PROVIDER, WPARAM(0), LPARAM(0)) };
+        }
+    });
+}
+
+fn closed_text(closed: &[String]) -> String {
+    format!("Closed a pop-up: {}", closed.join("; "))
+}
+
+/// Looks for a pop-up to close away from the window's thread, which cannot
+/// use UI Automation this way, and reports when done.
+fn close_popups_later(hwnd: HWND) {
+    let mut tx = None;
+    with_app(|app| tx = Some(app.tx.clone()));
+    let Some(tx) = tx else { return };
+    let window = hwnd.0 as usize;
+    thread::spawn(move || {
+        if tx.send(Reply::Popups(close_open_popups())).is_ok() {
+            // SAFETY: posting to our own window.
+            let _ = unsafe { PostMessageW(Some(HWND(window as *mut _)), WM_PROVIDER, WPARAM(0), LPARAM(0)) };
+        }
+    });
+}
+
+/// "Close the popup": the first open app that has one that is safe to close.
+fn close_open_popups() -> String {
+    let Ok(mut ax) = crate::win::init().and_then(|()| crate::win::ax::WinAx::new(true)) else {
+        return "I could not look at the open apps.".into();
+    };
+    let mut seen = Vec::new();
+    for app in open_apps() {
+        let owner = crate::win::probe::owner_of(crate::win::probe::hwnd(app.window)).0;
+        if seen.contains(&owner) || seen.len() >= 8 {
+            continue;
+        }
+        seen.push(owner);
+        let closed = close_popups(&mut ax, app.window);
+        if !closed.is_empty() {
+            return closed_text(&closed);
+        }
+    }
+    "I found no pop-up that is safe to close. Ones that ask you to accept, sign in, save or delete something are left for you.".into()
+}
+
 /// Does an open or close request and says what happened. None means this is
 /// not one, or names no app, so it is handled as usual.
-fn launch(text: &str) -> Option<String> {
+fn launch(hwnd: HWND, text: &str) -> Option<String> {
     match launcher::parse(text)? {
+        launcher::Request::ClosePopup => {
+            close_popups_later(hwnd);
+            Some("Looking for a pop-up to close…".into())
+        }
         launcher::Request::Open(name) => {
             let apps = start_apps();
             let names: Vec<String> = apps.iter().map(|a| a.0.clone()).collect();
@@ -2551,10 +2832,14 @@ fn launch(text: &str) -> Option<String> {
                 [] => None,
                 [one] => {
                     let (app, id) = &apps[*one];
+                    let before: Vec<isize> = closable_windows().iter().map(|w| w.0).collect();
                     // The id comes from Windows' own list and is one argument.
                     let started = start_app(id, blank);
                     Some(match started {
-                        Ok(_) => format!("Opening {app}."),
+                        Ok(_) => {
+                            after_opening(hwnd, app.clone(), before);
+                            format!("Opening {app}.")
+                        }
                         Err(e) => format!("I could not open {app}: {e}"),
                     })
                 }
@@ -2670,12 +2955,15 @@ fn open_then(hwnd: HWND, text: &str, one: usize, task: String, blank: bool, from
             let actions = app.chat.answered(text, &format!("Opening {app_name}."), &app.host);
             perform(app, hwnd, actions);
         });
+        after_opening(hwnd, app_name, before);
         return;
     }
     if let Ok(mut chain) = CHAIN.lock() {
         *chain = Some((format!("In {app_name}: {task}"), None, from_prompt));
     }
+    let mut tx = None;
     with_app(|app| {
+        tx = Some(app.tx.clone());
         emit(
             app,
             &serde_json::json!({"type":"notice","text":format!("Opening {app_name}, then doing the rest…")}),
@@ -2683,31 +2971,29 @@ fn open_then(hwnd: HWND, text: &str, one: usize, task: String, blank: bool, from
     });
     let window = hwnd.0 as usize;
     thread::spawn(move || {
-        let mut found = None;
-        for attempt in 0..50 {
-            thread::sleep(Duration::from_millis(300));
-            let open = closable_windows();
-            let listed: Vec<(String, String)> = open.iter().map(|w| (w.1.clone(), w.2.clone())).collect();
-            let matching = launcher::matching_windows(&app_name, &listed).unwrap_or_default();
-            // A new window first; after 3 s, one the app already had.
-            found = matching
-                .iter()
-                .find(|i| !before.contains(&open[**i].0))
-                .or_else(|| matching.first().filter(|_| !blank && attempt >= 10))
-                .map(|i| open[*i].0);
-            if found.is_some() {
-                break;
-            }
-        }
+        let mut found = new_window(&app_name, &before, !blank);
         // Give the new window time to build its controls.
         thread::sleep(Duration::from_millis(if blank { 3000 } else { 800 }));
+        // Clear the way before the task is planned.
+        let closed = found.map(|_| watch_popups(&app_name)).unwrap_or_default();
+        // The first window seen may have been a splash screen.
+        if found.is_some_and(|w| !app_windows(&app_name).contains(&w)) {
+            found = app_windows(&app_name).first().copied();
+        }
         if let Ok(mut chain) = CHAIN.lock()
             && let Some(chain) = chain.as_mut()
         {
             chain.1 = found;
         }
         // SAFETY: posting to our own window.
-        let _ = unsafe { PostMessageW(Some(HWND(window as *mut _)), WM_CHAIN, WPARAM(0), LPARAM(0)) };
+        let wake = |message| unsafe { PostMessageW(Some(HWND(window as *mut _)), message, WPARAM(0), LPARAM(0)) };
+        if !closed.is_empty()
+            && let Some(tx) = tx
+            && tx.send(Reply::Popups(closed_text(&closed))).is_ok()
+        {
+            let _ = wake(WM_PROVIDER);
+        }
+        let _ = wake(WM_CHAIN);
     });
 }
 
@@ -2798,7 +3084,9 @@ fn launched(hwnd: HWND, text: &str, from_prompt: bool) -> bool {
         return false;
     }
     // No borrow here: listing windows and apps can take a moment.
-    let Some(reply) = launch(text) else { return false };
+    let Some(reply) = launch(hwnd, text) else {
+        return false;
+    };
     with_app(|app| {
         app.from_prompt = from_prompt;
         if from_prompt {

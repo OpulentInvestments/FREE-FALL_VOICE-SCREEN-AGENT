@@ -407,3 +407,11 @@ expenses" or "undo the last file change".
   Deleting means the Recycle Bin, and you restore from there.
 - To answer, Gemini receives file names and the relevant excerpts. Answers are
   kept in chat history, so later messages in that chat send them again.
+
+## Playing files, pop-ups and longer tasks
+
+- "Play me a video", "play the song X", "play the next one", "open my X folder": files are looked for only in the folders you added. Only videos, music, pictures, documents and folders are opened, never programs, scripts or shortcuts.
+- Pop-ups: after Primus opens an app it presses only Not now, No thanks, Later, Skip, Dismiss, Close, Got it or Cancel inside a dialog. It never presses Accept, OK, Sign in, Buy or anything on a save or delete question. Say "close the popup" at other times. Turn it off in Settings.
+- Apps you open yourself are not watched.
+
+Check on a real Windows PC: open Word through Primus with a pop-up due; "open Word and write a short letter"; a task with several dialogs; "play me a video file" with a Videos folder added.
