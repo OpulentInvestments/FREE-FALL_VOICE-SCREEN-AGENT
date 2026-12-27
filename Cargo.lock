@@ -5048,6 +5048,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6011,6 +6020,43 @@ name = "xenode-ease-pycompat"
 version = "0.3.0"
 dependencies = [
  "fancy-regex",
+]
+
+[[package]]
+name = "xenode-fixtures"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "xenode-lines"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "xenode-fixtures",
+ "xenode-mind",
+ "xenode-py",
+]
+
+[[package]]
+name = "xenode-mind"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "xenode-fixtures",
+ "xenode-py",
+]
+
+[[package]]
+name = "xenode-py"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]

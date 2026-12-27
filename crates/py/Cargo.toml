@@ -1,0 +1,12 @@
+[package]
+name = "xenode-py"
+description = "How Python reads text: re, str, difflib, json and numbers, with the same results"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+unicode-normalization = "0.1"

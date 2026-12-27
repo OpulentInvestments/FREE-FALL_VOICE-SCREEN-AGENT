@@ -1,0 +1,84 @@
+//! Numbers as Python writes and rounds them.
+
+/// `round(x)`: a half goes to the even neighbour.
+pub fn round(x: f64) -> i64 {
+    x.round_ties_even() as i64
+}
+
+/// `round(x, digits)`
+pub fn round_to(x: f64, digits: usize) -> f64 {
+    if x.is_finite() {
+        format!("{x:.digits$}").parse().unwrap_or(x)
+    } else {
+        x
+    }
+}
+
+/// `repr(x)`: the shortest digits that give the same number again, always with a point or an exponent.
+pub fn repr(x: f64) -> String {
+    if x.is_nan() {
+        return "nan".into();
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { "inf".into() } else { "-inf".into() };
+    }
+    let shown = format!("{x:e}");
+    let (digits, power) = shown.split_once('e').unwrap_or((&shown, "0"));
+    let power: i32 = power.parse().unwrap_or(0);
+    if (-4..16).contains(&power) {
+        let plain = format!("{x}");
+        if plain.contains('.') {
+            plain
+        } else {
+            plain + ".0"
+        }
+    } else {
+        let sign = if power < 0 { '-' } else { '+' };
+        format!("{digits}e{sign}{:02}", power.abs())
+    }
+}
+
+/// `f"{x:g}"`
+pub fn general(x: f64) -> String {
+    general_to(x, 6)
+}
+
+/// `f"{x:.{digits}g}"`
+pub fn general_to(x: f64, digits: usize) -> String {
+    if !x.is_finite() {
+        return repr(x);
+    }
+    let digits = digits.max(1);
+    let shown = format!("{x:.*e}", digits - 1);
+    let (digits_, power) = shown.split_once('e').unwrap_or((&shown, "0"));
+    let power: i32 = power.parse().unwrap_or(0);
+    let short = |text: &str| {
+        if text.contains('.') {
+            text.trim_end_matches('0').trim_end_matches('.').to_owned()
+        } else {
+            text.to_owned()
+        }
+    };
+    if (-4..digits as i32).contains(&power) {
+        short(&format!(
+            "{x:.*}",
+            (digits as i32 - 1 - power).max(0) as usize
+        ))
+    } else {
+        let sign = if power < 0 { '-' } else { '+' };
+        format!("{}e{sign}{:02}", short(digits_), power.abs())
+    }
+}
+
+/// `f"{n:,}"`
+pub fn grouped(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (at, c) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}

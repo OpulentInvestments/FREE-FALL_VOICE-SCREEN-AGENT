@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "src-tauri"]
+members = ["crates/*", "src-tauri"]
 exclude = ["clients"]
 
 [workspace.package]
@@ -12,4 +12,11 @@ publish = false
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+# The patterns run through this one crate, thousands of times in a test.
+[profile.dev.package.xenode-py]
+opt-level = 3
+
+[profile.dev.package.serde_json]
+opt-level = 2
