@@ -248,7 +248,7 @@ pub fn at(run: &mut Run<'_>, one: &Value, at: &Value) -> Do<Value> {
         Value::Bytes(all) => {
             if let Some(n) = which(at)? {
                 let b = place(n, all.len()).map(|n| i64::from(all[n]).into());
-                return b.ok_or_else(|| out_of(""));
+                return b.ok_or_else(|| Stop::new(Kind::IndexError, "index out of range"));
             }
             let Value::Slice(slice) = at else {
                 return Err(not_a_place("byte", at));
@@ -334,11 +334,7 @@ pub fn set_at(run: &mut Run<'_>, one: &Value, at: &Value, value: Value) -> Do<()
             };
             let cut = Cut::new(slice, all.0.borrow().len())?;
             if !goes(&value) {
-                return Err(Stop::kind(if cut.step == 1 {
-                    "can only assign an iterable"
-                } else {
-                    "must assign iterable to extended slice"
-                }));
+                return Err(Stop::kind("must assign iterable to extended slice"));
             }
             let new = all_of(run, &value)?;
             if cut.step == 1 {
@@ -731,10 +727,10 @@ fn count(run: &mut Run<'_>, all: &[Value], one: &Value) -> Do<Value> {
 /// `all.index(one, from, to)`
 fn find_between(run: &mut Run<'_>, all: &[Value], args: &[Value]) -> Do<Option<usize>> {
     let places: Vec<Option<Value>> = args[1..].iter().cloned().map(Some).collect();
-    for one in args[1..].iter().filter(|one| one.is_none()) {
-        return Err(takes::bound(one).err().unwrap_or_else(|| {
-            Stop::kind("slice indices must be integers or have an __index__ method")
-        }));
+    if args[1..].iter().any(|one| !one.is_whole()) {
+        return Err(Stop::kind(
+            "slice indices must be integers or have an __index__ method",
+        ));
     }
     let (from, to) = takes::between(&places, all.len())?;
     let some = all.get(from..to).unwrap_or(&[]);
@@ -892,6 +888,10 @@ fn deque(this: &Value) -> Do<&Rc<Deque>> {
     }
 }
 
+fn not_in_deque(one: &Value) -> Do<Stop> {
+    Ok(Stop::value(format!("{} is not in deque", show::repr(one)?)))
+}
+
 fn copied(one: &Deque) -> Vec<Value> {
     one.all.borrow().iter().cloned().collect()
 }
@@ -899,15 +899,15 @@ fn copied(one: &Deque) -> Vec<Value> {
 pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
     Some(match name {
         "append" => ("append", |_, this, args| {
-            deque(this)?.push(takes::one("collections.deque.append", args)?);
+            deque(this)?.push(takes::one("deque.append", args)?);
             Ok(Value::None)
         }),
         "appendleft" => ("appendleft", |_, this, args| {
-            deque(this)?.push_first(takes::one("collections.deque.appendleft", args)?);
+            deque(this)?.push_first(takes::one("deque.appendleft", args)?);
             Ok(Value::None)
         }),
         "extend" => ("extend", |run, this, args| {
-            let more = takes::one("collections.deque.extend", args)?;
+            let more = takes::one("deque.extend", args)?;
             let all = deque(this)?;
             all_of(run, &more)?
                 .into_iter()
@@ -915,7 +915,7 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             Ok(Value::None)
         }),
         "extendleft" => ("extendleft", |run, this, args| {
-            let more = takes::one("collections.deque.extendleft", args)?;
+            let more = takes::one("deque.extendleft", args)?;
             let all = deque(this)?;
             all_of(run, &more)?
                 .into_iter()
@@ -924,11 +924,7 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
         }),
         "pop" | "popleft" => {
             fn take(this: &Value, args: &Args, first: bool) -> Do<Value> {
-                let name = if first {
-                    "collections.deque.popleft"
-                } else {
-                    "collections.deque.pop"
-                };
+                let name = if first { "deque.popleft" } else { "deque.pop" };
                 takes::nothing(name, args)?;
                 let all = deque(this)?;
                 let one = if first {
@@ -946,31 +942,28 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             }
         }
         "remove" => ("remove", |run, this, args| {
-            let one = takes::one("collections.deque.remove", args)?;
+            let one = takes::one("deque.remove", args)?;
             let all = deque(this)?;
             match find(run, &copied(all), &one)? {
                 Some(n) => drop(all.all.borrow_mut().remove(n)),
-                None => return Err(Stop::value("deque.remove(x): x not in deque")),
+                None => return Err(not_in_deque(&one)?),
             }
             all.changed();
             Ok(Value::None)
         }),
         "index" => ("index", |run, this, args| {
-            let args = takes::some("collections.deque.index", args, 1, 3)?;
+            let args = takes::some("deque.index", args, 1, 3)?;
             match find_between(run, &copied(deque(this)?), &args)? {
                 Some(n) => Ok(n.into()),
-                None => Err(Stop::value(format!(
-                    "{} is not in deque",
-                    show::repr(&args[0])?
-                ))),
+                None => Err(not_in_deque(&args[0])?),
             }
         }),
         "count" => ("count", |run, this, args| {
-            let one = takes::one("collections.deque.count", args)?;
+            let one = takes::one("deque.count", args)?;
             count(run, &copied(deque(this)?), &one)
         }),
         "insert" => ("insert", |_, this, args| {
-            let args = takes::some("collections.deque.insert", args, 2, 2)?;
+            let args = takes::some("deque.insert", args, 2, 2)?;
             let at = takes::index(&args[0])?;
             let all = deque(this)?;
             let size = all.all.borrow().len() as i64;
@@ -990,7 +983,7 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             Ok(Value::None)
         }),
         "rotate" => ("rotate", |_, this, args| {
-            let args = takes::some("collections.deque.rotate", args, 0, 1)?;
+            let args = takes::some("deque.rotate", args, 0, 1)?;
             let n = args.first().map_or(Ok(1), takes::index)?;
             let all = deque(this)?;
             let mut all = all.all.borrow_mut();
@@ -1001,19 +994,19 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             Ok(Value::None)
         }),
         "reverse" => ("reverse", |_, this, args| {
-            takes::nothing("collections.deque.reverse", &args)?;
+            takes::nothing("deque.reverse", &args)?;
             deque(this)?.all.borrow_mut().make_contiguous().reverse();
             Ok(Value::None)
         }),
         "clear" => ("clear", |_, this, args| {
-            takes::nothing("collections.deque.clear", &args)?;
+            takes::nothing("deque.clear", &args)?;
             let old = deque(this)?.all.take();
             deque(this)?.changed();
             drop(old);
             Ok(Value::None)
         }),
         "copy" => ("copy", |_, this, args| {
-            takes::nothing("collections.deque.copy", &args)?;
+            takes::nothing("deque.copy", &args)?;
             let all = deque(this)?;
             Ok(Value::Deque(Deque::new(copied(all), all.most)))
         }),

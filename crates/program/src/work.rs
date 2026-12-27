@@ -150,7 +150,9 @@ pub fn binary(run: &mut Run<'_>, how: Op, a: &Value, b: &Value, into: bool) -> D
             }
         }
         Op::Mul => {
-            for (some, many) in [(a, b), (b, a)] {
+            // What has places itself does not look at the other side when it changes: `d *= [1]`
+            let only = into && (lists::size(a).is_some() || matches!(a, Value::Thing(_)));
+            for (some, many) in [(a, b), (b, a)].into_iter().take(if only { 1 } else { 2 }) {
                 if lists::repeats(some) {
                     if !many.is_whole() {
                         return Err(Stop::kind(format!(

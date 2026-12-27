@@ -29,17 +29,6 @@ pub fn sum(all: impl IntoIterator<Item = f64>) -> f64 {
     if lost.is_finite() { sum + lost } else { sum }
 }
 
-/// Of two shortest numbers that are equally near Python takes the one with the even last digit, and Rust the larger one. Writing with a number of
-/// places does take the even one: `written` is that way of writing.
-fn even(x: f64, shown: String, written: impl Fn(usize) -> String) -> String {
-    let digits = shown.split('e').next().unwrap_or("");
-    let Some((_, places)) = digits.split_once('.') else {
-        return shown;
-    };
-    let other = written(places.len());
-    if other.parse() == Ok(x) { other } else { shown }
-}
-
 /// `repr(x)`: the shortest digits that give the same number again, always with a point or an exponent.
 pub fn repr(x: f64) -> String {
     if x.is_nan() {
@@ -48,20 +37,45 @@ pub fn repr(x: f64) -> String {
     if x.is_infinite() {
         return if x > 0.0 { "inf".into() } else { "-inf".into() };
     }
-    let shown = even(x, format!("{x:e}"), |many| format!("{x:.many$e}"));
+    let mut shown = format!("{x:e}");
+    if shown.len() > 16 {
+        // Two texts of this length can stand for the number. Python takes the closer one, and the even one when both are as close
+        let digits = shown
+            .bytes()
+            .take_while(|b| *b != b'e')
+            .filter(u8::is_ascii_digit)
+            .count();
+        let close = format!("{x:.*e}", digits - 1);
+        if close.parse() == Ok(x) {
+            shown = close;
+        }
+    }
     let (digits, power) = shown.split_once('e').unwrap_or((&shown, "0"));
     let power: i32 = power.parse().unwrap_or(0);
     if (-4..16).contains(&power) {
-        let plain = even(x, format!("{x}"), |many| format!("{x:.many$}"));
-        if plain.contains('.') {
-            plain
-        } else {
-            plain + ".0"
-        }
+        plain(digits, power)
     } else {
         let sign = if power < 0 { '-' } else { '+' };
         format!("{digits}e{sign}{:02}", power.abs())
     }
+}
+
+/// `1.2345` and 2 → `123.45`, always with a point.
+fn plain(shown: &str, power: i32) -> String {
+    let (sign, shown) = match shown.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", shown),
+    };
+    let digits = shown.replace('.', "");
+    let point = power + 1;
+    if point <= 0 {
+        return format!("{sign}0.{}{digits}", "0".repeat(-point as usize));
+    }
+    let point = point as usize;
+    if digits.len() <= point {
+        return format!("{sign}{digits}{}.0", "0".repeat(point - digits.len()));
+    }
+    format!("{sign}{}.{}", &digits[..point], &digits[point..])
 }
 
 /// `f"{x:g}"`

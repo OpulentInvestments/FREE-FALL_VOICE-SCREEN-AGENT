@@ -88,7 +88,6 @@ struct Mode {
     in_format: bool,
     in_debug: bool,
     first_line: u32,
-    start: usize,
     /// Where the expression begins that is read now.
     expression: Option<usize>,
 }
@@ -681,7 +680,6 @@ impl Reader {
             in_format: false,
             in_debug: false,
             first_line: self.line,
-            start,
             expression: None,
         });
         Ok(self.token(Tok::FStart, Some((start, self.cur))))

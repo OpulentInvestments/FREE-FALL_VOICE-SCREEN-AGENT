@@ -1,0 +1,616 @@
+import os
+----
+import subprocess as s
+----
+from os import system
+----
+open('x')
+----
+eval('1')
+----
+exec('1')
+----
+__import__('os')
+----
+print.__globals__
+----
+().__class__
+----
+''.__class__.__mro__
+----
+x = [].__len__
+----
+(lambda: 0).__code__
+----
+'{0.__class__}'.format(1)
+----
+'{}'.format_map({})
+----
+getattr(1, 'real')
+----
+vars()
+----
+globals()
+----
+type(1)
+----
+class A:
+    pass
+----
+@print
+def f():
+    pass
+----
+async def f():
+    pass
+----
+with print:
+    pass
+----
+import numpy
+----
+_tick = 1
+----
+def f(_tick):
+    pass
+----
+__builtins__
+----
+x = (n for n in [1])
+x.gi_frame
+----
+f = 1
+f.f_globals
+----
+try:
+    1/0
+except Exception as e:
+    e.__traceback__
+----
+import math as _m
+----
+from math import *
+----
+global __builtins__
+----
+print(**{'__a': 1})
+__x
+----
+x = 2
+x **= 5
+----
+x = 2
+x <<= 5
+----
+x = (
+----
+x = [1, 2
+print(x)
+----
+x = 'abc
+----
+x = """abc
+----
+if 1
+    print(1)
+----
+if 1:
+print(1)
+----
+  x = 1
+ y = 2
+----
+x = 1
+  y = 2
+----
+def f(:
+    pass
+----
+x = 5 5
+----
+x = = 5
+----
+5 = x
+----
+f() = 5
+----
+x + 1 = 5
+----
+(a, 5) = 1, 2
+----
+None = 5
+----
+True = 1
+----
+for 5 in [1]: pass
+----
+del f()
+----
+return 5
+----
+break
+----
+continue
+----
+def f():
+    break
+----
+if 1:
+    continue
+----
+for n in [1]:
+    def f():
+        continue
+----
+yield 5
+----
+def f():
+    yield 5
+----
+await x
+----
+lambda: (yield)
+----
+nonlocal x
+----
+def f():
+    nonlocal x
+    x = 1
+----
+def f():
+    x = 1
+    global x
+----
+def f():
+    print(x)
+    global x
+----
+def f(x):
+    global x
+----
+def f(x):
+    nonlocal x
+----
+def f():
+    x = 1
+    def g():
+        x = 2
+        nonlocal x
+----
+def f():
+    x = 1
+    def g():
+        print(x)
+        nonlocal x
+----
+def f():
+    x = 1
+    def g():
+        global x
+        nonlocal x
+----
+def f(a, a): pass
+----
+lambda a, a: 1
+----
+def f(a=1, b): pass
+----
+def f(*a, *b): pass
+----
+def f(**a, b): pass
+----
+def f(*): pass
+----
+print(a=1, a=2)
+----
+print(a=1, 2)
+----
+print(**{}, *[])
+----
+print(**{}, 5)
+----
+print(5=1)
+----
+print(a.b=1)
+----
+print(n for n in [1], 2)
+----
+*a = 5
+----
+x = *a
+----
+*a, *b = [1, 2]
+----
+[x := n for x in [1]]
+----
+[n := 1 for n in [1]]
+----
+[1 for n in (k := [1])]
+----
+[[1 for k in [1]] for n in [k := 5]]
+----
+x := 5
+----
+(x.y := 5)
+----
+print(x := 5, 3)
+print(x)
+----
+x = {1: 2, 3}
+----
+x = {1, 2: 3}
+----
+x = {**{}, 1}
+----
+f'{}'
+----
+f'{a b}'
+----
+f'{'
+----
+f'}'
+----
+f'{5!x}'
+----
+f'{5:{6:{7}}}'
+print(f'{5:{6}}')
+----
+f'{lambda x: 1}'
+----
+x = 1 if 2
+----
+else:
+    pass
+----
+elif 1:
+    pass
+----
+try:
+    pass
+----
+try:
+    pass
+except:
+    pass
+except ValueError:
+    pass
+----
+except:
+    pass
+----
+try:
+    pass
+finally:
+    pass
+except:
+    pass
+----
+print 'a'
+----
+print "a", 5
+----
+exec "a"
+----
+x = 5;; y = 6
+----
+while True print(1)
+----
+x = 01
+----
+x = 1_
+----
+x = 1a
+----
+x = 0x
+----
+x = 0b2
+----
+x = 1.2.3
+----
+x = 'a' 5
+----
+x = $
+----
+x = a?
+----
+x = “a”
+----
+x = 5 – 3
+----
+x = a ! b
+----
+x = a <> b
+----
+x = a && b
+----
+x = a || b
+----
+x = !a
+----
+x++
+----
+x = a[1
+----
+x = (1, 2]
+----
+x = 1)
+----
+x = {1: }
+----
+x = {: 1}
+----
+x = [,]
+----
+x = [1,, 2]
+----
+def f()
+    pass
+----
+def f:
+    pass
+----
+def f():
+----
+def f(x):
+return x
+----
+for n in range(3)
+    pass
+----
+for n range(3):
+    pass
+----
+while:
+    pass
+----
+if x = 5:
+    pass
+----
+if x == 5: y = 1 else: y = 2
+----
+import
+----
+from math import
+----
+from . import x
+----
+from .math import x
+----
+import math.x
+----
+from math import sqrt, 
+----
+from math import color
+----
+from math import nothing
+----
+from random import _inst
+----
+import time
+import math
+----
+import time as t
+----
+x.append
+x.apend
+----
+x.format(1)
+----
+_ = 5
+__ = 6
+print(_, __)
+----
+_x = 5
+----
+def _f(): pass
+----
+def f(*_a): pass
+----
+print(_a=1)
+----
+lambda _a: 1
+----
+for _n in [1]: pass
+----
+try: 1/0
+except Exception as _e: pass
+----
+'\x5'
+----
+'\N{NOTHING}'
+----
+'\u12'
+----
+b'ä'
+----
+b'a' 'b'
+----
+"\q", '\8'
+print('fine')
+----
+match 5:
+    case 5: print(1)
+----
+match = 5
+case = 6
+type = 7
+print(match, case, type)
+----
+type X = int
+----
+def f[T](x): pass
+----
+try: pass
+except* ValueError: pass
+----
+x = 5 if 1 else y = 6
+----
+a, b += 1, 2
+----
+(a) += 1
+print(a)
+----
+a.b: int = 5
+----
+a[1]: int
+print('fine')
+----
+(a, b): int = 1
+----
+assert(1, 'a')
+print('fine')
+----
+raise ValueError, 'a'
+----
+print(1) print(2)
+----
+x = lambda: return 5
+----
+x = [n for n in]
+----
+x = [for n in y]
+----
+x = [n n for n in y]
+----
+x = [1, 2 for n in y]
+----
+x = [n for n in y if a else b]
+----
+x = [n if a for n in y]
+----
+{**a for a in b}
+----
+[*a for a in b]
+----
+(*a)
+----
+f(*a for a in b)
+----
+del *a
+----
+del (a, 5)
+----
+global x, 5
+----
+with open('x') as f: pass
+----
+x = not
+----
+x = 5 not 6
+----
+x is not not y
+----
+a = b = 
+----
+"a" = 5
+----
+[a, b] = 5
+----
+f(x) += 1
+----
+x = yield
+----
+{1: 2 for n in [1], 3: 4}
+----
+x = {
+  'a': 1
+  'b': 2
+}
+----
+x = [
+  1
+  2
+]
+----
+print('a'
+print('b')
+----
+if 1:
+    x = 1
+  y = 2
+----
+if 1:
+        x = 1
+    y = 2
+----
+pass
+    pass
+----
+print(1))
+----
+x = (1
+y = 2
+z = 3
+----
+é = 5
+ﬁ = 6
+print(é, fi)
+----
+x = 5
+print(x, end='')
+print(x sep='')
+----
+x = 0777
+----
+x = 5L
+----
+x = ur'a'
+----
+x = f"{x!}"
+----
+x = f"{x:"
+----
+x = f"{'a"
+----
+x = f"{x"
+----
+x = f"{x + }"
+----
+x = f"{*a}"
+----
+print("a" if 1)
+----
+for x in y: pass else: pass
+----
+def f(x=1, /, y, *, z): pass
+----
+def f(/, x): pass
+----
+def f(x, /, y, /): pass
+----
+def f(*, **k): pass
+----
+def f(x, *, y=1, z): return y
+print(f(1, z=5))
+----
+def f((a, b)): pass
+----
+def f(a.b): pass
+----
+def f(5): pass
+----
+def f(None): pass
+----
+def f(a=): pass
+----
+lambda (a, b): 1
+----
+#only a remark
+----
+# a remark
+import math
+----
+"only a text"
+----
+5
+----
+...
+----
+pass
+----
+x = 'a' + \
+----
+x = 1 \ 
+y = 2
+----
+	

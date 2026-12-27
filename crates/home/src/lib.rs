@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(part("models"), None);
         look_in(&old).expect("written");
         look_in(&old).expect("written");
-        assert_eq!(elsewhere(), [old.clone()], "each one once");
+        assert_eq!(elsewhere(), std::slice::from_ref(&old), "each one once");
         assert_eq!(part("models"), Some(old.join("models")));
         fs::create_dir_all(own.join("models")).expect("a folder");
         assert_eq!(

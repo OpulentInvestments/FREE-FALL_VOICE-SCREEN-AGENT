@@ -66,29 +66,30 @@ fn number(at: Option<usize>) -> Value {
 /// `startswith`, `endswith`
 fn edge(name: &str, this: &Value, args: Args, fits: fn(&str, &str) -> bool) -> Do<Value> {
     let args = takes::some(name, args, 1, 3)?;
-    let wanted = match &args[0] {
-        Value::Str(one) => vec![one.clone()],
-        Value::Tuple(all) => {
-            let one = |one: &Value| match one {
-                Value::Str(text) => Ok(text.clone()),
-                other => Err(Stop::kind(format!(
-                    "tuple for {name} must only contain str, not {}",
-                    other.kind()
-                ))),
-            };
-            all.iter().map(one).collect::<Do<_>>()?
-        }
-        other => {
-            return Err(Stop::kind(format!(
-                "{name} first arg must be str or a tuple of str, not {}",
-                other.kind()
-            )));
-        }
-    };
     let some = cut(text(this)?, &args[1..])?;
-    Ok(some
-        .is_some_and(|(some, _)| wanted.iter().any(|one| fits(some, one.as_str())))
-        .into())
+    let fits = |one: &Text| some.is_some_and(|(some, _)| fits(some, one.as_str()));
+    match &args[0] {
+        Value::Str(one) => return Ok(fits(one).into()),
+        Value::Tuple(all) => {
+            for one in all.iter() {
+                match one {
+                    Value::Str(one) if fits(one) => return Ok(true.into()),
+                    Value::Str(_) => {}
+                    other => {
+                        return Err(Stop::kind(format!(
+                            "tuple for {name} must only contain str, not {}",
+                            other.kind()
+                        )));
+                    }
+                }
+            }
+            Ok(false.into())
+        }
+        other => Err(Stop::kind(format!(
+            "{name} first arg must be str or a tuple of str, not {}",
+            other.kind()
+        ))),
+    }
 }
 
 /// `strip`, `lstrip`, `rstrip`

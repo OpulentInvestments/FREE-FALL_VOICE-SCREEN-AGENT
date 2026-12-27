@@ -109,6 +109,9 @@ fn complex(value: &Value) -> Option<Do<(f64, f64)>> {
 
 /// What comes of two numbers. None: one of them is none, or this cannot be done with them.
 pub fn binary(op: Op, a: &Value, b: &Value) -> Option<Do<Value>> {
+    if op == Op::MatMul {
+        return None;
+    }
     if let (Value::Bool(a), Value::Bool(b)) = (a, b) {
         match op {
             Op::And => return Some(Ok(Value::Bool(a & b))),
@@ -297,7 +300,7 @@ fn floats(op: Op, a: f64, b: f64) -> Do<Value> {
         Op::Div => a / b,
         Op::Floor if b == 0.0 => return Err(zero("float floor division by zero")),
         Op::Floor => split(a, b).0,
-        Op::Mod if b == 0.0 => return Err(zero("float modulo")),
+        Op::Mod if b == 0.0 => return Err(zero("float modulo by zero")),
         Op::Mod => split(a, b).1,
         _ => return power(a, b),
     }))

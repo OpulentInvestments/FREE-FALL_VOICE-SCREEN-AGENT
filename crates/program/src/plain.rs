@@ -431,6 +431,7 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
     Ok(match kind {
         Kind::Bool => Value::Bool(only("bool", args)?.as_ref().is_some_and(truth)),
         Kind::Int => {
+            takes::count("int", args.plain.len(), 0, 2)?;
             let args = takes::clinic("int", &["", "base"], 1, 0, 2, args)?;
             match (&args[0], &args[1]) {
                 (None, None) => Value::Int(0),
@@ -452,7 +453,16 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
             None => 0.0.into(),
         },
         Kind::Str => {
+            takes::count("str", args.plain.len(), 0, 3)?;
             let args = takes::clinic("str", &["object", "encoding", "errors"], 0, 0, 3, args)?;
+            for (name, one) in ["encoding", "errors"].iter().zip(&args[1..]) {
+                if let Some(one) = one.as_ref().filter(|one| one.as_str().is_none()) {
+                    return Err(Stop::kind(format!(
+                        "str() argument '{name}' must be str, not {}",
+                        one.kind()
+                    )));
+                }
+            }
             match (&args[0], args[1].is_some() || args[2].is_some()) {
                 (None, _) => "".into(),
                 (Some(value), false) => show::text(value)?.into(),
@@ -531,6 +541,20 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
             })))
         }
         Kind::Enumerate => {
+            if let Some((name, _)) = args
+                .named
+                .iter()
+                .find(|one| !matches!(&*one.0, "iterable" | "start"))
+            {
+                return Err(Stop::kind(format!(
+                    "'{name}' is an invalid keyword argument for enumerate()"
+                )));
+            }
+            if args.plain.is_empty() && args.named.is_empty() {
+                return Err(Stop::kind(
+                    "enumerate() missing required argument 'iterable'",
+                ));
+            }
             let args = takes::clinic("enumerate", &["iterable", "start"], 0, 1, 2, args)?;
             let start = args[1].clone().unwrap_or(Value::Int(0));
             if !start.is_whole() {

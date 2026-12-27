@@ -179,7 +179,19 @@ pub fn set_part(value: &Value, name: &str, new: Option<Value>) -> Do<()> {
         }
         _ => {
             if part(value, name).is_ok() {
-                let why = format!("'{}' object attribute '{name}' is read-only", value.kind());
+                let why = match (value, name) {
+                    (
+                        Value::Complex(_) | Value::Range(_) | Value::Slice(_),
+                        "real" | "imag" | "start",
+                    ) => "readonly attribute".into(),
+                    (_, "real" | "imag") => {
+                        format!(
+                            "attribute '{name}' of '{}' objects is not writable",
+                            value.kind()
+                        )
+                    }
+                    _ => format!("'{}' object attribute '{name}' is read-only", value.kind()),
+                };
                 return Err(Raised::about(Kind::AttributeError, why, name));
             }
             let why = format!(

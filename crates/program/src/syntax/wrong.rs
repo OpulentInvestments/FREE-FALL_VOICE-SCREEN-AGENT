@@ -305,8 +305,3 @@ fn bound(p: &Parser, g: &[Got], what: &str) -> Gives {
     };
     p.wrong(p.line(&g[0]), format!("cannot use {how} with {what}"))
 }
-
-/// The last of several.
-pub fn last(got: &Got) -> Option<&Got> {
-    many(got).last()
-}

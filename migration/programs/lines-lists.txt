@@ -1,0 +1,293 @@
+[1, 2, 3][0], [1, 2, 3][-1], [1, 2, 3][1:], [1, 2, 3][::-1], [1, 2, 3][::2], (1, 2, 3)[1:], (1, 2, 3)[-2], [1, 2, 3][5:], [1, 2, 3][-100:100], [1, 2, 3][2:0:-1], [1, 2, 3][True]
+[1, 2, 3][3]
+[1, 2, 3][-4]
+[1]['a']
+[1][1.0]
+[1][None]
+[1][(0,)]
+[1][::0]
+[1][10**30]
+(1,)[1]
+(1,)['a']
+()[0]
+[1, 2, 3][:'a']
+5[0]
+None[0]
+{1}[0]
+len[0]
+print[0]
+(lambda: 0)[0]
+int[0]
+map(str, [])[0]
+{1: 2}[3]
+{1: 2}['a']
+{1: 2}[[]]
+{1: 2}[1], {(1, 2): 3}[1, 2], {1: 2}[True], {1.0: 'a'}[1], {None: 1}[None]
+range(5)[2], range(5)[-1], range(10)[2:5], range(10)[::-1], range(10)[::3], range(0, 10, 3)[1:], range(10)[5:2], range(10)[8:100], range(10, 0, -3)[::2], range(10)[-3:], range(10)[7:2:-2]
+range(5)[5]
+range(5)['a']
+range(0), range(5), range(1, 5), range(1, 10, 2), range(5) == range(0, 5), range(0) == range(2, 1), len(range(10, 0, -3)), list(range(5, 0, -1)), list(range(3, 3))
+range()
+range(1, 2, 3, 4)
+range('a')
+range(1.5)
+range(1, 2, 0)
+range(stop=5)
+range(10**7)
+range(10**30)
+range(3).index(1), range(0, 10, 2).index(4), range(3).count(1), range(3).count(9), range(3).count(1.0), range(5).start, range(0, 10, 2).count(3)
+range(3).index(9)
+range(3).index('a')
+range
+len([]), len({1: 2}), len({1, 2}), len(range(7)), len('ab'), len(spot(1)), len({1: 2}.keys())
+len(5)
+len(None)
+len(x for x in [])
+len()
+len([], [])
+len(iter([]))
+list('ab'), list((1, 2)), list({1: 2}), list(range(3)), list(), list({3, 1, 2}), list(map(str, [1, 2])), list(iter([1])), list(spot(1)), list(zip([1, 2], 'ab'))
+list(5)
+list(None)
+list(1, 2)
+list(iterable=[])
+tuple([1, 2]), tuple('ab'), tuple(), tuple((1, 2)), tuple(n for n in range(3))
+tuple(5)
+tuple(1, 2)
+set([1, 1, 2]), set(), set('a'), set(range(5)), set({1: 2}), frozenset([1]), frozenset()
+set(5)
+set([[]])
+set([{}])
+set(1, 2)
+{1, 2} | {3}, {1, 2} & {2}, {1, 2} - {2}, {1, 2} ^ {2, 3}, {1} | frozenset({2}), frozenset({2}) | {1}, {1}.union([2], (3,)), {1, 2}.intersection([2, 5]), {1, 2, 3}.difference([1], {2}), {1, 2}.symmetric_difference([2, 3])
+{1, 2}.issubset([1, 2, 3]), {1, 2}.issuperset([1]), {1}.isdisjoint([2]), {1}.isdisjoint({1}), {1}.copy(), frozenset({1}).copy(), {1, 2} == {2, 1}, {1}.union(), {1}.difference(), {1}.intersection()
+{1}.union(5)
+{1}.issubset(5)
+frozenset({1}).add(2)
+{1}.add([])
+{1}.remove(2)
+{1}.remove('a')
+set().pop()
+{1}.pop(1)
+{1}.add()
+{1}.add(1, 2)
+{1}.sort()
+{5, 1, 9, 3, 7}, {10, 2, 33, 4}, {-1, 0, 1}, set(range(20)), {0.5, 1, 2.5}, {(1, 2), (0, 1)}, {100, 50, 25, 12, 6, 3, 1}, {True, 2}, set(range(100, 0, -7))
+{'a', 'a'}, {'b'}, len({'a', 'b', 'c'}), sorted({'c', 'a', 'b'})
+{**{1: 2}, 3: 4}, {1: 2, 1: 3}, [*range(3), *'ab'], (*[1], 2), {*[1, 2], 3}, {**{}}, [*{1: 2}]
+{**5}
+{**[1]}
+[*5]
+(*5,)
+{*5}
+{[]: 1}
+{1: 2}.get(1), {1: 2}.get(5), {1: 2}.get(5, 'x'), {1: 2}.keys(), {1: 2}.values(), {1: 2}.items(), {1: 2}.copy(), {}.keys(), list({1: 2}.items())
+{1: 2}.get()
+{1: 2}.get(1, 2, 3)
+{1: 2}.get([])
+{1: 2}.keys(1)
+{1: 2}.pop(1), {1: 2}.pop(5, None), {1: 2}.setdefault(1, 5), {1: 2}.setdefault(3), {1: 2, 3: 4}.popitem(), dict.fromkeys([1, 2]), dict.fromkeys('ab', 0), {}.fromkeys([1])
+{1: 2}.pop(5)
+{1: 2}.pop()
+{}.popitem()
+{1: 2}.setdefault()
+dict.fromkeys()
+dict.fromkeys(5)
+dict(), dict(a=1), dict([(1, 2)]), dict({1: 2}, b=3), dict(['ab', 'cd']), dict(zip('ab', [1, 2])), dict({}.items())
+dict(5)
+dict([5])
+dict([(1, 2, 3)])
+dict([[]])
+dict(1, 2)
+dict([([], 1)])
+{1: 2} | {3: 4}, {1: 2} | {1: 5}, {1: 2} == {1: 2}, {1: 2, 3: 4} == {3: 4, 1: 2}
+{1: 2} | 5
+{1: 2} | [(1, 2)]
+{1: 2}.keys() & {1, 5}, {1: 2}.keys() | [3], {1: 2, 3: 4}.keys() - {1}, {1: 2}.items() & {(1, 2)}, {1: 2}.keys() ^ {2}, [1, 2] & {1: 2}.keys(), {1: 2}.keys() == {1}, {1: 2}.keys() <= {1, 2}, {1: 2}.keys().isdisjoint([5])
+{1: 2}.keys() & 5
+{1: 2}.values() & {1}
+{1: 2}.box
+{1: 2}.append(1)
+{1: {2: [3]}}[1][2][0], [[1, 2], [3]][0][1], {'a': 1}.items(), {1: 'a', 'b': [1, (2,)]}
+[3, 1, 2].index(1), [1, 2, 1].index(1, 1), [1, 2].count(1), [1, 2].copy(), (1, 2).index(2), (1, 1).count(1), [1, 1.0, True].count(1), [1, 2, 3].index(3, -1), [1, 2, 3].index(2, 0, 10)
+[1].index(5)
+['a'].index('b')
+[1, 2].index(1, 1)
+(1,).index(5)
+[1].index()
+[1].index(1, 'a')
+[1].index(1, None)
+[].pop()
+[1].pop(5)
+[1].pop('a')
+[1].pop(1, 2)
+[1].remove(5)
+[1].append()
+[1].append(1, 2)
+[1].append(x=1)
+[1].extend(5)
+[1].insert(1)
+[1].insert('a', 1)
+[1].sort(1)
+[1].sort(foo=1)
+[1].sort(key=5)
+[1].clear(1)
+[1].reverse(1)
+[1].box
+[1].add(1)
+(1,).append(2)
+[1, 'a'].sort()
+['a', 1].sort()
+[1, 2, 'a', 3].sort()
+[1, None].sort()
+[(1, 'a'), (1, 2)].sort()
+[{}, {}].sort()
+sorted([3, 1, 2]), sorted('hello'), sorted([3, 1, 2], reverse=True), sorted(['b', 'A', 'c'], key=str.lower), sorted({3: 1, 1: 2}), sorted([(2, 'a'), (1, 'b')]), sorted(['aa', 'b', 'cc', 'd'], key=len), sorted(['aa', 'b', 'cc', 'd'], key=len, reverse=True), sorted([1, 0.5, True]), sorted([], key=5), sorted(range(10), key=lambda n: -n % 3)
+sorted([5.0, float('nan'), 1.0, 7.0, float('nan'), 2.0, 0.5]), sorted([1, 3, 2, float('nan'), 0])
+sorted(5)
+sorted()
+sorted([1], [2])
+sorted([1], foo=1)
+sorted([1, 'a'])
+sorted([1, 2, 'a', 3], key=lambda n: n)
+sorted([1], key=lambda: 5)
+sorted([1], key=5)
+sorted([1], key=None)
+min(1, 2), max([1, 5, 3]), min('b', 'a'), max('abc'), min([1, 2], key=lambda n: -n), max([], default=5), max(1, 2.0, 2), max([1, 1.0]), min([True, 1]), max({1: 5, 3: 2}), max([(1, 2), (1, 3)]), max('a', 'bb', key=len), min([[2], [1, 5]])
+max()
+max([])
+max(5)
+max(1, 'a')
+max([1, 'a'])
+max(1, 2, default=3)
+max([1], foo=1)
+min({})
+min([1, None])
+min([1], key=5)
+sum([1, 2]), sum([0.1] * 10), sum([1, 0.5]), sum([]), sum([[1], [2]], []), sum([1], 5), sum([1], start=5), sum(range(100)), sum([True, True]), sum([1e100, 1.0, -1e100]), sum([2**70, 1]), sum([0.1, 0.2, 0.3]), sum(((1,), (2,)), ())
+sum(5)
+sum(['a'])
+sum(['a'], '')
+sum([1, 'a'])
+sum()
+sum([1], 2, 3)
+sum([[1]])
+all([]), any([]), all([1, 0]), any([0, 1]), all(n for n in [1, 2]), any(n > 5 for n in range(10))
+all(5)
+all()
+any([1], 2)
+list(enumerate('ab')), list(enumerate('ab', 1)), list(enumerate([5], start=10)), list(enumerate([], 'a' == 'b')), enumerate([1])
+enumerate(5)
+enumerate()
+enumerate([1], 'a')
+enumerate([1], foo=1)
+list(zip([1, 2], [3, 4], 'ab')), list(zip()), list(zip([1])), list(zip([1, 2], [3])), list(zip([1], [2], strict=True)), dict(zip('ab', range(2))), [*zip(*[(1, 2), (3, 4)])]
+zip(5)
+zip([1], 5)
+list(zip([1, 2], [1], strict=True))
+list(zip([1], [1, 2], strict=True))
+list(zip([1], [1], [1, 2], strict=True))
+list(zip([1], [1], [], strict=True))
+zip([1], foo=1)
+list(map(int, ['1', '2'])), list(map(lambda a, b: a + b, [1, 2], [3, 4])), list(map(str, range(3))), list(map(max, [1, 5], [3, 2])), map(int, [])
+list(map(int, ['a']))
+list(map(5, [1]))
+map(int)
+map()
+map(int, 5)
+list(map(len, [1]))
+list(filter(None, [0, 1, '', 'a'])), list(filter(lambda n: n > 1, [1, 2, 3])), filter(None, []), list(filter(bool, [0, 1]))
+filter(None)
+filter(None, 5)
+list(reversed([1, 2, 3])), list(reversed('abc')), list(reversed(range(4))), list(reversed({1: 2, 3: 4})), list(reversed((1, 2))), reversed([1]), reversed((1,)), list(reversed({1: 2, 3: 4}.items())), list(reversed(range(0, 10, 3)))
+reversed({1})
+reversed(5)
+reversed()
+reversed(iter([1]))
+reversed([1], [2])
+next(iter([1, 2])), next(iter([]), 5), next(n for n in [7]), next(iter({1: 2})), next(iter('a'), None)
+next(iter([]))
+next([1])
+next()
+next(5, 6)
+iter([1]), iter('ab'), iter('ä'), iter((1,)), iter({1: 2}), iter({1}), iter(range(3)), iter({1: 2}.items()), iter(b'a'), iter(range(10**6)), iter(zip([1]))
+iter(5)
+iter(5, 6)
+iter()
+list(iter(iter([1, 2, 3]).box, 3))
+isinstance(1, int), isinstance(True, int), isinstance(1, bool), isinstance('a', (int, str)), isinstance(1.0, float), isinstance([], list), isinstance({}, dict), isinstance(None, int), isinstance(1, int | str), isinstance(1, (str, (float, int))), isinstance(ValueError(), Exception), isinstance(collections.Counter(), dict), isinstance(collections.deque(), list), isinstance(1, (str, float))
+isinstance(1, 5)
+isinstance(1)
+isinstance(1, (5,))
+isinstance(1, (int, 5))
+isinstance(1, [int])
+int | str, int | None, int | int, (int | str) == (str | int), int | str | float
+int | 5
+slice(1, 2), slice(5), [1, 2, 3][slice(1, None)], slice(1, 2, 3), slice(None).start, slice(1) == slice(1)
+slice()
+int, str, list, ValueError, collections.deque, collections.Counter, map, slice, len, sorted, range, itertools.chain
+ValueError('a'), ValueError(), ValueError(1, 2), str(ValueError('a')), str(ValueError(1, 2)), KeyError('a'), str(KeyError('a')), str(KeyError()), repr(IndexError([1])), ValueError('a') == ValueError('a')
+ValueError(a=1)
+ValueError().box
+5()
+'a'()
+None()
+[1]()
+{}()
+(1, 2)(3)
+spot(1)()
+lambda: 5
+(lambda x: x)()
+(lambda x: x)(1, 2)
+(lambda x: x)(y=1)
+(lambda x, y: x)()
+(lambda x, y, z: x)()
+(lambda x, y=1: x)(1, 2, 3)
+(lambda *, x: x)()
+(lambda *, x, y: x)()
+(lambda *, x: x)(1)
+(lambda a, *, x: x)(1, 2, x=1)
+(lambda a, *, x=1, y=2: x)(1, 2, x=1, y=3)
+(lambda x, /: x)(x=1)
+(lambda x, /, y: x)(x=1, y=2)
+(lambda x: x)(1, x=2)
+(lambda color, size: 1)(colour=1, size=2)
+(lambda *a, **k: (a, k))(1, 2, b=3), (lambda a, b=2, *c, d, e=5, **f: (a, b, c, d, e, f))(1, d=4), (lambda x, /, **k: (x, k))(1, x=2), (lambda: None)()
+(lambda x: x)(*5)
+(lambda x: x)(1, *5)
+(lambda x: x)(**5)
+(lambda x: x)(**{1: 2})
+(lambda x: x)(**{'x': 1}, **{'x': 2})
+(lambda x: x)(x=1, **{'x': 2})
+len(*5)
+len(**5)
+[1].append(*5)
+str.upper(*5)
+int(*5)
+str.lower('AB'), str.join(',', ['a', 'b']), list(map(str.upper, 'ab')), list.append([], 1), dict.get({1: 2}, 1), str.lower, [].append, ''.join, {}.get, dict.fromkeys, float.is_integer(2.0)
+str.lower(5)
+str.lower()
+str.box
+int.box
+list.append(1, 2)
+nothing
+nothing()
+undefined.x
+spots(1)
+open('x')
+type(1)
+math.box
+math.color
+[n for n in range(3)], [n * m for n in range(3) for m in range(n)], {n: n * n for n in range(3)}, {n % 2 for n in range(5)}, [n for n in range(10) if n % 2 if n > 3], (n for n in range(3)), [[m for m in range(n)] for n in range(3)], [(a, b) for a, b in [(1, 2)]], [a for a, *b in [(1, 2, 3)]], sum(n for n in range(4))
+[n for n in 5]
+[n for a, n in [1]]
+[n for a, n in [(1, 2, 3)]]
+(n for n in 5)
+list(n / 0 for n in [1])
+[x for x in [1, 2] if y]
+[(lambda: n)() for n in range(3)], [f() for f in [lambda: n for n in range(3)]], [f() for f in [lambda n=n: n for n in range(3)]], [y := 5, y ** 2], [last := n for n in range(3)]
+1 if 0 else 2, 0 or 'a', 1 and 'b', '' or 0 or None, not [], not not 1, 0 and nothing, 1 or nothing, (1, 2) if [] else ()
+(1, 2) == (1, 2), 1 == 2 or 3, not 1 == 2, -2 ** 2, 2 ** 3 ** 2, (1 if 1 else 2) + 1, 1 - -1, 5 - 3 - 1, 10 // 3 * 3, 7 % 4 % 2, 1 < 2 == True, 'a' < 'b' < 'c'
+[[1] * 2] * 2, [[]] * 3 == [[], [], []], [1, 2] + [3], (1,) + (2,), [1] == [1.0]
+({1: 2} | {3: 4}).items(), {1: 2}.keys(), {'a': {1, 2}}, {'a': (), 'b': {}}, [None, True, 1.0, 'a', b'b', (), [], {}, set(), 1j, ..., 2**70]
+...

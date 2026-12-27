@@ -310,16 +310,14 @@ pub fn function(name: &str) -> Option<Value> {
         }),
         "dist" => ("dist", |run, args| {
             let args = takes::some("math.dist", args, 2, 2)?;
-            let mut numbers =
-                |one: &Value| -> Do<Vec<f64>> { all_of(run, one)?.iter().map(real).collect() };
-            let (a, b) = (numbers(&args[0])?, numbers(&args[1])?);
+            let (a, b) = (all_of(run, &args[0])?, all_of(run, &args[1])?);
             if a.len() != b.len() {
                 return Err(Stop::value(
                     "both points must have the same number of dimensions",
                 ));
             }
-            let far: Vec<f64> = a.iter().zip(&b).map(|(a, b)| a - b).collect();
-            Ok(length(&far).into())
+            let far = a.iter().zip(&b).map(|(a, b)| Ok(real(a)? - real(b)?));
+            Ok(length(&far.collect::<Do<Vec<f64>>>()?).into())
         }),
         "comb" => ("comb", |run, args| picked(run, "math.comb", args)),
         "perm" => ("perm", |run, args| picked(run, "math.perm", args)),

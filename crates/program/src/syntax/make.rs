@@ -512,7 +512,7 @@ pub fn act(name: &str) -> Act {
         },
         "not_in" => |_, _, g| give(Got::Than(Than::NotIn, e(&g[0]))),
         "is_not" => |_, _, g| give(Got::Than(Than::IsNot, e(&g[0]))),
-        "barry" => |_, _, _| Ok(None),
+        "barry" => |p, _, _| p.wrong_last("invalid syntax.  Maybe you meant '!=' instead of '<>'?"),
         "binary" => |p, s, g| {
             let how = operator(&p.said(&g[1]));
             p.expr(s, Ex::Binary(e(&g[0]), how, e(&g[2])))

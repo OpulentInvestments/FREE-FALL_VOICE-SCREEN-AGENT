@@ -34,7 +34,8 @@ fn read(run: &mut Run<'_>, pattern: &Value, flags: &Value) -> Do<Rc<Kept>> {
                 "cannot use a bytes pattern on a string-like object",
             ));
         }
-        _ => {
+        other => {
+            crate::compare::hash(other)?;
             return Err(Stop::kind(
                 "first argument must be string or compiled pattern",
             ));

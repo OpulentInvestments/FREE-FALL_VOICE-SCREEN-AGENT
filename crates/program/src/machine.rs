@@ -695,6 +695,11 @@ impl<'a> Run<'a> {
                         more.into_iter().try_for_each(|one| all.add(one))?;
                     }
                 }
+                Op::MergeSet => {
+                    if let (Value::Tuple(more), Value::Set(all)) = (f.pop(), f.deep(0)) {
+                        all.merge(&Set::of(more.iter().cloned(), true)?)?;
+                    }
+                }
                 Op::Update => {
                     let value = f.pop();
                     let Value::Dict(more) = &value else {

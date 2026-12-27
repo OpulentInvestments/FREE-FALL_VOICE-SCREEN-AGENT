@@ -208,6 +208,7 @@ pub fn format(value: &Value, said: &str) -> Do<String> {
             let wish = Wish::read(said, '>', kind)?;
             float_out(*x, &wish, kind)
         }
+        Value::Complex(one) => complex_out(**one, &Wish::read(said, '>', kind)?),
         _ if value.is_whole() => {
             let wish = Wish::read(said, '>', kind)?;
             match wish.how {
@@ -327,6 +328,58 @@ fn float_out(mut x: f64, wish: &Wish, kind: &str) -> Do<String> {
         .unwrap_or(text.len());
     let (digits, rest) = text.split_at(split);
     Ok(wish.number(minus, "", digits, rest))
+}
+
+fn complex_out((re, im): (f64, f64), wish: &Wish) -> Do<String> {
+    let how = match wish.how {
+        None => 'r',
+        Some('n') => 'g',
+        Some(how @ ('e' | 'E' | 'f' | 'F' | 'g' | 'G')) => how,
+        Some(how) => return Err(unknown(how, "complex")),
+    };
+    if wish.fill == '0' {
+        return Err(Stop::value(
+            "Zero padding is not allowed in complex format specifier",
+        ));
+    }
+    if wish.align == '=' {
+        return Err(Stop::value(
+            "'=' alignment flag is not allowed in complex format specifier",
+        ));
+    }
+    let bare = how == 'r';
+    let how = if bare && wish.precision.is_some() {
+        'g'
+    } else {
+        how
+    };
+    let part = |x: f64, sign| {
+        let text = written(x.abs(), how, wish.precision.unwrap_or(6), wish.other, false);
+        let text = text
+            .strip_suffix(".0")
+            .filter(|_| how == 'r')
+            .unwrap_or(&text)
+            .to_owned();
+        let split = text
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(text.len());
+        let (digits, rest) = text.split_at(split);
+        let wish = Wish {
+            width: 0,
+            sign,
+            ..wish.clone()
+        };
+        wish.number(x.is_sign_negative() && !x.is_nan(), "", digits, rest)
+    };
+    let alone = bare && re == 0.0 && re.is_sign_positive();
+    let text = if alone {
+        format!("{}j", part(im, wish.sign))
+    } else if bare {
+        format!("({}{}j)", part(re, wish.sign), part(im, Some('+')))
+    } else {
+        format!("{}{}j", part(re, wish.sign), part(im, Some('+')))
+    };
+    Ok(wish.padded(&text, ""))
 }
 
 /// The digits of a number that is not negative. `how`: `e`, `f`, `g` or `r`, in capitals when the result shall be so. `dot`: always with a point.
@@ -478,6 +531,11 @@ pub fn percent(text: &str, args: &Value) -> Do<String> {
             continue;
         }
         at += 1;
+        if all.get(at) == Some(&'%') {
+            out.push('%');
+            at += 1;
+            continue;
+        }
         let incomplete = || Stop::value("incomplete format");
         let mut one = None;
         if all.get(at) == Some(&'(') {
@@ -567,10 +625,6 @@ pub fn percent(text: &str, args: &Value) -> Do<String> {
         }
         let how = *all.get(at).ok_or_else(incomplete)?;
         at += 1;
-        if how == '%' {
-            out.push('%');
-            continue;
-        }
         if left {
             wish.align = '<';
         } else if zero && !matches!(how, 's' | 'r' | 'a' | 'c') {
@@ -613,18 +667,7 @@ fn percent_one(how: char, value: &Value, wish: &mut Wish, at: usize) -> Do<Strin
                             })?;
                             char::from_u32(n).unwrap_or('\u{fffd}').to_string()
                         }
-                        Value::Str(one) => {
-                            return Err(Stop::kind(format!(
-                                "%c requires an int or a unicode character, not a string of length {}",
-                                one.size()
-                            )));
-                        }
-                        one => {
-                            return Err(Stop::kind(format!(
-                                "%c requires an int or a unicode character, not {}",
-                                one.kind()
-                            )));
-                        }
+                        _ => return Err(Stop::kind("%c requires int or char")),
                     }
                 }
             };

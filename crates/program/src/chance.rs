@@ -424,7 +424,7 @@ fn gauss(run: &mut Run<'_>, args: Args) -> Do<Value> {
 pub fn function(name: &str) -> Option<Value> {
     let way = |name: &str, what: fn(&mut Run<'_>, Args) -> Do<Value>| Value::method(name, what);
     Some(match name {
-        "random" => way("Random.random", |run, args| {
+        "random" => Value::builtin("Random.random", |run, args| {
             takes::nothing("Random.random", &args)?;
             Ok(run.chance.part().into())
         }),

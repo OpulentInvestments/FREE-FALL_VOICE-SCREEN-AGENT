@@ -246,7 +246,13 @@ fn write_new(value: &Value, out: &mut String, within: &mut Vec<usize>) -> Do<()>
         Value::Native(one) => write_native(one, value, out, within)?,
         Value::Kind(one) => _ = write!(out, "<class '{}'>", one.path()),
         Value::Union(all) => {
-            let names: Vec<&str> = all.iter().map(|one| one.path()).collect();
+            let names: Vec<&str> = all
+                .iter()
+                .map(|one| match one {
+                    Kind::NoneType => "None",
+                    one => one.path(),
+                })
+                .collect();
             out.push_str(&names.join(" | "));
         }
         Value::Raised(one) => {
@@ -306,8 +312,26 @@ fn write_native(one: &Native, value: &Value, out: &mut String, within: &mut Vec<
             ..
         } => {
             let owner = name.split_once('.').map_or("", |one| one.0);
-            _ = write!(out, "<bound method {name} of <{owner} object at {at}>>");
+            let module = if owner == "Random" {
+                "random"
+            } else {
+                "ffdrive.reflex"
+            };
+            _ = write!(
+                out,
+                "<bound method {name} of <{module}.{owner} object at {at}>>"
+            );
         }
+        Native::Given {
+            name,
+            kind: Kind::Builtin,
+            ..
+        } => match name.split_once('.') {
+            Some((owner, name)) => {
+                _ = write!(out, "<built-in method {name} of {owner} object at {at}>");
+            }
+            None => _ = write!(out, "<built-in function {name}>"),
+        },
         Native::Given { name, .. } => _ = write!(out, "<function {name} at {at}>"),
         Native::Plain {
             name,

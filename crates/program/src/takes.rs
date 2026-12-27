@@ -91,7 +91,7 @@ pub fn clinic(
         } else {
             format!(
                 "takes {} {plain} positional argument{} ({n} given)",
-                if least < most { "at most" } else { "exactly" },
+                if least < plain { "at most" } else { "exactly" },
                 s(plain)
             )
         });

@@ -166,13 +166,13 @@ pub fn tidy(code: &str) -> String {
 pub fn clock(now: impl Fn() -> f64 + Clone + 'static, wait: Value) -> Value {
     let read = |name| {
         let now = now.clone();
-        Value::function(name, move |_, args| {
-            Takes::new(name, "").bind(args)?;
+        Value::builtin(name, move |_, args| {
+            takes::nothing(&format!("time.{name}"), &args)?;
             Ok(now().into())
         })
     };
     value::Space::new([
-        ("time", read("time")),
+        ("time", read("perf_counter")),
         ("monotonic", read("monotonic")),
         ("perf_counter", read("perf_counter")),
         ("sleep", wait),

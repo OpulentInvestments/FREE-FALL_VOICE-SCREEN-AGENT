@@ -543,6 +543,7 @@ del_t_atom:
 
 invalid_arguments:
   | (a=args_plain ',' kwargs | kwargs) a=',' ','.(e=starred_expression !'=')+ { bad_unpacking_order }
+  | a=expression for_if_clauses ',' (args | expression for_if_clauses)? { bad_gen }
   | a=NAME '=' expression for_if_clauses { bad_maybe_equal }
   | a=args b=for_if_clauses { bad_gen_in_call }
   | args ',' a=expression for_if_clauses { bad_gen }

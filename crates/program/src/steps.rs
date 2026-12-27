@@ -764,7 +764,15 @@ impl Maker<'_> {
                 self.here(end);
             }
             Ex::List(all) => self.several(line, all, Op::List)?,
-            Ex::Set(all) => self.several(line, all, Op::Set)?,
+            Ex::Set(all) => match all.iter().map(known).collect::<Option<Vec<_>>>() {
+                // Python makes a set of them beforehand, and takes that in: then their order is another one
+                Some(all) if all.len() > 2 => {
+                    self.op(Op::Set(0));
+                    self.give(Fixed::Tuple(all));
+                    self.op(Op::MergeSet);
+                }
+                _ => self.several(line, all, Op::Set)?,
+            },
             Ex::Tuple(all) => self.several(line, all, Op::Tuple)?,
             Ex::Dict(all) => self.dict(line, all)?,
             Ex::ListComp(elt, comps) => {

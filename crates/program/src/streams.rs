@@ -260,10 +260,18 @@ impl State {
                         _ => "dictionary changed size during iteration",
                     }));
                 }
-                dict.next(*at).map(|(next, key, value)| {
-                    *at = next;
-                    part_of(*what, key, value)
-                })
+                let next = dict.next(*at);
+                if let Some((next, key, value)) = next {
+                    let one = part_of(*what, key, value);
+                    if dict.kind() == Kind::OrderedDict && dict.next(next).is_none() {
+                        // It knows already that this was the last one
+                        *self = State::Done;
+                    } else {
+                        *at = next;
+                    }
+                    return Ok(Some(one));
+                }
+                None
             }
             State::DictBack(dict, what, at, size) => {
                 if dict.size() != *size {

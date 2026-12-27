@@ -135,7 +135,7 @@ pub fn same(a: &Value, b: &Value) -> Do<bool> {
                 && (a.size == 0 || a.start == b.start && (a.size == 1 || a.step == b.step))
         }
         (Slice(a), Slice(b)) => all_alike(&a[..], &b[..])?,
-        (Union(a), Union(b)) => a == b,
+        (Union(a), Union(b)) => a.len() == b.len() && a.iter().all(|one| b.contains(one)),
         (Native(x), Native(y)) => {
             use crate::value::Native::*;
             match (&**x, &**y) {

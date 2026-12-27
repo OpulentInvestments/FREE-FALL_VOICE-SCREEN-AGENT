@@ -38,6 +38,18 @@ pub fn update(run: &mut Run<'_>, to: &Dict, from: &Value) -> Do<()> {
     let mut n = 0;
     while let Some(one) = stream.next(run)? {
         run.step()?;
+        if to.kind() == Kind::OrderedDict {
+            let mut two = all_of(run, &one)?;
+            match two.len() {
+                0 => return Err(Stop::value("need more than 0 values to unpack")),
+                1 => return Err(Stop::value("need more than 1 value to unpack")),
+                2 => {}
+                _ => return Err(Stop::value("too many values to unpack (expected 2)")),
+            }
+            let value = two.pop().unwrap_or(Value::None);
+            to.put(two.remove(0), value)?;
+            continue;
+        }
         if !work::goes(&one) {
             return Err(Stop::kind(format!(
                 "cannot convert dictionary update sequence element #{n} to a sequence"
@@ -91,18 +103,23 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
         }
         count_more(run, &new, args)?;
     } else {
-        let short = if kind == Kind::OrderedDict {
-            "update"
-        } else {
-            "dict"
-        };
-        takes::count(short, args.plain.len(), 0, 1)?;
+        at_most_one(kind, "dict", &args)?;
         if let Some(from) = args.plain.first() {
             update(run, &new, from)?;
         }
         name_all(&new, args.named)?;
     }
     Ok(Value::Dict(Rc::new(new)))
+}
+
+fn at_most_one(kind: Kind, name: &str, args: &Args) -> Do<()> {
+    let many = args.plain.len();
+    if kind == Kind::OrderedDict && many > 1 {
+        return Err(Stop::kind(format!(
+            "expected at most 1 argument, got {many}"
+        )));
+    }
+    takes::count(name, many, 0, 1)
 }
 
 // ---- counting
@@ -398,8 +415,8 @@ pub fn dict_way(kind: Kind, name: &str) -> Option<(&'static str, Way)> {
             Ok(Value::tuple(vec![key, value]))
         }),
         (_, "update") => ("update", |run, this, args| {
-            takes::count("update", args.plain.len(), 0, 1)?;
             let one = dict(this)?;
+            at_most_one(one.kind(), "update", &args)?;
             if let Some(from) = args.plain.first() {
                 update(run, one, from)?;
             }

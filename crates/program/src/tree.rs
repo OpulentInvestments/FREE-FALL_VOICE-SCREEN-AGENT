@@ -67,6 +67,8 @@ pub enum Op {
     /// `[*a]`, `{*a}`, `{**a}`, `f(**a)`
     Extend,
     Merge,
+    /// Those of a tuple, which become a set of their own before.
+    MergeSet,
     Update,
     More,
     ToTuple,

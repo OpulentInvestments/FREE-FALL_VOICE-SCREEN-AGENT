@@ -236,60 +236,81 @@ fn islice(args: &[Value]) -> Do<State> {
 
 // ---- heaps
 
-fn heap(value: &Value) -> Do<Rc<List>> {
+/// Whether the least or the largest one stands on top.
+#[derive(Clone, Copy, PartialEq)]
+enum Top {
+    Least,
+    Largest,
+}
+
+fn heap(name: &str, value: &Value) -> Do<Rc<List>> {
     match value {
         Value::List(all) => Ok(all.clone()),
-        _ => Err(Stop::kind("heap argument must be a list")),
+        _ => Err(Stop::kind(format!(
+            "{name} must be list, not {}",
+            value.kind()
+        ))),
     }
 }
 
-/// The two with these places, and whether the first is less.
-fn less(run: &mut Run<'_>, all: &List, a: usize, b: usize) -> Do<bool> {
+/// Whether the one at this place belongs above the other.
+fn above(run: &mut Run<'_>, all: &List, top: Top, a: usize, b: usize) -> Do<bool> {
     run.step()?;
     let two = {
         let all = all.0.borrow();
         all.get(a).cloned().zip(all.get(b).cloned())
     };
-    match two {
-        Some((a, b)) => crate::compare::less(&a, &b),
-        None => Err(changed()),
+    match (two, top) {
+        (Some((a, b)), Top::Least) => crate::compare::less(&a, &b),
+        (Some((a, b)), Top::Largest) => crate::compare::less(&b, &a),
+        _ => Err(Stop::new(
+            Kind::RuntimeError,
+            "list changed size during iteration",
+        )),
     }
 }
 
-fn changed() -> Stop {
-    Stop::new(Kind::RuntimeError, "list changed size during iteration")
-}
-
-/// Goes up from this place as long as it is less than what stands above it.
-fn up(run: &mut Run<'_>, all: &List, first: usize, mut at: usize) -> Do<()> {
+/// Goes up from this place as long as it belongs above what stands there.
+fn up(run: &mut Run<'_>, all: &List, top: Top, first: usize, mut at: usize) -> Do<()> {
     while at > first {
-        let above = (at - 1) / 2;
-        if !less(run, all, at, above)? {
+        let next = (at - 1) / 2;
+        if !above(run, all, top, at, next)? {
             break;
         }
-        all.0.borrow_mut().swap(at, above);
-        at = above;
+        all.0.borrow_mut().swap(at, next);
+        at = next;
     }
     Ok(())
 }
 
-/// Goes down to the end, always to the lesser one below, and then up again.
-fn down(run: &mut Run<'_>, all: &List, first: usize) -> Do<()> {
+/// Goes down to the end, always to the one of the two below that belongs above, and then up again.
+fn down(run: &mut Run<'_>, all: &List, top: Top, first: usize) -> Do<()> {
     let end = all.0.borrow().len();
     let mut at = first;
     while at < end / 2 {
         let mut below = 2 * at + 1;
-        if below + 1 < end && !less(run, all, below, below + 1)? {
+        if below + 1 < end && !above(run, all, top, below, below + 1)? {
             below += 1;
         }
         all.0.borrow_mut().swap(at, below);
         at = below;
     }
-    up(run, all, first, at)
+    up(run, all, top, first, at)
+}
+
+fn heapify(run: &mut Run<'_>, all: &List, top: Top) -> Do<()> {
+    let size = all.0.borrow().len();
+    (0..size / 2).rev().try_for_each(|n| down(run, all, top, n))
+}
+
+fn replace(run: &mut Run<'_>, all: &List, top: Top, one: Value) -> Do<Value> {
+    let first = std::mem::replace(&mut all.0.borrow_mut()[0], one);
+    down(run, all, top, 0)?;
+    Ok(first)
 }
 
 fn pop(run: &mut Run<'_>, args: Args) -> Do<Value> {
-    let all = heap(&takes::one("_heapq.heappop", args)?)?;
+    let all = heap("heappop() argument", &takes::one("_heapq.heappop", args)?)?;
     let last = all.0.borrow_mut().pop();
     let Some(last) = last else {
         return Err(Stop::new(Kind::IndexError, "index out of range"));
@@ -297,46 +318,109 @@ fn pop(run: &mut Run<'_>, args: Args) -> Do<Value> {
     if all.0.borrow().is_empty() {
         return Ok(last);
     }
-    let first = std::mem::replace(&mut all.0.borrow_mut()[0], last);
-    down(run, &all, 0)?;
-    Ok(first)
+    replace(run, &all, Top::Least, last)
 }
 
 /// `nlargest` and `nsmallest`
 fn best(run: &mut Run<'_>, name: &str, args: Args, largest: bool) -> Do<Value> {
     let args = Takes::new(name, "n, iterable, key=None").bind(args)?;
     let key = Some(&args[2]).filter(|key| !key.is_none());
-    let mut all = all_of(run, &args[1])?;
-    let Some(n) = small(&args[0]) else {
-        return Err(crate::compare::unordered(">=", &args[0], &Value::Int(0)));
+    let by = |run: &mut Run<'_>, one: &Value| match key {
+        Some(key) => run.ask(key, vec![one.clone()]),
+        None => Ok(one.clone()),
     };
-    lists::sort(run, &mut all, key, largest)?;
-    all.truncate(usize::try_from(n).unwrap_or(0));
-    Ok(Value::list(all))
+    let stream = iter(&args[1])?;
+    let mut n = small(&args[0]);
+    if n == Some(1) {
+        let mut found: Option<(Value, Value)> = None;
+        while let Some(one) = stream.next(run)? {
+            let new = by(run, &one)?;
+            let better = match &found {
+                Some((best, _)) => lists::beats(run, &new, best, largest)?,
+                None => true,
+            };
+            if better {
+                found = Some((new, one));
+            }
+        }
+        return Ok(Value::list(found.into_iter().map(|one| one.1).collect()));
+    }
+    if let Some(size) = lists::size(&args[1]) {
+        if !args[0].is_number() {
+            return Err(crate::compare::unordered(">=", &args[0], &size.into()));
+        }
+        if crate::compare::compare(crate::compare::Cmp::Ge, &args[0], &size.into())? {
+            let mut all = all_of(run, &args[1])?;
+            lists::sort(run, &mut all, key, largest)?;
+            return Ok(Value::list(all));
+        }
+    }
+    n = n.filter(|_| args[0].is_whole());
+    let Some(n) = n else {
+        return Err(takes::no_whole(&args[0]));
+    };
+    // Those that count so far, each with its key and its turn. On top stands the first that has to go
+    let top = if largest { Top::Least } else { Top::Largest };
+    let turn = |n: i64| Value::Int(if largest { -n } else { n });
+    let kept = List(Default::default());
+    let mut count = 0;
+    let entry = |new: Value, count: i64, one: Value| Value::tuple(vec![new, turn(count), one]);
+    while count < n
+        && let Some(one) = stream.next(run)?
+    {
+        let new = by(run, &one)?;
+        kept.0.borrow_mut().push(entry(new, count, one));
+        count += 1;
+    }
+    if count == 0 {
+        return Ok(Value::list(vec![]));
+    }
+    heapify(run, &kept, top)?;
+    while let Some(one) = stream.next(run)? {
+        let new = by(run, &one)?;
+        let first = kept.0.borrow()[0]
+            .items()
+            .unwrap_or_default()
+            .swap_remove(0);
+        run.step()?;
+        let better = match top {
+            Top::Least => crate::compare::less(&first, &new)?,
+            Top::Largest => crate::compare::less(&new, &first)?,
+        };
+        if better {
+            replace(run, &kept, top, entry(new, count, one))?;
+            count += 1;
+        }
+    }
+    let mut all = kept.0.take();
+    lists::sort(run, &mut all, None, largest)?;
+    let last = |one: Value| {
+        one.items()
+            .and_then(|mut all| all.pop())
+            .unwrap_or(Value::None)
+    };
+    Ok(Value::list(all.into_iter().map(last).collect()))
 }
 
 pub fn heapq(name: &str) -> Option<Value> {
     let (name, kind, what): (&'static str, Kind, fn(&mut Run<'_>, Args) -> Do<Value>) = match name {
         "heappush" => ("heappush", Kind::Builtin, |run, args| {
             let args = takes::some("heappush", args, 2, 2)?;
-            let all = heap(&args[0])?;
+            let all = heap("heappush() argument 1", &args[0])?;
             all.0.borrow_mut().push(args[1].clone());
             let at = all.0.borrow().len() - 1;
-            up(run, &all, 0, at)?;
+            up(run, &all, Top::Least, 0, at)?;
             Ok(Value::None)
         }),
         "heappop" => ("heappop", Kind::Builtin, pop),
         "heapify" => ("heapify", Kind::Builtin, |run, args| {
-            let all = heap(&takes::one("_heapq.heapify", args)?)?;
-            let size = all.0.borrow().len();
-            for n in (0..size / 2).rev() {
-                down(run, &all, n)?;
-            }
+            let all = heap("heapify() argument", &takes::one("_heapq.heapify", args)?)?;
+            heapify(run, &all, Top::Least)?;
             Ok(Value::None)
         }),
         "heappushpop" => ("heappushpop", Kind::Builtin, |run, args| {
             let args = takes::some("heappushpop", args, 2, 2)?;
-            let all = heap(&args[0])?;
+            let all = heap("heappushpop() argument 1", &args[0])?;
             let first = all.0.borrow().first().cloned();
             let Some(first) = first else {
                 return Ok(args[1].clone());
@@ -344,19 +428,15 @@ pub fn heapq(name: &str) -> Option<Value> {
             if !crate::compare::less(&first, &args[1])? {
                 return Ok(args[1].clone());
             }
-            all.0.borrow_mut()[0] = args[1].clone();
-            down(run, &all, 0)?;
-            Ok(first)
+            replace(run, &all, Top::Least, args[1].clone())
         }),
         "heapreplace" => ("heapreplace", Kind::Builtin, |run, args| {
             let args = takes::some("heapreplace", args, 2, 2)?;
-            let all = heap(&args[0])?;
+            let all = heap("heapreplace() argument 1", &args[0])?;
             if all.0.borrow().is_empty() {
                 return Err(Stop::new(Kind::IndexError, "index out of range"));
             }
-            let first = std::mem::replace(&mut all.0.borrow_mut()[0], args[1].clone());
-            down(run, &all, 0)?;
-            Ok(first)
+            replace(run, &all, Top::Least, args[1].clone())
         }),
         "nlargest" => ("nlargest", Kind::Function, |run, args| {
             best(run, "nlargest", args, true)

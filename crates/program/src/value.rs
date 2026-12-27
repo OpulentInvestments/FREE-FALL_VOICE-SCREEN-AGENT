@@ -427,6 +427,15 @@ impl Value {
         }))
     }
 
+    /// A function that Python has in C. Its name is `perf_counter`, or `Random.random` when it belongs to something.
+    pub fn builtin(name: &str, what: impl Fn(&mut Run<'_>, Args) -> Do<Value> + 'static) -> Value {
+        Value::Native(Rc::new(Native::Given {
+            name: name.into(),
+            kind: Kind::Builtin,
+            what: Rc::new(what),
+        }))
+    }
+
     /// A function that stands alone.
     pub fn function(name: &str, what: impl Fn(&mut Run<'_>, Args) -> Do<Value> + 'static) -> Value {
         Value::Native(Rc::new(Native::Given {
