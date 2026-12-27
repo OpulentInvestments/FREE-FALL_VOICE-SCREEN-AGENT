@@ -1189,11 +1189,16 @@ dependencies = [
  "xenode-fixtures",
  "xenode-float",
  "xenode-glass",
+ "xenode-hands",
  "xenode-home",
  "xenode-kit",
+ "xenode-lines",
  "xenode-memory",
  "xenode-mind",
  "xenode-py",
+ "xenode-task",
+ "xenode-theatre",
+ "xenode-thinker",
 ]
 
 [[package]]
@@ -1204,6 +1209,7 @@ dependencies = [
  "windows",
  "winresource",
  "xenode-desk",
+ "xenode-task",
 ]
 
 [[package]]

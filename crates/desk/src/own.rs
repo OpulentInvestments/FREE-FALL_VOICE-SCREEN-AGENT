@@ -5,7 +5,7 @@ use crate::Desk;
 use xenode_mind::{
     called::Called,
     intent::{differs, only_names},
-    mind::{agreed, bare, refused},
+    mind::{State, agreed, bare, refused},
 };
 use xenode_py::{re, text::Str};
 
@@ -213,6 +213,55 @@ pub(crate) fn wish(text: &str, name: &Called) -> Option<Wish> {
 }
 
 impl Desk {
+    /// The last steps, and how each of them ended.
+    pub(crate) fn did(&self) -> String {
+        let how = |state: State| match state {
+            State::Done => "done",
+            State::Unsure => "not checked",
+            State::Failed => "did not work",
+            State::Skipped => "left out",
+            State::Active => "still at work",
+            State::Todo => "still to come",
+            State::Waiting => "waiting for you",
+        };
+        let steps = &self.plan.steps;
+        let told: Vec<String> = steps[steps.len().saturating_sub(5)..]
+            .iter()
+            .map(|one| format!("{}: {}.", one.what.label(), how(one.state())))
+            .collect();
+        if told.is_empty() {
+            "I have not done anything yet.".into()
+        } else {
+            told.join(" ")
+        }
+    }
+
+    pub(crate) fn state_told(&self) -> String {
+        let plan = &self.plan;
+        if let Some(step) = plan.active() {
+            let now = match step.what.note.as_str() {
+                "" => String::new(),
+                note => format!(" Right now: {note}."),
+            };
+            return format!("I am working on this: {}.{now}", step.what.label());
+        }
+        if plan.thinking {
+            return "I am thinking about what you said.".into();
+        }
+        if self.pending.is_some() || !plan.asked.is_empty() {
+            let asked = if plan.asked.is_empty() {
+                &plan.told
+            } else {
+                &plan.asked
+            };
+            return format!("I am waiting for your answer. {asked}");
+        }
+        match plan.hold.as_str() {
+            "" => "Nothing right now. I am listening.".into(),
+            hold => hold.to_owned(),
+        }
+    }
+
     /// The app itself asks something. `then(true or false)`. `act`: what the answer has to name, like "delete". Only a clear yes does it.
     pub fn question(
         &mut self,

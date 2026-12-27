@@ -9,6 +9,7 @@ publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 xenode-desk = { path = "../crates/desk" }
+xenode-task = { path = "../crates/task" }
 
 [target.'cfg(windows)'.dev-dependencies]
 windows = { version = "0.61", features = [

@@ -19,7 +19,7 @@ use xenode_py::text::Str;
 /// Tells the app that it is watched.
 pub const WATCHED: &str = "--watched";
 /// What the last one was doing when it broke off.
-pub const WAS: &str = "FREEFALL_WAS";
+pub const WAS: &str = "XENODE_WAS";
 
 /// How patient the watcher is, in seconds.
 #[derive(Clone, Copy, Debug)]

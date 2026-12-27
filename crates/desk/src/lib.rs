@@ -8,17 +8,24 @@ pub mod account;
 pub mod app;
 pub mod brain;
 pub mod clock;
+pub mod dictation;
 pub mod listener;
 pub mod log;
 pub mod menu;
 pub mod own;
 pub mod parts;
+pub mod place;
+pub mod plan;
 pub mod plans;
+pub mod private;
+pub mod reach;
+pub mod remember;
 pub mod settings;
 pub mod setup;
 pub mod signin;
 pub mod store;
 pub mod system;
+pub mod tasks;
 pub mod theme;
 mod tips;
 pub mod tray;
@@ -31,14 +38,20 @@ pub mod world;
 use account::Account;
 use chrono::Local;
 use clock::Clock;
+use dictation::Dictation;
 use listener::Listener;
 use log::Log;
 use menu::Menu;
 use own::Own;
+use plan::Plan;
+use private::Private;
+use reach::Reach;
+use remember::Remember;
 use serde_json::Value;
 use setup::Setup;
 use std::collections::{BTreeMap, VecDeque};
 use store::Settings;
+use tasks::Tasks;
 use theme::Theme;
 use tips::Tips;
 use voice::Voice;
@@ -48,14 +61,56 @@ use xenode_cloud::office;
 use xenode_float::{Act, Facts, Float, Input, caption::Spot, stage::Piece, stage::Stage};
 use xenode_glass::look::Mood;
 pub use xenode_mind::product::PRODUCT;
-use xenode_mind::{called::Called, product, withheld::withheld};
+use xenode_mind::{called::Called, mind::STOP, product, veil::Veil, withheld::withheld};
 use xenode_py::{number::round_to, text::Str};
+use xenode_thinker::Set;
 
 /// How the app ends: closed by the user, or to be started again by whoever watches it.
 pub const AGAIN: i32 = 77;
 
 /// So many of the last messages are kept for whoever has to find a mistake.
 const MESSAGES: usize = 500;
+
+/// Who gets a phrase before the plan does, in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ear {
+    Own,
+    Private,
+    Setup,
+    Account,
+    Remember,
+    Dictation,
+    Reach,
+}
+
+const EARS: [Ear; 7] = [
+    Ear::Own,
+    Ear::Private,
+    Ear::Setup,
+    Ear::Account,
+    Ear::Remember,
+    Ear::Dictation,
+    Ear::Reach,
+];
+
+/// Leaving a window of the app.
+const LEAVE: &[&str] = &[
+    "close",
+    "close it",
+    "close this",
+    "close that",
+    "close the window",
+    "close this window",
+    "close the dialog",
+    "leave",
+    "leave it",
+    "exit",
+    "go back",
+    "back",
+    "done",
+    "im done",
+    "finished",
+];
 
 pub struct Desk {
     /// Seconds. They only grow. Whoever runs the desk tells it the time.
@@ -72,6 +127,14 @@ pub struct Desk {
     pub own: Own,
     pub setup: Setup,
     pub log: Log,
+    pub plan: Plan,
+    pub tasks: Tasks,
+    pub private: Private,
+    pub dictation: Dictation,
+    pub remember: Remember,
+    pub reach: Reach,
+    /// What the user has read out for a field. It is told to nobody and noted nowhere.
+    veil: Veil,
     account: Account,
     menu: Option<Menu>,
     tips: Tips,
@@ -79,11 +142,15 @@ pub struct Desk {
     /// What the sign beside the clock says.
     tip: String,
     /// A task that has asked something: its request, its question, and when that was.
-    pending: Option<(String, String, f64)>,
+    pub pending: Option<(String, String, f64)>,
     messages: VecDeque<String>,
     /// Counts what is asked beside the desk.
     jobs: u64,
+    /// When a window of the app was closed by voice.
+    left: Option<f64>,
     pub closing: bool,
+    /// The mode that it was in when that was looked at last.
+    last_mode: &'static str,
     /// It has ended, with this code.
     pub over: Option<i32>,
     /// For tests: the texts keep the name that they have in the Python app.
@@ -106,6 +173,13 @@ impl Desk {
             own: Own::default(),
             setup: Setup::default(),
             log: Log::default(),
+            plan: Plan::default(),
+            tasks: Tasks::default(),
+            private: Private::default(),
+            dictation: Dictation::default(),
+            remember: Remember::default(),
+            reach: Reach::default(),
+            veil: Veil::default(),
             account: Account::default(),
             menu: None,
             tips: Tips::default(),
@@ -114,7 +188,9 @@ impl Desk {
             pending: None,
             messages: VecDeque::new(),
             jobs: 0,
+            left: None,
             closing: false,
+            last_mode: "",
             over: None,
             plain: false,
         };
@@ -124,7 +200,28 @@ impl Desk {
         }
         desk.wear();
         desk.tune();
+        desk.last_mode = desk.mode();
+        desk.think_as_set();
         desk
+    }
+
+    /// Whoever thinks gets to know how the user has set it.
+    pub(crate) fn think_as_set(&mut self) {
+        let s = &self.s;
+        let provider = s.text("cloud_provider");
+        let set = Set {
+            provider: provider.into(),
+            model: s.of("cloud_models", provider).into(),
+            custom: s.of("cloud_endpoints", provider).into(),
+            open_line: s.on_or("open_line", true),
+            computer_tool: s.on_or("computer_tool", true),
+            reader: s.text("reader").into(),
+            second_request: s.on("second_request"),
+            codex: !s.has("agent") || s.text("agent") == "codex",
+            codex_path: s.text("codex_path").into(),
+            quick: s.on_or("reflexes", true) && self.world.reads(),
+        };
+        self.world.thinks(set, &self.veil);
     }
 
     /// From now on it moves by itself.
@@ -132,6 +229,10 @@ impl Desk {
         let now = self.now;
         self.float.begin(now);
         self.every("theme", 0.75, Desk::wear);
+        self.lives();
+        self.every("rest", 30.0, |desk| desk.world.rest());
+        self.after(0.9, Desk::keep_ready);
+        self.after(1.2, |desk| desk.world.warm(true));
         self.after(8.0, Desk::account_refresh);
         self.tray();
         if self.s.on("onboarded") {
@@ -139,6 +240,11 @@ impl Desk {
         } else {
             self.begin_setup();
         }
+    }
+
+    /// From now on it looks once a second whether the user should know something.
+    pub fn lives(&mut self) {
+        self.every("alive", 1.0, Desk::alive);
     }
 
     /// Do everything that is due, and paint what is different. Gives when it has to be called again.
@@ -172,7 +278,23 @@ impl Desk {
 
     /// What it is doing, for whoever has to start it again after a crash.
     pub fn doing(&self) -> String {
-        String::new()
+        let step = self.plan.active();
+        step.map_or(String::new(), |step| step.what.label())
+    }
+
+    /// After a crash: say so, and what was interrupted. Nothing is repeated without being asked. `was`: what it was doing.
+    pub fn back_again(&mut self, was: &str) {
+        self.world.let_go(); // nobody knows what was down when it ended
+        let more = if was.is_empty() {
+            String::new()
+        } else {
+            format!(" I was working on this: {was}. Tell me if I should do it again.")
+        };
+        self.note(
+            &format!("I had a problem and started again.{more}"),
+            "warn",
+            true,
+        );
     }
 
     // ---- what the user does
@@ -227,7 +349,8 @@ impl Desk {
         self.float.type_something(now);
     }
 
-    fn act(&mut self, act: Act) {
+    /// Something that one of the pieces leaves to the desk.
+    pub fn act(&mut self, act: Act) {
         match act {
             Act::Run(text) => {
                 self.run(&text);
@@ -243,34 +366,38 @@ impl Desk {
                 }
             }
             Act::StopTask => self.stop_task(),
-            Act::Refuse => {}
+            Act::Refuse => self.decide(false),
             Act::Answer(yes) => {
                 let now = self.now;
                 self.float.hush(now);
-                self.question_answered(yes);
-                self.arrange();
+                if self.tasks.confirmation.is_some() {
+                    self.decide(yes);
+                } else {
+                    self.question_answered(yes);
+                }
+                self.controls();
             }
             Act::Microphone => self.toggle_microphone(),
             Act::Settings => self.open_settings(""),
-            Act::Send(_) => {}
+            Act::Send(line) => self.send_task(line),
         }
     }
 
     // ---- what the pieces have to know
 
-    fn tell_facts(&mut self) {
-        let works = self.works();
+    pub(crate) fn tell_facts(&mut self) {
+        let confirms = self.tasks.confirmation.is_some();
         self.float.facts = Facts {
             closing: self.closing,
             preview: false,
             welcome: self.welcome_is_open(),
-            task: works,
-            busy: works,
-            thinking: false,
+            task: self.tasks.job.is_some(),
+            busy: self.plan.busy(),
+            thinking: self.plan.thinking,
             wanted: self.listener.wanted,
             active: self.listener.active,
-            asks: self.own.question.is_some(),
-            confirmation: false,
+            asks: confirms || self.own.question.is_some(),
+            confirmation: confirms,
             open_question: self.pending.is_some(),
             buddy: true,
             drawing: self.s.on_or("drawing", true),
@@ -284,14 +411,14 @@ impl Desk {
         self.float.arrange(now);
     }
 
-    /// Whether a task runs.
+    /// Whether a task runs, or something is still to be done.
     pub(crate) fn works(&self) -> bool {
-        false
+        self.tasks.job.is_some() || self.plan.busy()
     }
 
     /// The plan waits for an answer in words.
     pub(crate) fn asked(&self) -> bool {
-        false
+        !self.plan.asked.is_empty()
     }
 
     // ---- what it says
@@ -312,7 +439,7 @@ impl Desk {
         self.speak_out(&text, limit);
     }
 
-    fn caption(&mut self, text: &str) {
+    pub(crate) fn caption(&mut self, text: &str) {
         self.tell_facts();
         let (text, now) = (self.named(text), self.now);
         self.float.present(&text, true, now);
@@ -337,12 +464,43 @@ impl Desk {
     /// Something that the user should know. `kind`: "info", "warn" or "err".
     pub fn note(&mut self, text: &str, kind: &str, aloud: bool) {
         self.keep_message(text);
-        if matches!(kind, "err" | "warn")
-            && self.pending.is_none()
-            && (aloud || !self.listener.wanted)
-        {
-            self.show(text, 300);
+        if !matches!(kind, "err" | "warn") || self.pending.is_some() {
+            return;
         }
+        self.result_shown("What happened", text);
+        if !self.listener.wanted {
+            self.caption(text);
+        } else if aloud && !self.listener.asleep {
+            // A better sentence about the same thing may be said right after it
+            let told = (self.voice.said.len(), self.voice.last.clone());
+            let text = text.to_owned();
+            self.after(0.5, move |desk| {
+                if told == (desk.voice.said.len(), desk.voice.last.clone()) {
+                    desk.show(&text, 300);
+                }
+            });
+        }
+        self.render();
+    }
+
+    /// A short remark. Afterwards the pill shows again what goes on.
+    pub(crate) fn flash(&mut self, words: &str, seconds: f64) {
+        let (words, now) = (self.named(words), self.now);
+        let mood = match self.float.pill.mood {
+            Mood::Hearing => Mood::Listening,
+            mood => mood,
+        };
+        self.float.say(&words, Some(mood), now);
+        let said = self.float.pill.words.clone();
+        self.after(seconds, move |desk| {
+            if desk.float.pill.words == said {
+                if desk.listener.active {
+                    desk.rest();
+                } else {
+                    desk.remark("");
+                }
+            }
+        });
     }
 
     pub(crate) fn keep_message(&mut self, text: &str) {
@@ -381,6 +539,7 @@ impl Desk {
     // ---- what is set
 
     pub fn save(&mut self) {
+        self.think_as_set();
         if self.s.save().is_err() {
             self.note("I could not save the settings.", "err", true);
         }
@@ -402,9 +561,14 @@ impl Desk {
         s.get(&name).as_bool() == Some(true) && !s.on("private") && !s.on("redact_typing")
     }
 
-    pub(crate) fn mode_changed(&mut self) {
-        self.pending = None;
-        self.arrange();
+    pub fn mode_changed(&mut self) {
+        let mode = self.mode();
+        if mode != self.last_mode {
+            self.halt();
+            (self.pending, self.last_mode) = (None, mode);
+            self.world.warm(true);
+        }
+        self.controls();
     }
 
     /// Something is missing before anything can be done: somebody who thinks, or the user's word for it. Afterwards `then`.
@@ -501,38 +665,150 @@ impl Desk {
     // ---- requests
 
     /// A request that was typed.
-    fn run(&mut self, text: &str) {
+    pub fn run(&mut self, text: &str) {
         let request = text.trim();
         if request.is_empty() {
             return;
         }
+        if self.private_on() {
+            self.float.field.entry.clear();
+            return self.private_take(request);
+        }
         if request.size() > 4000 {
             return self.note("Please keep it under 4,000 characters.", "warn", true);
         }
-        self.float.field.entry.clear();
-        if self.mine(request) {
-            return;
+        if self.tasks.confirmation.is_none() && self.mine(request) {
+            return self.float.field.entry.clear();
         }
         if !self.allowed() {
+            self.float.field.entry.clear();
             let request = request.to_owned();
-            self.agree(move |desk| desk.run(&request));
+            return self.agree(move |desk| desk.run(&request));
+        }
+        if !self.can_run() {
+            return;
+        }
+        self.float.field.entry.clear();
+        if self.enabled() {
+            self.hear(request, false);
+        } else {
+            self.start_question(request);
+        }
+        self.controls();
+    }
+
+    /// One of the ways of listening that take every word is on, such as dictation.
+    pub(crate) fn mode_is_on(&self) -> bool {
+        EARS.iter().any(|ear| self.ear_is_on(*ear))
+    }
+
+    fn ear_is_on(&self, ear: Ear) -> bool {
+        match ear {
+            Ear::Own | Ear::Setup => false,
+            Ear::Private => self.private_on(),
+            Ear::Account => self.account_on(),
+            Ear::Remember => self.remember_on(),
+            Ear::Dictation => self.dictation_on(),
+            Ear::Reach => self.reach_on(),
         }
     }
 
-    /// Whether this phrase was for the app itself, and not for a task.
+    fn ear_hears(&mut self, ear: Ear, text: &str) -> bool {
+        match ear {
+            Ear::Own => self.own_hears(text),
+            Ear::Private => self.private_hear(text),
+            Ear::Setup => self.setup_hear(text),
+            Ear::Account => self.account_hear(text),
+            Ear::Remember => self.remember_hear(text),
+            Ear::Dictation => self.dictation_hear(text),
+            Ear::Reach => self.reach_hear(text),
+        }
+    }
+
+    /// The user works in a window of the app.
+    pub(crate) fn window_in_front(&self) -> bool {
+        self.window.is_some() && self.float.stage.front().own
+    }
+
+    /// “Stop” ends every way of listening that is on.
+    pub(crate) fn end_modes(&mut self) {
+        self.question_stops();
+        self.private_stop();
+        self.account_stop();
+        self.remember_stop();
+        self.dictation_stop();
+        self.reach_stop();
+    }
+
+    /// Whether this phrase was for the app itself, and not for a task. The plan gets everything else.
     pub fn mine(&mut self, text: &str) -> bool {
-        if self.window.is_some() && self.window_answer(text) {
+        if self.private_on() {
+            self.private_take(text); // no more kept or shown than what is said
             return true;
+        }
+        let key = xenode_mind::mind::bare(text);
+        let leaves = LEAVE.contains(&key.as_str());
+        let (confirms, welcome) = (self.tasks.confirmation.is_some(), self.welcome_is_open());
+        if STOP.contains(&key.as_str()) {
+            if welcome && !confirms {
+                self.close_window();
+                self.left = Some(self.now);
+            }
+            return false; // the plan stops everything, and tells each of them
+        }
+        let front = !welcome && self.window_in_front();
+        if front && !confirms && self.own.question.is_none() && self.window_answer(text) {
+            if self.window.is_none() {
+                self.left = Some(self.now);
+            }
+            return true; // it lies in front, and the user works in it. What it does not know is an ordinary request
         }
         // Whoever calls the app by the name of the product means it as well. Only its own commands may know that: everybody else gets the words
         // that were said
-        self.commands(text)
+        if self.commands(text)
             || product::heard(text).is_some_and(|with_name| self.commands(&with_name))
+        {
+            return true;
+        }
+        if welcome && !confirms {
+            self.window_answer(text);
+            if leaves {
+                self.left = Some(self.now);
+            }
+            return true;
+        }
+        let lately = self.left.is_some_and(|then| self.now - then < 8.0);
+        if leaves && key.starts_with("close") && lately {
+            self.left = None; // it was meant for our window. Said once more it is meant for the one behind it
+            self.show(
+                "My window is closed already. Say it again to close the one in front.",
+                300,
+            );
+            return true;
+        }
+        false
     }
 
-    /// Commands for the app itself.
+    /// Whether one of those takes it that hear a phrase before the plan. A way of listening that is on goes first, but an open question of the
+    /// app itself goes before it. Dictation takes every word, so numbers and scrolling go before that.
     fn commands(&mut self, text: &str) -> bool {
-        self.own_hears(text) || self.setup_hear(text) || self.account_hear(text)
+        let mut ears = EARS.to_vec();
+        if self.tasks.confirmation.is_some() || self.welcome_is_open() {
+            ears.truncate(1);
+        } else if self.own.question.is_none() {
+            ears.sort_by_key(|ear| match (self.ear_is_on(*ear), ear) {
+                (false, _) => 2,
+                (true, Ear::Dictation) => 1,
+                (true, _) => 0,
+            });
+        }
+        for ear in ears {
+            if self.ear_hears(ear, text) {
+                self.log_heard(text, true, &format!("{ear:?}"));
+                return true;
+            }
+        }
+        false
     }
 
     fn own_hears(&mut self, text: &str) -> bool {
@@ -572,9 +848,16 @@ impl Desk {
                 let rest = rest.clone();
                 self.show(&rest, 600);
             }
-            Some(Wish::Did) => self.show("I have not done anything yet.", 600),
+            Some(Wish::Did) => {
+                let told = self.did();
+                self.show(&told, 600);
+            }
             Some(Wish::Wake) => self.show("I am listening.", 300),
-            Some(Wish::State { screen: false }) => self.show("Nothing right now. I am listening.", 300),
+            // “What is happening?” is about the screen, when the app does nothing
+            Some(Wish::State { screen }) if !screen || self.plan.busy() || self.pending.is_some() => {
+                let told = self.state_told();
+                self.show(&told, 300);
+            }
             Some(Wish::Help) => self.help(""),
             Some(Wish::Heard) => {
                 let told = match self.own.before.as_str() {
@@ -600,28 +883,6 @@ impl Desk {
         true
     }
 
-    pub fn stop_task(&mut self) {
-        self.pending = None;
-        self.float.clear();
-        let now = self.now;
-        self.float.hush(now);
-        self.arrange();
-    }
-
-    /// Stop everything now.
-    pub fn emergency_stop(&mut self) {
-        self.float.wipe(self.now);
-        self.question_stops();
-        self.account_stop();
-        self.pending = None;
-        self.note(
-            "Emergency stop. Everything has ended, and no key or button is held down.",
-            "err",
-            true,
-        );
-        self.arrange();
-    }
-
     /// The watcher starts the app again.
     pub fn restart(&mut self) {
         self.quit();
@@ -631,6 +892,7 @@ impl Desk {
     pub fn quit(&mut self) {
         self.closing = true;
         self.close_menu();
+        self.end_tasks();
         self.window = None;
         self.tip_away();
         self.hush_voice();

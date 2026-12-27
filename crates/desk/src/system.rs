@@ -2,15 +2,19 @@
 
 use crate::{
     Desk, plans,
-    world::{Ask, Errand, Home, Office, Refused, Wishes, Work, World},
+    world::{Ask, Errand, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
 };
 use chrono::Local;
 use serde_json::{Value, json};
 use std::{
     io,
     path::PathBuf,
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::{
+        Arc,
+        mpsc::{Receiver, Sender, channel},
+    },
     thread,
+    time::Instant,
 };
 use windows::{
     Win32::{
@@ -36,11 +40,18 @@ use windows::{
     core::{BOOL, HSTRING, PCWSTR, w},
 };
 use xenode_cloud::{
-    client::Client,
+    client::{Client, Question},
     exchange::Once,
     office::{self, Refused as No},
     sight::eyesight,
 };
+use xenode_hands::{real::Real, world::World as Screen};
+use xenode_mind::veil::Veil;
+use xenode_task::{
+    serve::let_go,
+    worker::{self, TASK, Told},
+};
+use xenode_thinker::{Agent, Model, Set, Thinker, Use, codex};
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const APPROVED: PCWSTR =
@@ -70,6 +81,50 @@ pub struct System {
     voice: Option<ISpVoice>,
     sound: (i32, i32),
     tray: crate::tray::Tray,
+    screen: Arc<dyn Screen>,
+    thinker: Thinker,
+}
+
+impl Drop for System {
+    fn drop(&mut self) {
+        self.thinker.agent.close();
+        self.thinker.model.close();
+    }
+}
+
+impl Worker for worker::Worker {
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn send(&self, line: Value) {
+        worker::Worker::send(self, line);
+    }
+
+    fn is_alive(&self) -> bool {
+        worker::Worker::is_alive(self)
+    }
+
+    fn kill(&self) {
+        worker::Worker::kill(self);
+    }
+}
+
+/// Whoever thinks. What they have to say about it goes into the messages of the desk.
+fn thinker(post: Post) -> Thinker {
+    let model = Model::new(Set::default());
+    let home = xenode_home::folder();
+    let skills = vec![xenode_home::beside().join("skills"), home.join("skills")];
+    let agent = Agent::new(
+        model.clone(),
+        codex::started(home.join("codex")),
+        skills,
+        move |told| {
+            let told = told.to_owned();
+            post.send(Box::new(move |desk| desk.keep_message(&told)));
+        },
+    );
+    Thinker { model, agent }
 }
 
 /// A value of this user's part of the registry, as bytes.
@@ -126,8 +181,11 @@ impl System {
             _ = PeekMessageW(&mut message, None, WM_USER, WM_USER, PM_NOREMOVE);
             GetCurrentThreadId()
         };
+        let post = Post { box_, thread };
         let system = System {
-            post: Post { box_, thread },
+            thinker: thinker(post.clone()),
+            screen: Arc::new(Real::new()),
+            post,
             voice: None,
             sound: (1, 100),
             tray: crate::tray::Tray::new()?,
@@ -354,6 +412,16 @@ impl World for System {
             match ask {
                 Ask::Models => client.models().map(Value::from),
                 Ask::Sight { model } => eyesight(&client, &model),
+                Ask::Answer { model, text } => {
+                    let question = Question {
+                        model: &model,
+                        instruction: ANSWER,
+                        text: &text,
+                        ..Question::default()
+                    };
+                    let answer = client.generate(&question, &mut |_| {});
+                    answer.map(|(answer, usage)| json!({"answer": answer, "usage": usage}))
+                }
             }
             .map_err(|trouble| trouble.text)
         })
@@ -375,7 +443,75 @@ impl World for System {
             })
         })
     }
+
+    fn screen(&self) -> Arc<dyn Screen> {
+        self.screen.clone()
+    }
+
+    fn worker(&mut self, number: u64) -> io::Result<Box<dyn Worker>> {
+        let post = self.post.clone();
+        let heard = move |told: Told| {
+            post.send(Box::new(move |desk| desk.task_told(number, told)));
+        };
+        let program = std::env::current_exe()?;
+        Ok(Box::new(worker::Worker::start(&program, TASK, heard)?))
+    }
+
+    fn let_go(&mut self) {
+        let_go(&self.screen);
+    }
+
+    fn think(&mut self, Thought { worker, event }: Thought) {
+        let (post, thinker) = (self.post.clone(), self.thinker.clone());
+        let work = move || {
+            let (began, id, parts) = (Instant::now(), event["id"].clone(), post.clone());
+            let lines = std::sync::atomic::AtomicUsize::new(0);
+            let part = move |said: &str| {
+                // One more line of the answer is there
+                let many = said.matches('\n').count();
+                if many > lines.fetch_max(many, std::sync::atomic::Ordering::SeqCst) {
+                    let (id, said) = (id.clone(), said.to_owned());
+                    parts.send(Box::new(move |desk| desk.part_came(worker, &id, &said)));
+                }
+            };
+            let answer = thinker.answer(&event, Some(Arc::new(part)));
+            let took = began.elapsed().as_secs_f64();
+            post.send(Box::new(move |desk| {
+                desk.answer_came(worker, &event, answer, took);
+            }));
+        };
+        _ = thread::Builder::new().name("think".into()).spawn(work);
+    }
+
+    fn thinks(&mut self, set: Set, veil: &Veil) {
+        self.thinker.model.choose(set);
+        self.thinker.model.hide(veil);
+    }
+
+    fn warm(&mut self, agent: bool) {
+        if agent {
+            self.thinker.agent.warm();
+        } else {
+            self.thinker.model.warm(Use::Act);
+        }
+    }
+
+    fn rest(&mut self) {
+        let model = self.thinker.model.clone();
+        thread::spawn(move || model.tidy());
+    }
+
+    fn task_over(&mut self, outcome: &Value) {
+        self.thinker.agent.over(outcome);
+    }
+
+    fn whereabouts(&self) -> String {
+        crate::place::whereabouts()
+    }
 }
+
+/// Is told to the AI in the mode that only answers questions.
+const ANSWER: &str = "Answer the user's text question concisely. You have no desktop access. Never claim to have seen, opened, changed or verified anything on the user's PC.";
 
 impl Desk {
     /// The three shortcuts that work everywhere. One that belongs to another program is told in the messages.

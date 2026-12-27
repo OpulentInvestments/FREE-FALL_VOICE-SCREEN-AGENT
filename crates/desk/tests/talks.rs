@@ -1,0 +1,316 @@
+//! Whole conversations: what is said and typed, what a task process tells, and what the desk does and shows after each step. The Python app has had
+//! the same ones. See migration/talks.py and migration/talking.py.
+#![cfg(windows)]
+
+mod common;
+
+use common::Life;
+use serde_json::{Value, json};
+use xenode_desk::{Desk, plan::Step};
+use xenode_float::{Act, field::Shape};
+use xenode_glass::look::Mood;
+use xenode_mind::mind::State;
+use xenode_py::Str;
+use xenode_task::worker::Told;
+
+fn settings(talk: &Value) -> Value {
+    let mut all = json!({
+        "cloud_provider": "local", "cloud_models": {"local": "model-1"}, "cloud_endpoints": {"local": "http://127.0.0.1:9/v1"},
+        "local_direct_tasks": true, "onboarded": true, "called": "Ada", "ear_server": "sarvam",
+    });
+    for (name, value) in talk["set"].as_object().into_iter().flatten() {
+        all[name] = value.clone();
+    }
+    all
+}
+
+fn begin(talk: &Value) -> Life {
+    let rows = if talk["rows"].is_array() {
+        talk["rows"].clone()
+    } else {
+        json!([])
+    };
+    let playing = if talk["playing"].is_array() {
+        talk["playing"].clone()
+    } else {
+        json!([])
+    };
+    let mut life = Life::with(settings(talk), 1920, 1080, 1.0, |world| {
+        world.screen =
+            common::screen(json!({"pages": {"all": {"rows": rows}}, "playing": playing}));
+    });
+    let voice = talk["voice"] == true;
+    let desk = &mut life.desk;
+    (desk.listener.active, desk.listener.wanted) = (voice, voice);
+    desk.lives();
+    if talk["spare"] == true {
+        desk.keep_ready();
+    }
+    let events = life.world.0.borrow().events.clone();
+    desk.log.live = true;
+    desk.log.paper = Some(Box::new(move |line| {
+        events.borrow_mut().push(json!(["log", line]))
+    }));
+    desk.arrange();
+    life.world.0.borrow().events.borrow_mut().clear();
+    life
+}
+
+fn text(step: &Value, n: usize) -> &str {
+    step[n].as_str().unwrap_or("")
+}
+
+fn act(life: &mut Life, step: &Value, reported: &mut bool) {
+    let now = life.desk.now;
+    let desk = &mut life.desk;
+    let number = desk.tasks.job.as_ref().map_or(0, |job| job.number);
+    match text(step, 0) {
+        "say" => {
+            if !desk.mine(text(step, 1)) {
+                desk.hear(text(step, 1), true);
+            }
+        }
+        "type" => {
+            *reported = false;
+            desk.run(text(step, 1));
+        }
+        "tell" => {
+            *reported |= step[1]["ev"] == "result";
+            desk.task_told(number, Told::Event(step[1].clone()));
+        }
+        "end" => {
+            let told = Told::Ended {
+                code: step[1].as_i64().unwrap_or(0) as i32,
+                reported: std::mem::take(reported),
+            };
+            desk.task_told(number, told);
+        }
+        "model" => {
+            let thought = life
+                .world
+                .0
+                .borrow_mut()
+                .thoughts
+                .pop_front()
+                .expect("a question");
+            let answer = if step[1].is_object() {
+                Err(xenode_cloud::Trouble::new(
+                    step[1]["error"].as_str().unwrap_or(""),
+                    "network",
+                ))
+            } else {
+                let used = json!({"input": 10, "output": 2});
+                Ok((
+                    text(step, 1).to_owned(),
+                    used.as_object().cloned().unwrap_or_default(),
+                ))
+            };
+            let took = if step[2].is_number() {
+                step[2].as_f64().unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            life.desk
+                .answer_came(thought.worker, &thought.event, answer, took);
+        }
+        "answered" => {
+            let came = match step[1]["error"].as_str() {
+                Some(why) => Err(why.to_owned()),
+                None => Ok(step[1].clone()),
+            };
+            let held = life.world.0.borrow_mut().held.take().expect("a question");
+            *life.world.0.borrow().answer.lock().expect("an answer") = Some(came);
+            held()(&mut life.desk);
+        }
+        "wait" => life.wait(step[1].as_f64().unwrap_or(0.0)),
+        "button" => match text(step, 1) {
+            "yes" => desk.act(Act::Answer(true)),
+            "no" => desk.act(Act::Answer(false)),
+            "stop" => desk.stop_task(),
+            "emergency" => desk.emergency_stop(),
+            _ => desk.act(Act::Refuse),
+        },
+        "talks" => {
+            desk.listener.talking_since = if step[1] == true { now } else { 0.0 };
+            desk.listener.quiet_since = 0.0;
+        }
+        "listens" => {
+            (desk.listener.active, desk.listener.wanted) = (step[1] == true, step[1] == true)
+        }
+        "sleeps" => desk.listener.asleep = step[1] == true,
+        "heed" => desk.heed(step[1] == true, step[2] == true),
+        "set" => {
+            desk.s.put(text(step, 1), step[2].clone());
+            desk.mode_changed();
+        }
+        "begin" => {
+            desk.plan.opening.clear();
+            desk.begin_early(text(step, 1), step[2] == true, step[3] == true);
+        }
+        "local" => {
+            let events = life.world.0.borrow().events.clone();
+            let then = move |_: &mut Desk, outcome: &Value| {
+                events.borrow_mut().push(json!(["then", outcome["status"]]));
+            };
+            let order = step[3].as_object().cloned().unwrap_or_default();
+            desk.local(
+                text(step, 1),
+                text(step, 2),
+                order,
+                true,
+                Some(Box::new(then)),
+            );
+        }
+        other => panic!("nobody knows {other}"),
+    }
+}
+
+fn state(desk: &Desk) -> Value {
+    let (plan, float) = (&desk.plan, &desk.float);
+    let name = |state: State| serde_json::to_value(state).expect("a state");
+    let told = |step: &Step| {
+        let what = &step.what;
+        let arg = if what.kind == "do" {
+            what.arg.head(400)
+        } else {
+            &what.arg
+        };
+        json!([what.kind, arg, name(what.state), what.note])
+    };
+    let active = plan.active().map(|now| now.id);
+    let place = plan.steps.iter().position(|one| Some(one.id) == active);
+    let look = match float.pill.mood {
+        Mood::Working => "working",
+        Mood::Hearing => "hearing",
+        Mood::Waiting => "waiting",
+        Mood::Listening => "listening",
+        Mood::Asleep => "asleep",
+        Mood::Error => "error",
+    };
+    let shows = float.caption.visible && float.caption.gone == 0.0;
+    json!({
+        "shows": if shows { float.caption.text.as_str() } else { "" },
+        "pill": [float.pill.words, look],
+        "field": match float.field.shape {
+            Shape::None => "",
+            Shape::Rest => "rest",
+            Shape::Open => "open",
+            Shape::Ask => "ask",
+        },
+        "steps": plan.steps.iter().map(told).collect::<Vec<_>>(),
+        "active": place,
+        "hold": plan.hold, "asked": plan.asked, "over": plan.over, "ignored": plan.ignored, "told": plan.told,
+        "title": plan.title, "busy": plan.busy(),
+        "before": plan.before.iter().map(|(said, how)| json!([said, how])).collect::<Vec<_>>(),
+        "pending": desk.pending.as_ref().map(|one| json!([one.0, one.1])),
+        "confirms": desk.tasks.confirmation.as_ref().map(|one| one.summary.clone()),
+        "question": desk.own.question.as_ref().map(|one| one.text.clone()),
+        "works": desk.tasks.job.is_some(),
+        "last": if desk.listener.active { desk.voice.last.as_str() } else { "" },
+    })
+}
+
+/// Without what the clock writes.
+fn plain(event: &Value) -> Value {
+    let line = event[1].as_str().unwrap_or("");
+    if event[0] == "log"
+        && (line.starts_with("STEP") || line.starts_with("MODEL") || line.starts_with("ERROR"))
+    {
+        let line = xenode_py::re!(r"\d+\.\d s").sub("N s", line);
+        return json!(["log", line]);
+    }
+    event.clone()
+}
+
+#[test]
+fn a_conversation_goes_like_in_python() {
+    let mut all: Vec<Value> = vec![];
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    for file in std::fs::read_dir(folder).expect("the fixtures") {
+        let file = file.expect("a fixture").path();
+        let name = file
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if name.starts_with("talks-") {
+            let text = std::fs::read_to_string(file).expect("talks");
+            all.extend(serde_json::from_str::<Vec<Value>>(&text).expect("talks"));
+        }
+    }
+    assert!(!all.is_empty());
+    let only = std::env::var("XENODE_ONLY").unwrap_or_default();
+    let (mut wrong, mut many) = (vec![], 0);
+    for one in &all {
+        let talk = &one["talk"];
+        let title = talk["title"].as_str().unwrap_or("");
+        if !title.contains(&only) {
+            continue;
+        }
+        many += 1;
+        let mut life = begin(talk);
+        let mut reported = false;
+        for (n, step) in talk["steps"].as_array().expect("steps").iter().enumerate() {
+            let screen = life.world.0.borrow().screen.clone();
+            let before = screen.log().len();
+            act(&mut life, step, &mut reported);
+            let events: Vec<Value> = life
+                .world
+                .0
+                .borrow()
+                .events
+                .borrow_mut()
+                .drain(..)
+                .collect();
+            let sound = |line: &Value| ["player", "volume"].iter().any(|kind| line[0] == *kind);
+            let sounds: Vec<Value> = screen.log()[before..]
+                .iter()
+                .filter(|line| sound(line))
+                .cloned()
+                .collect();
+            let (now, then) = (state(&life.desk), &one["log"][n]);
+            let theirs = then["events"].as_array().expect("events");
+            let (their_sounds, theirs): (Vec<_>, Vec<_>) = theirs.iter().cloned().partition(sound);
+            let mut differ = vec![];
+            let lines = |all: &[Value]| {
+                let mut all: Vec<Value> = all.iter().map(plain).collect();
+                // After a kill keys and buttons are always let go of. Python does that only when the user has said stop
+                if let Some(n) = all.iter().position(|one| one[0] == "kill") {
+                    let mut at = 0;
+                    all.retain(|one| {
+                        at += 1;
+                        at <= n + 1 || one[0] != "let go"
+                    });
+                }
+                all
+            };
+            for (what, mine, theirs) in [
+                ("events", &events, &theirs),
+                ("sounds", &sounds, &their_sounds),
+            ] {
+                if lines(mine) != lines(theirs) {
+                    differ.push(format!(
+                        "    {what}\n      Python {}\n      Rust   {}",
+                        json!(lines(theirs)),
+                        json!(lines(mine))
+                    ));
+                }
+            }
+            for (name, value) in then["state"].as_object().expect("a state") {
+                if now[name] != *value {
+                    differ.push(format!("    {name}: Python {value}, Rust {}", now[name]));
+                }
+            }
+            if !differ.is_empty() {
+                wrong.push(format!("{title}, step {n} {step}\n{}", differ.join("\n")));
+                break; // what comes after it follows from that
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {many} talks are not the same\n\n{}",
+        wrong.len(),
+        wrong.join("\n\n")
+    );
+}

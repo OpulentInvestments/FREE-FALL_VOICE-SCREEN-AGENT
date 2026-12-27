@@ -238,7 +238,12 @@ impl Stage for Memory {
     }
 
     fn front(&self) -> Front {
-        self.0.borrow().front
+        let world = self.0.borrow();
+        let own = world.front.own
+            || world
+                .focus
+                .is_some_and(|piece| world.order.contains(&piece));
+        Front { own, ..world.front }
     }
 
     fn focus_window(&mut self, window: isize) {

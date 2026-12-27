@@ -3,20 +3,25 @@
 
 use serde_json::{Map, Value, json};
 use std::{
+    cell::Cell,
     cell::RefCell,
     collections::VecDeque,
     fs, io,
     path::PathBuf,
     rc::Rc,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use xenode_cloud::keys;
 use xenode_desk::{
     Desk,
     store::Settings,
-    world::{Ask, Home, Office, Refused, Wishes, Work, World},
+    world::{Ask, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
 };
 use xenode_float::memory::Memory;
+use xenode_hands::world::World as Screen;
+use xenode_mind::veil::Veil;
+use xenode_theatre::{Piece, Theatre};
+use xenode_thinker::Set;
 
 /// What a test can see and set of the world outside.
 pub struct Outside {
@@ -41,6 +46,85 @@ pub struct Outside {
     pub answers: VecDeque<Result<Value, String>>,
     pub offices: Vec<Office>,
     pub told: VecDeque<Result<Value, Refused>>,
+    /// The screen of the user.
+    pub screen: Arc<Theatre>,
+    /// What task processes were told, what was let go of, and what the log says, one after the other.
+    pub events: Events,
+    /// Questions of task processes that wait for an answer.
+    pub thoughts: VecDeque<Thought>,
+    pub set: Option<(Set, Veil)>,
+    /// An answer in words is still to come, and this gives it.
+    pub held: Option<Work>,
+    pub answer: Arc<Mutex<Option<Result<Value, String>>>>,
+    holds: bool,
+}
+
+pub type Events = Rc<RefCell<Vec<Value>>>;
+
+/// A task process that only writes down what it is told.
+struct Pretend {
+    number: u64,
+    events: Events,
+    alive: Cell<bool>,
+}
+
+impl Worker for Pretend {
+    fn pid(&self) -> u32 {
+        self.number as u32
+    }
+
+    fn send(&self, mut line: Value) {
+        let told = if line["task"].is_object() {
+            let order = line["task"].clone();
+            let mut told = json!({"text": order["text"]});
+            if order["step"].is_object() {
+                told["step"] = order["step"].clone();
+            } else if order["sees"] == true {
+                told["sees"] = true.into();
+                let mut memo = order["memo"].clone();
+                for name in ["ink", "home"] {
+                    memo.as_object_mut().expect("a memo").shift_remove(name);
+                }
+                told["memo"] = memo;
+            }
+            for name in ["asks_first", "picture_always", "flight"] {
+                assert!(order[name].is_boolean(), "{name}");
+            }
+            json!(["task", told])
+        } else if line["cmd"].is_string() {
+            json!(["send", line])
+        } else {
+            let all = line.as_object_mut().expect("a line");
+            all.shift_remove("own");
+            if all.contains_key("prepare") {
+                all.insert("prepare".into(), 0.into());
+            }
+            json!(["spare", line])
+        };
+        self.events.borrow_mut().push(told);
+    }
+
+    fn is_alive(&self) -> bool {
+        self.alive.get()
+    }
+
+    fn kill(&self) {
+        self.alive.set(false);
+        self.events.borrow_mut().push(json!(["kill"]));
+    }
+}
+
+/// A screen with one window, in which somebody works.
+pub fn screen(more: Value) -> Arc<Theatre> {
+    let mut piece = json!({
+        "windows": [{"hwnd": 42, "title": "Notes", "exe": "notes.exe", "cls": "Notes", "pid": 420, "rect": [0, 0, 1000, 700], "page": "all"}],
+        "front": 42, "cursor": [500, 300], "screen": [0, 0, 1920, 1080], "volume": 40, "pages": {"all": {"rows": []}},
+    });
+    for (name, value) in more.as_object().into_iter().flatten() {
+        piece[name] = value.clone();
+    }
+    let piece: Piece = serde_json::from_value(piece).expect("a piece");
+    Arc::new(Theatre::new(piece))
 }
 
 #[derive(Clone)]
@@ -70,13 +154,65 @@ impl Default for Invented {
             answers: VecDeque::new(),
             offices: Vec::new(),
             told: VecDeque::new(),
+            screen: screen(json!({})),
+            events: Events::default(),
+            thoughts: VecDeque::new(),
+            set: None,
+            held: None,
+            answer: Arc::default(),
+            holds: false,
         })))
     }
 }
 
 impl World for Invented {
     fn aside(&mut self, work: Work) {
-        self.0.borrow_mut().works.push_back(work);
+        let mut world = self.0.borrow_mut();
+        if std::mem::take(&mut world.holds) {
+            world.held = Some(work);
+        } else {
+            world.works.push_back(work);
+        }
+    }
+
+    fn screen(&self) -> Arc<dyn Screen> {
+        self.0.borrow().screen.clone()
+    }
+
+    fn worker(&mut self, number: u64) -> io::Result<Box<dyn Worker>> {
+        let events = self.0.borrow().events.clone();
+        Ok(Box::new(Pretend {
+            number,
+            events,
+            alive: Cell::new(true),
+        }))
+    }
+
+    fn let_go(&mut self) {
+        let events = self.0.borrow().events.clone();
+        events.borrow_mut().push(json!(["let go"]));
+    }
+
+    fn think(&mut self, question: Thought) {
+        let mut world = self.0.borrow_mut();
+        let e = &question.event;
+        let told = json!(["ask", {"use": e["use"], "text": e["text"]}]);
+        world.events.borrow_mut().push(told);
+        world.thoughts.push_back(question);
+    }
+
+    fn thinks(&mut self, set: Set, veil: &Veil) {
+        self.0.borrow_mut().set = Some((set, veil.clone()));
+    }
+
+    fn warm(&mut self, _: bool) {}
+
+    fn rest(&mut self) {}
+
+    fn task_over(&mut self, _: &Value) {}
+
+    fn whereabouts(&self) -> String {
+        "Friday 25 December 2026, 10:00 where the user is (Z), in the country IN".into()
     }
 
     fn wishes(&self) -> Wishes {
@@ -159,6 +295,16 @@ impl World for Invented {
         ask: Ask,
     ) -> Box<dyn FnOnce() -> Result<Value, String> + Send> {
         let mut world = self.0.borrow_mut();
+        if let Ask::Answer { model, text } = &ask {
+            let told = json!(["question", {"model": model, "text": text}]);
+            world.events.borrow_mut().push(told);
+            world.holds = true;
+            let answer = world.answer.clone();
+            return Box::new(move || {
+                let answer = answer.lock().expect("an answer").take();
+                answer.expect("an answer")
+            });
+        }
         world
             .asked
             .push((provider.to_owned(), base.to_owned(), ask));
@@ -246,7 +392,7 @@ impl Life {
             self.answer();
             let next = self.desk.tick();
             let waits = self.world.0.borrow().works.is_empty();
-            if waits && next >= end {
+            if waits && next > end + 1e-9 {
                 break;
             }
             self.desk.now = next.clamp(self.desk.now, end);

@@ -2,7 +2,10 @@
 
 use crate::Desk;
 use serde_json::Value;
-use std::{io, path::PathBuf};
+use std::{io, path::PathBuf, sync::Arc};
+use xenode_hands::world::World as Screen;
+use xenode_mind::veil::Veil;
+use xenode_thinker::Set;
 
 /// Something that comes back from another thread.
 pub type Errand = Box<dyn FnOnce(&mut Desk) + Send>;
@@ -29,7 +32,32 @@ pub struct Home {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
     Models,
-    Sight { model: String },
+    Sight {
+        model: String,
+    },
+    /// An answer in words, and nothing is done.
+    Answer {
+        model: String,
+        text: String,
+    },
+}
+
+/// A question of a task process for whoever thinks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thought {
+    /// The number of that process.
+    pub worker: u64,
+    pub event: Value,
+}
+
+/// A task process, as the desk has it.
+pub trait Worker {
+    fn pid(&self) -> u32;
+    /// One line for it. It never waits.
+    fn send(&self, line: Value);
+    fn is_alive(&self) -> bool;
+    /// End it at once, whatever it is doing.
+    fn kill(&self);
 }
 
 /// A question to the office with the accounts.
@@ -99,6 +127,33 @@ pub trait World {
         ask: Ask,
     ) -> Box<dyn FnOnce() -> Result<Value, String> + Send>;
     fn office(&self, ask: Office) -> Box<dyn FnOnce() -> Result<Value, Refused> + Send>;
+
+    // ---- tasks
+
+    /// The screen of the user, as the hands see it.
+    fn screen(&self) -> Arc<dyn Screen>;
+    /// A new task process, which waits until it gets something to do. What it tells goes to `Desk::task_told` with this number.
+    fn worker(&mut self, number: u64) -> io::Result<Box<dyn Worker>>;
+    /// Let go of every key and button that is down.
+    fn let_go(&mut self);
+    /// Ask whoever thinks. What comes of it goes to `Desk::part_came` and `Desk::answer_came`.
+    fn think(&mut self, question: Thought);
+    /// From now on these think, and this may be told to nobody.
+    fn thinks(&mut self, set: Set, veil: &Veil);
+    /// Open the way to them ahead of time. `agent`: also whoever keeps the conversation.
+    fn warm(&mut self, agent: bool);
+    /// Lines to them that nobody has used for a while are closed.
+    fn rest(&mut self);
+    /// A task is over. Whoever keeps the conversation learns how.
+    fn task_over(&mut self, outcome: &Value);
+    /// “Friday 26 December 2026, 10:00 where the user is (India Standard Time, UTC+05:30), in the country IN”
+    fn whereabouts(&self) -> String;
+
+    // ---- the ear
+
+    // ---- passwords
+
+    // ---- numbers and the grid
 }
 
 impl Desk {

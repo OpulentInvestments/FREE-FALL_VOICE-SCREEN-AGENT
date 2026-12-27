@@ -280,7 +280,14 @@ impl Body {
         Ok(())
     }
 
-    /// The windows that somebody works in, with the name of their app.
+    /// The window that the user works in, never one of the desk.
+    pub fn front_window(&self) -> Option<Window> {
+        crate::windows::app_windows(&*self.world, self.own)
+            .into_iter()
+            .next()
+    }
+
+    /// The name of its app.
     pub fn name_of(&self, w: &Window) -> String {
         crate::windows::display_name(&*self.world, w)
     }

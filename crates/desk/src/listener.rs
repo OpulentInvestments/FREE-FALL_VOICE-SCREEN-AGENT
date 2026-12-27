@@ -28,8 +28,11 @@ pub struct Listener {
     pub took: i64,
     /// The sound of this PC is being taken out of what the microphone hears.
     pub cleaning: bool,
-    pub(crate) talking_since: f64,
-    pub(crate) quiet_since: f64,
+    /// The last time that something was meant for the app, and how many phrases since then were not.
+    pub(crate) wanted_at: f64,
+    pub(crate) strangers: u32,
+    pub talking_since: f64,
+    pub quiet_since: f64,
 }
 
 impl Desk {
@@ -84,6 +87,35 @@ impl Desk {
     pub(crate) fn wake(&mut self) {
         self.listener.asleep = false;
         self.status("Listening");
+    }
+
+    /// The pill shows again what goes on: nothing came of the voice.
+    pub(crate) fn rest(&mut self) {
+        if self.works() || self.pending.is_some() {
+            return self.remark("");
+        }
+        let state = match self.listener.state.as_str() {
+            known @ ("Listening" | "Asleep" | "Getting ready…" | "Reconnecting…") => {
+                known.to_owned()
+            }
+            _ => "Listening".into(),
+        };
+        self.status(&state);
+    }
+
+    /// Whether the last phrase was for the app. The plan knows that when it has understood it.
+    pub(crate) fn meant(&mut self, ok: bool) {
+        if ok {
+            (self.listener.wanted_at, self.listener.strangers) = (self.now, 0);
+        } else {
+            self.listener.strangers += 1;
+        }
+    }
+
+    /// They have paused, and the words are on their way.
+    pub(crate) fn writing(&self) -> bool {
+        let since = self.listener.quiet_since;
+        since > 0.0 && self.now - since < 2.5
     }
 
     /// Whether it is found out in every phrase which language it is. Only Sarvam can do that.

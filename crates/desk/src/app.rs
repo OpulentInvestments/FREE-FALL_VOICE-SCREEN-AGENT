@@ -65,6 +65,7 @@ impl Drop for Alone {
 
 /// Run it until the user closes it. Gives how it has ended.
 pub fn run() -> Result<i32> {
+    let was = std::env::var_os(crate::watch::WAS);
     let Some(alone) = Alone::new()? else {
         return Ok(0);
     };
@@ -88,6 +89,9 @@ pub fn run() -> Result<i32> {
     }
     tell("alive");
     desk.begin();
+    if let Some(was) = was {
+        desk.back_again(&was.to_string_lossy());
+    }
     let mut life = clock.now();
     loop {
         let mut keys = Vec::new();

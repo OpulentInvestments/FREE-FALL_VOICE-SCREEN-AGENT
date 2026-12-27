@@ -34,11 +34,6 @@ pub fn folder() -> PathBuf {
     xenode_home::folder().join("logs").join("activity")
 }
 
-/// What the task process notes for itself: places, times and kinds, no words.
-pub fn runs() -> PathBuf {
-    xenode_home::folder().join("logs").join("runs")
-}
-
 /// One line without what is secret in it.
 pub fn cover(line: &str) -> String {
     let typed = re!(r"\W*(?:type|add|pick|here)\b", "i").starts(line);
@@ -103,10 +98,15 @@ pub fn front(question: &str) -> String {
     }
 }
 
+/// Somebody who reads the lines instead of a file.
+pub type Paper = Box<dyn Fn(&str)>;
+
 #[derive(Default)]
 pub struct Log {
     /// Only the real app writes, not a test.
     pub live: bool,
+    /// For tests: the lines go there, and into no file.
+    pub paper: Option<Paper>,
     /// What was noted of the running task already.
     story: Vec<String>,
     /// The phrase that was noted last, and when.
@@ -119,6 +119,10 @@ pub struct Log {
 
 impl Log {
     fn put(&mut self, line: &str) -> std::io::Result<()> {
+        if let Some(paper) = &self.paper {
+            paper(line);
+            return Ok(());
+        }
         let now = Local::now();
         let (day, clock) = (now.format("%Y-%m-%d").to_string(), now.format("%H:%M:%S"));
         let folder = folder();
@@ -143,7 +147,7 @@ impl Log {
 }
 
 impl Desk {
-    fn logs(&self) -> bool {
+    pub(crate) fn logs(&self) -> bool {
         // In private mode nothing is noted
         self.log.live
             && self.s.get("activity_log").as_bool() != Some(false)
@@ -155,7 +159,7 @@ impl Desk {
         if !self.logs() {
             return;
         }
-        let mut text = text.to_owned();
+        let mut text = self.veil.cover(text);
         if self.now < self.log.hush && matches!(kind, "MODEL" | "DID") {
             // What the AI types: all of it is hidden after a question for a secret
             text = re!(r"(?m)^(\W*(?:type|add|pick|here)\b[^:\n]*:).*$", "i").sub_with(
@@ -185,6 +189,7 @@ impl Desk {
     pub fn begin_log(&mut self) {
         let gone = xenode_memory::tidy();
         self.log.live = true;
+        let s_eyes = self.s.get("eyes") == &Value::Bool(false);
         let s = &self.s;
         let ear = if self.any_language() {
             "Sarvam, any language".to_owned()
@@ -213,6 +218,14 @@ impl Desk {
             s.of("cloud_models", provider)
         );
         self.write_log("START", "", &about);
+        if s_eyes {
+            self.s.put("eyes", true);
+            self.write_log(
+                "LOG",
+                "",
+                "the setting “eyes: false” is not there any more: the AI sees the screen",
+            );
+        }
         if !gone.is_empty() {
             self.write_log(
                 "NOTED",
@@ -334,7 +347,7 @@ impl Desk {
         self.write_log("LOOKS", "", &about);
         match result {
             Err((why, code)) => {
-                let about = format!("the model after {took:.1} s: {code} ");
+                let about = format!("the model after {took:.1} s: CloudError {code} ");
                 self.write_log("ERROR", why.head(200), &about);
             }
             Ok((answer, used)) => {
@@ -374,7 +387,8 @@ impl Desk {
     /// All of it is deleted, also what the task process has noted.
     pub fn clear_log(&mut self) -> usize {
         let mut many = 0;
-        for (folder, end) in [(folder(), "log"), (runs(), "jsonl")] {
+        // What the task processes note for themselves: places, times and kinds, no words
+        for (folder, end) in [(folder(), "log"), (xenode_task::runs::folder(), "jsonl")] {
             for one in fs::read_dir(folder).into_iter().flatten().flatten() {
                 let file = one.path();
                 if file.extension().is_some_and(|one| one == end) {
