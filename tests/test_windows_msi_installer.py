@@ -10,9 +10,15 @@ check all of that and remove it (check-msi.ps1). These tests read the files;
 the MSI is built and installed on Windows in CI.
 """
 
+import json
+import os
 import re
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "clients/windows/packaging"
@@ -151,8 +157,9 @@ def test_the_build_pins_the_ui_extension_and_passes_the_license():
 
 def test_no_new_program_ships_for_the_start_menu():
     # The only program the build copies in is the client; cmd.exe runs the launchers.
-    copied = re.findall(r"Copy-Item -LiteralPath \(Join-Path [^)]*\"([^\"]+\.exe)\"\)", SCRIPT)
-    assert copied == ["clients\\target\\release\\freefall-windows.exe"]
+    copied = re.findall(r"Copy-Item -LiteralPath (\S+) -Destination \(Join-Path \$Stage \"bin\"\)", SCRIPT)
+    assert copied == ["$Client[0]"], "only the client executable Cargo reported (public #455)"
+    assert not re.findall(r"Copy-Item -LiteralPath \(Join-Path [^)]*\"[^\"]+\.exe\"\)", SCRIPT)
     assert 'foreach ($Launcher in @("freefall.cmd", "freefall-brain.cmd", "bin\\freefall-brain.cmd"))' in SCRIPT
     assert '($Text -replace "`r?`n", "`r`n")' in SCRIPT, "launchers are written with CRLF"
 
@@ -179,7 +186,7 @@ def test_freefall_brain_cmd_works_by_name_from_path():
         '"bin\\freefall-brain.cmd"',
         '[Environment]::GetEnvironmentVariable("Path", "Machine")',
         "& where.exe $Name",
-        '@("freefall-brain.cmd", "freefall-windows.exe")',
+        '@("freefall.exe", "freefall-brain.cmd", "freefall-windows.exe")',
         'cmd.exe /d /c "freefall-brain.cmd --help"',
         "$env:Path = $OldPath",
         # Public #1131: bin\ is on the machine PATH and gone after uninstall;
@@ -199,19 +206,118 @@ def test_the_launcher_starts_the_brain_once_and_runs_tasks_in_dry_run():
     body = "\n".join(lines)
     # Start the brain only when no brain answers the connection check. The
     # check runs on fake backends: no input hooks, no screen frame, and no
-    # sharing notice the user would never see (output goes to nul).
-    assert '"%CLIENT%" --fake >nul 2>&1\nif not errorlevel 1 goto ready' in body
-    assert '"%CLIENT%" --fake >nul 2>&1 && goto ready' in body
+    # sharing notice. Leave missing key warnings visible on stdout. Only exit
+    # 0 is ready and only 1 starts a brain; any other code, negative ones
+    # included, stops (see the cmd.exe run below).
+    assert '"%CLIENT%" --fake 2>nul\nset "CODE=%errorlevel%"\nif "%CODE%"=="0" goto ready' in body
+    assert 'if not "%CODE%"=="1" goto client_failed' in body
+    assert "if not errorlevel 1 goto ready" not in body, "a negative code is not ready"
+    assert '"%CLIENT%" --fake 2>nul && goto ready' in body
     probes = re.findall(r'"%CLIENT%"[^\n]*>nul', body)
     assert len(probes) == 2 and all("--fake" in p for p in probes), probes
     # Says plainly, before anything, that the Windows preview does not act yet.
     notice = START.index("It does not click or type yet.")
     assert notice < START.index('"%CLIENT%"') and "plans each task and shows what it would do" in START
-    assert 'start "Freefall brain" /min "%HERE%freefall-brain.cmd"' in body
+    assert 'start "Freefall brain" /min "%HERE%freefall-brain.cmd" --only-named-hosted' in body
     # A typed task stays text: delayed expansion, quotes dropped, one argument.
     assert "setlocal EnableDelayedExpansion" in body and 'set "TASK=!TASK:"=!"' in body
     assert '"!CLIENT!" --text "!TASK!"' in body
     assert "--mode" not in body, "the Start menu entry runs in the client's default mode, dry-run"
+
+
+_FAKE_CLIENT = r"""@echo off
+setlocal
+set /a n=0
+if exist "%~dp0count.txt" set /p n=<"%~dp0count.txt"
+set /a n+=1
+>"%~dp0count.txt" echo %n%
+set "c="
+if exist "%~dp0code%n%.txt" set /p c=<"%~dp0code%n%.txt"
+if not defined c set /p c=<"%~dp0default.txt"
+exit /b %c%
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="runs the launcher in cmd.exe")
+def test_the_launcher_stops_when_the_client_fails_and_never_says_ready(tmp_path):
+    """A missing client, exit 2 or a negative code (Windows could not load or
+    stopped it) used to start the brain and print ready, or wait out every
+    probe; a missing brain file did too. The launcher runs in cmd.exe from a
+    folder with spaces, parentheses and &, with a .cmd stand-in for the client
+    (called with call) that exits with the codes given, and the brain start
+    and task prompt replaced, so nothing waits, opens or listens."""
+    script = START.replace(r"bin\freefall-windows.exe", r"bin\freefall-windows.cmd")
+    script = script.replace('"%CLIENT%" --fake', 'call "%CLIENT%" --fake')
+    script = script.replace('start "Freefall brain" /min "%HERE%', 'call "%HERE%')
+    script = script.replace('set /p "TASK=What should Freefall do? "', "echo TASK-PROMPT& exit /b 0")
+    # The owner token comes from the bundled Python; the stand-in prints a fixed one.
+    token_call = 'call "%MISSING%" -I -B -c "import secrets; print(secrets.token_hex(32))"'
+    assert token_call in script
+    script = script.replace(token_call, "echo 0000000000000000000000000000000000000000000000000000000000000000")
+    assert script.count('call "%CLIENT%" --fake') == 2 and "TASK-PROMPT" in script and 'start "' not in script
+
+    def run(codes, default=0, *, client=True, brain=True, python=True, env=None):
+        here = tmp_path / f"case {len(list(tmp_path.iterdir()))}" / "Free fall (x86) & co"
+        (here / "bin").mkdir(parents=True)
+        (here / "freefall.cmd").write_text(script, encoding="ascii")
+        if client:
+            (here / "bin/freefall-windows.cmd").write_text(_FAKE_CLIENT, encoding="ascii")
+        for i, code in enumerate(codes, 1):
+            (here / f"bin/code{i}.txt").write_text(f"{code}\n", encoding="ascii")
+        (here / "bin/default.txt").write_text(f"{default}\n", encoding="ascii")
+        if brain:
+            # The brain records the owner token it was started with.
+            brain_cmd = '@echo off\n>"%~dp0started.txt" echo %FREEFALL_OWNER_TOKEN% %FREEFALL_OWNER_BRAIN%\n'
+            (here / "freefall-brain.cmd").write_text(brain_cmd, encoding="ascii")
+        if python:
+            (here / "brain/python").mkdir(parents=True)
+            (here / "brain/python/python.exe").write_bytes(b"MZ")
+        # stdin from nul: timeout and pause return at once.
+        done = subprocess.run(
+            ["cmd.exe", "/d", "/c", "call", str(here / "freefall.cmd")],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=None if env is None else {**os.environ, **env},
+        )
+        count = here / "bin/count.txt"
+        probes = int(count.read_text().strip()) if count.exists() else 0
+        started = here / "started.txt"
+        if started.exists():
+            assert started.read_text().split() == ["0" * 64, "ws://127.0.0.1:8765/v1/session"]
+        return done.returncode, done.stdout, probes, started.exists()
+
+    connected = "Connected to the Freefall brain"
+
+    def stopped(result, *named):
+        code, out, _, started = result
+        assert code == 1 and connected not in out and "TASK-PROMPT" not in out and not started, out
+        for text in named:
+            assert text in out, (text, out)
+
+    client = "Free fall (x86) & co\\bin\\freefall-windows.cmd"
+    stopped(run([], client=False), "client is missing", client)
+    stopped(run([2]), "code 2:", client)
+    stopped(run([-1073741515]), "code -1073741515:", client)
+    # Another Freefall's brain answers and serves only its own Freefall (exit 3):
+    # say so at once instead of starting a brain that cannot get the port.
+    stopped(run([3]), "Freefall is already running", '"Freefall brain" window')
+    # An ERRORLEVEL variable in the environment must not stand in for the code.
+    stopped(run([2], env={"ERRORLEVEL": "0"}), "code 2:", client)
+    # A token left in the environment is cleared: only the fresh one reaches the brain.
+    code, _, _, started = run([1, 0], env={"FREEFALL_OWNER_TOKEN": "stale" * 8})
+    assert code == 0 and started
+    stopped(run([1], brain=False), "Free fall (x86) & co\\freefall-brain.cmd")
+    stopped(run([1], python=False), "Free fall (x86) & co\\brain\\python\\python.exe")
+    # Unchanged: a brain that answers is reused without its files; one that
+    # starts is waited for, through a crash on a retry; 61 probes then stop.
+    code, out, probes, started = run([0], brain=False, python=False)
+    assert code == 0 and connected in out and "TASK-PROMPT" in out and probes == 1 and not started
+    code, out, probes, started = run([1, -1073741819])
+    assert code == 0 and connected in out and probes == 3 and started
+    code, out, probes, started = run([], default=1)
+    assert code == 1 and "within a minute" in out and connected not in out and probes == 61 and started
 
 
 def test_ci_and_release_install_check_and_remove_the_msi():
@@ -259,3 +365,108 @@ def test_the_lock_tool_reads_and_writes_utf8():
     assert len(calls) >= 8
     for call in calls:
         assert 'encoding="utf-8"' in call, call
+
+
+LAUNCHER_TOOL = (PKG / "make_launcher.py").read_text(encoding="utf-8")
+
+
+def test_freefall_on_path_is_pips_launcher_and_cmd_never_parses_its_arguments():
+    """Public #2555, #2393, #2398: `freefall doctor` was "not recognized" after
+    the MSI. bin\\freefall.exe is the console-script launcher pip writes for
+    freefall.cli, made by the build venv's pip, pointed at the bundled
+    Python relative to itself. A .cmd with %* let cmd.exe parse the arguments a
+    second time, so `freefall run "a&calc"` ran calc; no launcher on PATH or in
+    the install folder passes %* to the brain's command line."""
+    assert not (PKG / "bin" / "freefall.cmd").exists()
+    assert "%*" not in START, "the Start menu launcher takes no arguments"
+    call = '& $Pip -I (Join-Path $Here "make_launcher.py") (Join-Path $Stage "bin")'
+    assert call in SCRIPT
+    assert SCRIPT.index(call) < SCRIPT.rindex("Remove-Item -LiteralPath $BuildVenv"), "pip is gone after the build venv"
+    assert '& (Join-Path $Stage "bin\\freefall.exe") --help' in SCRIPT, "the build runs it once"
+    assert LAUNCHER_TOOL.isascii()
+    assert 'DEFAULT_ENTRY = "freefall = freefall.cli:main"' in LAUNCHER_TOOL
+    assert 'DEFAULT_PYTHON = "..\\\\brain\\\\python\\\\python.exe"' in LAUNCHER_TOOL
+    assert "maker.executable = '\"<launcher_dir>\\\\' + args.python + '\" -I -B'" in LAUNCHER_TOOL
+    assert "from pip._vendor.distlib.scripts import ScriptMaker" in LAUNCHER_TOOL
+    for needle in (
+        '"bin\\freefall.exe"',
+        '@("freefall.exe", "freefall-brain.cmd", "freefall-windows.exe")',
+        'cmd.exe /d /c "freefall --help"',
+        """'/d /c freefall run "a&echo PWNED"'""",
+        "-Command freefall run 'a&echo PWNED'",
+        "subprocess.run([''freefall'', ''run'', ''a&echo PWNED'']",
+        '"(?m)^\\s*PWNED\\s*$"',
+        '"unrecognized arguments: $Arg"',
+    ):
+        assert needle in CHECK, needle
+
+
+_PROBE = """import json, sys
+
+
+def main():
+    print(json.dumps(sys.argv[1:]))
+    return 7
+"""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="builds and runs pip's launcher on Windows")
+def test_the_freefall_launcher_hands_every_argument_on_whole(tmp_path):
+    """make_launcher.py as build-msi.ps1 runs it (a venv's pip), in a folder
+    with spaces, parentheses and &, for a probe entry point that prints its
+    arguments and exits 7, with a venv standing in for the bundled Python.
+    From cmd.exe, PowerShell and an argument list, `a&echo PWNED` arrives as
+    one argument and nothing else runs."""
+    import shutil
+    import venv
+
+    here = tmp_path / "Free fall (x86) & co"
+    (here / "bin").mkdir(parents=True)
+    venv.create(here / "brain" / "py", with_pip=True)
+    python = here / "brain" / "py" / "Scripts" / "python.exe"
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    (probe / "ffprobe.py").write_text(_PROBE, encoding="utf-8")
+    site = subprocess.run(
+        [python, "-I", "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.strip()
+    Path(site, "ffprobe.pth").write_text(str(probe) + "\n", encoding="utf-8")
+    made = subprocess.run(
+        [
+            python,
+            "-I",
+            PKG / "make_launcher.py",
+            here / "bin",
+            "--python",
+            "..\\brain\\py\\Scripts\\python.exe",
+            "--entry",
+            "freefall = ffprobe:main",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert made.returncode == 0, made.stderr
+    exe = here / "bin" / "freefall.exe"
+    assert b'#!"<launcher_dir>\\..\\brain\\py\\Scripts\\python.exe" -I -B' in exe.read_bytes()
+    assert str(tmp_path).encode() not in exe.read_bytes(), "no build-machine path in the launcher"
+    env = {**os.environ, "PATH": f"{here / 'bin'};{os.environ['PATH']}"}
+    want = ["run", "a&echo PWNED"]
+    ways = {
+        "cmd.exe": 'cmd.exe /d /c freefall run "a&echo PWNED"',
+        "PowerShell": "powershell.exe -NoProfile -NonInteractive -Command freefall run 'a&echo PWNED'; exit $LASTEXITCODE",
+    }
+    for way, line in ways.items():
+        done = subprocess.run(line, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        assert done.returncode == 7, (way, done.stdout, done.stderr)
+        assert done.stdout.splitlines() == [json.dumps(want)], (way, done.stdout, done.stderr)
+    tricky = ["run", "a&echo PWNED", 'say "hi" | more', "x^y <z> %PATH%", "trailing\\"]
+    found = shutil.which("freefall", path=str(here / "bin"))
+    assert found and Path(found).name.lower() == "freefall.exe"
+    done = subprocess.run([found, *tricky], env=env, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 7, (done.stdout, done.stderr)
+    assert done.stdout.splitlines() == [json.dumps(tricky)], done.stdout
