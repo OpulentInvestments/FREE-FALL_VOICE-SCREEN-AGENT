@@ -1745,7 +1745,7 @@ WINDOWS_SAFE_COMBOS = [{"control", key} for key in ("l", "t", "f", "c", "a", "z"
     {"control", "shift", "tab"},
     {"control", "shift", "t"},
 ]
-CHECK_VERBS = {"click", "double", "drag", "type", "press", "el_press", "el_type", "open"}
+CHECK_VERBS = {"click", "double", "drag", "type", "press", "el_press", "el_type", "open", "quit"}
 # Element commands are gated like the pixel commands they replace: `press #N`
 # like a click (always risk-checked, with the element's role and name in the
 # question), `type #N "..."` like type (deny rules too). `focus #N` only moves
@@ -3218,6 +3218,8 @@ class SafetyGate:
         through rule_check: an earlier rule (a delete combo, multiline text)
         names the line first, and cmd+delete+q still quits."""
         keys = self.keys_down(cmd)
+        if cmd.verb == "quit":
+            return CLOSE_REASON
         if keys and (cmd.verb == "press" or not cmd.args.get("modifier") or keys - MODIFIER_KEYS):
             if any(c <= keys for c in self.close_combos):
                 return f"{CLOSE_REASON}: {'+'.join(sorted(keys))}"

@@ -291,6 +291,18 @@ def match(
             return None
         return Intent("open", text=name)
 
+    if verb == "quit" and rest:
+        name = re.sub(r"^(the|my)\s+", "", rest, flags=re.I).strip()
+        name = re.sub(r"\s(app|application)$", "", name, flags=re.I).strip()
+        if (
+            not name
+            or len(name) > MAX_OPEN_CHARS
+            or len(name.split()) > 4
+            or not _OPEN_NAME.match(name)
+        ):
+            return None
+        return Intent("quit", text=name)
+
     m = _SCROLL.match(low)
     if m:
         sign = 1 if m.group(1) == "down" else -1
@@ -403,6 +415,8 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
         if len(intent.text) > MAX_LINK_CHARS:
             raise InstantError(f"open address exceeds {MAX_LINK_CHARS} characters")
         return ["open " + quote(intent.text)]
+    if k == "quit":
+        return ["quit " + quote(intent.text)]
     if k == "click":
         if pointer is None:
             raise InstantError(
