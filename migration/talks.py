@@ -355,7 +355,7 @@ def open_ear(self, proc):
 
 continuous.Microphone, continuous.QProcess, continuous.Continuous.open = Mic, Process, open_ear
 continuous.stay_awake = lambda on: now.events.append(["awake", on]) if now.hears else None
-winutil.input_desktop, signin.prompted = lambda: now.desktop, lambda: now.prompted
+winutil.input_desktop, signin.prompted = lambda: "Winlogon" if now.locks else now.desktop, lambda: now.prompted
 indic_ear.there = lambda: now.model
 real_spell, real_meant = continuous.Continuous.spell, continuous.Continuous.meant
 
