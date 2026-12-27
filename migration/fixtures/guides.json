@@ -1,0 +1,82 @@
+{
+ "mind/mind-guide": {
+  "letters": 7369,
+  "sha256": "c22fee966fa4774f0d2ad0c318fb381e55c1fa20dcff172077783e47dba22a6b"
+ },
+ "lines/guide": {
+  "letters": 7082,
+  "sha256": "0346c79861c3a4d4994fed834605558d79de2cf131f7caf6a93a8b9f9cf02997"
+ },
+ "lines/see": {
+  "letters": 26650,
+  "sha256": "6693a733b7df4da00a8b34cc0b372bf868171dd6fa198e2d4b86d27aaed01c92"
+ },
+ "lines/talk": {
+  "letters": 26953,
+  "sha256": "76b9bd29abedd67ed1559daff41b62ade7e7d5f1b98c8a9763cc14a7b035015f"
+ },
+ "lines/see-quick": {
+  "letters": 33286,
+  "sha256": "34f8adcb1caeff60d25438c6b9750975cc2846606e00baf1605afba04969bf76"
+ },
+ "lines/talk-quick": {
+  "letters": 33589,
+  "sha256": "367be84997ebd5bee2b5887b08aaafe4320412322c4f068c57a89343f2bbb8d7"
+ },
+ "lines/tool": {
+  "letters": 385,
+  "sha256": "28365d232746dbd6141a6a638069a30a6740c005514a35f75f6081fcdd03532b"
+ },
+ "lines/fast": {
+  "letters": 476,
+  "sha256": "e51c86a41669ebe31f7d784b4d691dd747916f8baa50bde70367c4cb4679edb9"
+ },
+ "lines/programs": {
+  "letters": 5911,
+  "sha256": "8ff47eb7781257e064c2b795c9fae0dd2b4554189bd4f6771bd05329aa849e9f"
+ },
+ "lines/review": {
+  "letters": 2616,
+  "sha256": "e311b8d5269b6131142665b965497ee7c3ff6c0306e31a8f8d1542faca748349"
+ },
+ "lines/scope": {
+  "letters": 581,
+  "sha256": "57515f12dfd7024bd8fa633df180fce347107b07804757ec339eaaa28a65ae28"
+ },
+ "lines/wish": {
+  "letters": 870,
+  "sha256": "d08d6e36d49cdb90d50ea27b34278367febd6526108ff93ae64966850b3dd134"
+ },
+ "lines/proof": {
+  "letters": 1488,
+  "sha256": "269948745be8a826507387eacdb8a7a0e2424248c750556c44a6b3291fa4b192"
+ },
+ "lines/explain": {
+  "letters": 641,
+  "sha256": "97e6de82ce5a0339f341cd657727dc1bc522676c344798a9d13311dd1d245612"
+ },
+ "lines/hint": {
+  "letters": 220,
+  "sha256": "a861995b5f3702c60bd32343755c0eb8ea17385a753381cf12430983ae4d3082"
+ },
+ "lines/unseen": {
+  "letters": 200,
+  "sha256": "3a989ee4a29b0d2d4278dbefc5607ed3848e04e63924f83a77e3e8fdeda99d3f"
+ },
+ "lines/page": {
+  "letters": 1849,
+  "sha256": "806473cf52b8afa322c9fedf17b53e35b103484514ab9736ba314dc008697eec"
+ },
+ "lines/digest": {
+  "letters": 657,
+  "sha256": "5cd0dee48dbb0bf23766df4618feb69ebf22ccf6130f69340bbb90fea162e23f"
+ },
+ "lines/compose": {
+  "letters": 244,
+  "sha256": "861d039546094cdcd5701dc81e3849e04e03a8a4e07058b1c0adf643f2a9b0e1"
+ },
+ "lines/chess-read": {
+  "letters": 674,
+  "sha256": "b8660a6183a3ca325b4fd2f9509c15c9af820bb744f45ec9f4f612c6400b47a3"
+ }
+}

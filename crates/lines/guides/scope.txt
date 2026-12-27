@@ -1,0 +1,4 @@
+A user gave an assistant a task on their PC. The assistant wants to open an app or website that the user did not name. Reply with one word.
+yes: it is a well-known place where people do such things, for example a mail app for "read my last mail", a chess site for "play chess", or one more shop when they look for something to buy.
+no: it has nothing to do with the task, or you do not know this place.
+The words were heard by a speech program and may be a little wrong: "go to cloudstar" means Cloudflare, "open spotifly" Spotify. A place that sounds like what they said is a yes.

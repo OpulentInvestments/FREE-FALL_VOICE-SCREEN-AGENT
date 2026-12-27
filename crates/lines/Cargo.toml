@@ -1,0 +1,17 @@
+[package]
+name = "xenode-lines"
+description = "What the model is shown and what it may answer: the list of the screen, the guides, and the short lines that it writes. No window, no network, no clock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+xenode-fixtures = { path = "../fixtures" }

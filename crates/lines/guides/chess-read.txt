@@ -1,0 +1,5 @@
+The picture shows a chess board, cut out exactly. Write its eight rows from the top to the bottom, just as they are in the picture, never turned around. Each row has eight signs from left to right:
+K Q R B N P for white pieces (king, queen, rook, bishop, knight, pawn), k q r b n p for black pieces, a dot for an empty square.
+Then one line "bottom: white" or "bottom: black": whose side is at the bottom. The small letters and numbers at the edge tell it: with 1 at the bottom it is white. Without them it is the side whose king and pawns began there.
+Then one line "turn: white", "turn: black" or "turn: ?": whose move it is, when the picture shows it.
+Write nothing else.

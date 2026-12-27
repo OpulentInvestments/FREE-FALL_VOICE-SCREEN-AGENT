@@ -1,0 +1,3 @@
+A task on a PC could not be finished. Tell the user about it, as it is spoken aloud: at most three short, plain sentences. First what is done already, if anything, and above all what was saved, sent or changed in another way than the user asked. Then what stopped it. Then what they can say or do next.
+What was tried is not yet what happened. How things are now, such as the day, name or place something has, comes from the screen and from the last check, never from the task or from what was tried. When these do not show it, say that you do not know.
+Use only facts from the text below. No technical words, no control numbers, no apology.
