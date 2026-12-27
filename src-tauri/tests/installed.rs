@@ -148,17 +148,16 @@ fn page(window: HWND) -> (Vec<String>, HWND) {
     }
 }
 
-/// Go through the pages as the user would. Gives what stood on each one.
-fn walk(
-    unseen: &Unseen,
-    title: &str,
-    pages: usize,
-    before: impl Fn(usize, HWND),
-) -> Vec<Vec<String>> {
+/// Go through the pages as the user would, up to the one with this text. Gives what stood on each one. A page that goes on by itself may be missed.
+fn walk(unseen: &Unseen, title: &str, last: &str, before: impl Fn(HWND)) -> Vec<Vec<String>> {
     let window = unseen.wait(title);
     let mut all: Vec<Vec<String>> = Vec::new();
     let began = Instant::now();
-    while all.len() < pages {
+    let over = |all: &[Vec<String>]| {
+        let page = all.last();
+        page.is_some_and(|page| page.iter().any(|text| text.contains(last)))
+    };
+    while !over(&all) {
         assert!(began.elapsed() < Duration::from_secs(120), "{all:?}");
         thread::sleep(Duration::from_millis(300));
         let (texts, button) = page(window);
@@ -170,7 +169,7 @@ fn walk(
             {
                 continue;
             }
-            before(all.len(), window);
+            before(window);
             all.push(texts);
             _ = PostMessageW(Some(button), BM_CLICK, WPARAM(0), LPARAM(0));
         }
@@ -338,19 +337,17 @@ fn it_is_installed_renewed_and_removed_without_a_trace() {
         });
     };
     on_it(&|| {
-        let all = walk(&place.unseen, &title, 3, |n, window| {
-            if n == 2 {
-                // “Start … now” is chosen. This time it stays closed
-                // SAFETY: plain messages to a window that is there.
-                unsafe {
-                    let mut inner = HWND::default();
-                    while let Ok(next) =
-                        FindWindowExW(Some(window), Some(inner), windows::core::w!("#32770"), None)
-                    {
-                        inner = next;
-                        if let Ok(run) = GetDlgItem(Some(next), 1203) {
-                            SendMessageW(run, BM_SETCHECK, Some(WPARAM(0)), None);
-                        }
+        let all = walk(&place.unseen, &title, "is ready", |window| {
+            // “Start … now” is chosen. This time it stays closed
+            // SAFETY: plain messages to a window that is there.
+            unsafe {
+                let mut inner = HWND::default();
+                while let Ok(next) =
+                    FindWindowExW(Some(window), Some(inner), windows::core::w!("#32770"), None)
+                {
+                    inner = next;
+                    if let Ok(run) = GetDlgItem(Some(next), 1203) {
+                        SendMessageW(run, BM_SETCHECK, Some(WPARAM(0)), None);
                     }
                 }
             }
@@ -362,10 +359,6 @@ fn it_is_installed_renewed_and_removed_without_a_trace() {
             all[0].iter().any(|text| text.contains("for you alone")),
             "{all:?}"
         );
-        assert!(
-            all[2].iter().any(|text| text.contains("is ready")),
-            "{all:?}"
-        );
     });
     assert_eq!(setup.ends(30), Some(0));
     assert!(program.is_file());
@@ -374,14 +367,14 @@ fn it_is_installed_renewed_and_removed_without_a_trace() {
         place.into.join("uninstall.exe").display()
     ));
     on_it(&|| {
-        let all = walk(&place.unseen, &format!("Remove {PRODUCT}"), 1, |_, _| {});
+        let all = walk(&place.unseen, &format!("Remove {PRODUCT}"), "", |_| {});
         println!("page: {:?}", all[0]);
         assert!(
             all[0].iter().any(|text| text.contains("knows about me")),
             "{all:?}"
         );
         until("it is still there", 60, || !program.exists());
-        walk(&place.unseen, &format!("Remove {PRODUCT}"), 1, |_, _| {});
+        walk(&place.unseen, &format!("Remove {PRODUCT}"), "", |_| {});
     });
     _ = gone.ends(30);
     until("something is left", 30, || !place.into.exists());

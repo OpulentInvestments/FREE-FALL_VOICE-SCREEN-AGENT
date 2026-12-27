@@ -101,23 +101,23 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `cloud_drive.py` | 480 | `mind::privacy`, `thinker::model` | done, without `Provider` of the old planner loop |
 | `cloud_worker.py` | 84 | `cloud::exchange` | done: the line lives in the process itself, so there is no worker |
 | `consent.py` | 64 | `mind::consent` | done |
-| `dictate.py` | 886 | | open, stage 7 |
+| `dictate.py` | 886 | `hands::dictate`, `mind::writing` | done, never in a real field |
 | `documents.py` | 175 | | not ported: `request` and `draft_request` say no to everything that still arrives with eyes on, the rest belongs to the mode without eyes |
 | `downloads.py` | 162 | | not ported: only the fixed commands of the router, not reachable with eyes on |
 | `evidence.py` | 190 | | not ported: a second proof of the old planner loop. For the wheel the picture tells it |
 | `eyes.py` | 5311 | `agent`, `lines::proof` | part: `say_it` and `on_takecode` are stage 8, `on_fast`, `by_heart` and `on_chess` stage 9 |
-| `far_ear.py` | 401 | | open, stage 6 |
+| `far_ear.py` | 401 | `ear::{server, away, here}` | done |
 | `foundry.py` | 112 | `cloud::foundry` | done, never tried against Azure |
 | `ground.py` | 122 | `hands::ground` | done |
 | `habits.py` | 176 | `memory::habits` | done |
 | `host.py` | 2655 | `task` | done for what the app of today can reach: plain commands, steps, the agent. The planner loop without eyes (`run_drive`, `plan_and_do`, `documents`, `sequence`, `evidence`) is not ported. `.scratch/routes.py` has sent 7,348 requests through it: none gets there |
-| `indic_ear.py` | 241 | | open, stage 8 |
+| `indic_ear.py` | 241 | `sound::indic`, `sound::transcribe` | done: 24 of 24 texts of the model |
 | `intent.py` | 359 | `mind::intent` | done, without `State`, `Operation` and `Goal` of the planner without eyes |
 | `launcher.py` | 346 | `mind::launcher`, `hands::launching`, `hands::startmenu` | done. The Start menu is asked directly and not through PowerShell: a third of a second instead of two, and new apps are known at once |
 | `leftovers.py` | 26 | | not ported: the store it tidies up belongs to the old planner loop, and is never made |
 | `likeness.py` | 230 | `mind::likeness` | done |
 | `listed.py` | 1918 | `lines::listed`, `lines::guides` | done |
-| `local_ear.py` | 636 | | open, stage 6 |
+| `local_ear.py` | 636 | `ear::{ear, phrase, names, serve, pc}` | done |
 | `media.py` | 244 | `screen::browser`, `hands::sound` | done for `address` and `control`; the rest only serves the router |
 | `memory.py` | 282 | `memory` | done |
 | `mind.py` | 1041 | `mind::mind` | done |
@@ -134,7 +134,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `reflex.py` | 1410 | | open, stage 9 |
 | `research.py` | 220 | `lines::research` | done for the texts. Fetching from Wikipedia belongs to the planner without eyes |
 | `router.py` | 1152 | `mind::router`, `hands::launching` | done: `parse`, and starting apps. The other routes belong to the mode without eyes, which nobody can choose |
-| `sarvam_ear.py` | 265 | | open, stage 6 |
+| `sarvam_ear.py` | 265 | `ear::sarvam`, `ear::wire` | done, never against the real service |
 | `selfmail.py` | 159 | | not ported: only the fixed command of the router, not reachable with eyes on |
 | `sequence.py` | 92 | | not ported: only for the mode without eyes |
 | `spelling.py` | 205 | `mind::spelling` | done |
@@ -147,9 +147,9 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `tamil.py` | 292 | `mind::tamil` | done |
 | `tongues.py` | 401 | `mind::tongues` | done |
 | `uia.py` | 1059 | `screen::tree`, `mind::rows` | done, without what only the old planner loop used (`numbered`, the detailed walk, most verbs of `perform`) |
-| `vault.py` | 950 | | open, stage 8 |
+| `vault.py` | 950 | `secrets`, `hands::forms`, `screen::form` | done, never on a real page |
 | `window_actions.py` | 2239 | `mind::window_actions`, `hands::runner`, `hands::windows` | done, without `move`, `snap`, `settings`, `full` and `select_tab`: fixed commands never lead there with eyes on, the agent does these things itself |
-| `windows_ear.py`, `.ps1` | 196 | | open, stage 8 |
+| `windows_ear.py`, `.ps1` | 196 | `sound::{windows, sapi, grammar}` | done: 188 of 188 phrases, without PowerShell |
 | `winutil.py` | 1028 | `screen::windows`, `hands::body`, `hands::real`, `hands::watch` | done. Real keys and the real pointer were never tried |
 
 ### `ffdesk`
@@ -162,7 +162,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `codex.py` | 725 | `thinker::codex`, `thinker::server`, `thinker::bridge` | done, tested with the real Codex app and a stand-in model |
 | `colours.py` | 172 | `glass::colours` | done |
 | `common.py` | 246 | `kit::voice`, `desk::window` | done |
-| `continuous.py` | 749 | | open, stage 6 |
+| `continuous.py` | 749 | `desk::listener`, `desk::ear`, `desk::hearing` | done, never with a real voice |
 | `cursors.py` | 105 | `float::win` | done, never tried on the real pointer |
 | `desk.py` | 374 | `desk`, `desk::tasks` | done |
 | `dictation.py` | 707 | `desk::dictation` | done, never tried with a real voice |
@@ -171,7 +171,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `handsfree.py` | 8 | `float` | done |
 | `journal.py` | 230 | `desk::log` | done |
 | `kit.py` | 794 | `kit` | done |
-| `microphone.py` | 330 | | open, stage 6 |
+| `microphone.py` | 330 | `sound::microphone`, `sound::ways` | done, the real microphone was not tried |
 | `overlay.py` | 781 | `float::overlay`, `float::thing` | done |
 | `own.py` | 273 | `desk::own` | done |
 | `plan.py` | 2004 | `desk::plan`, `desk::place` | done, without what only runs with `eyes: false` (`think`, `apply`, `look`, the research steps) |
@@ -184,8 +184,8 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `settings.py` | 1019 | `desk::settings` | done |
 | `setup.py` | 525 | `desk::setup` | done |
 | `signin.py` | 144 | `desk::signin` | done, never tried with a real finger or face |
-| `silero.py` | 100 | | open, stage 6 |
-| `speech.py` | 47 | | open, stage 6 |
+| `silero.py` | 100 | `sound::silero` | done |
+| `speech.py` | 47 | `sound::speech` | done: `stop_phrase`. The rest is not reachable |
 | `spoken.py` | 191 | `desk::voice` | done |
 | `status.py` | 448 | `float::pill` | done |
 | `theme.py` | 111 | `desk::theme` | done |
