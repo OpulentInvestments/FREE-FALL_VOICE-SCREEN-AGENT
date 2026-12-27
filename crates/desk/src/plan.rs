@@ -37,7 +37,7 @@ const INSTANT: [&str; 2] = ["volume", "media"];
 pub const OLD: f64 = 600.0;
 
 /// After a run of phrases that were not for the app, only something that sounds like a request is looked at.
-static REQUEST: LazyLock<Re> = LazyLock::new(|| {
+pub(crate) static REQUEST: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"\b(?:freefall|free fall)\b|^(?:open|close|click|go|search|find|look|play|pause|type|write|note|add|read|research|tell|show|switch|scroll|press|start|make|create|send|reply|turn|set|undo|copy|paste|what|who|how|when|where|why|can you|could you|please|i want|i need|take|put|move|save|download|summari[sz]e|explain|compare|now|then|also|and|no|actually)\b",
         "i",
@@ -112,7 +112,7 @@ pub struct Plan {
     /// When, and what the last task has read and kept.
     finding: Option<(f64, String)>,
     /// Heard, not turned into steps yet.
-    unplanned: Vec<String>,
+    pub(crate) unplanned: Vec<String>,
     /// Counts what was said. What comes back for something older is dropped.
     turn: u64,
     pub thinking: bool,
@@ -213,7 +213,7 @@ impl Plan {
         self.steps.iter_mut().find(|one| one.id == id)
     }
 
-    fn next_todo(&self) -> Option<&Step> {
+    pub(crate) fn next_todo(&self) -> Option<&Step> {
         self.steps.iter().find(|one| one.todo())
     }
 

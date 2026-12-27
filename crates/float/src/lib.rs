@@ -16,6 +16,7 @@ pub mod stage;
 pub mod thing;
 pub mod win;
 
+use badges::Board;
 use caption::{Caption, Spot, There};
 use entry::After;
 pub use entry::Key;
@@ -154,6 +155,8 @@ pub struct Float {
     pub field: Field,
     pub caption: Caption,
     pub overlay: Overlay,
+    /// Numbers or the grid, one for each screen that has some.
+    boards: Vec<Board>,
     pub acts: Vec<Act>,
     /// The last window in front that is not ours: a task starts there.
     pub front: isize,
@@ -176,6 +179,7 @@ impl Float {
             field: Field::new(),
             caption: Caption::new(),
             overlay: Overlay::default(),
+            boards: Vec::new(),
             acts: Vec::new(),
             front: 0,
             hot: false,
@@ -207,6 +211,7 @@ impl Float {
     pub fn end(&mut self) {
         self.release(true);
         self.stage.undress(false);
+        self.cover(Vec::new());
         let screens = self.stage.monitors().len();
         let glass = (0..screens).map(Piece::Glass);
         for piece in [
@@ -279,6 +284,7 @@ impl Float {
         for n in 0..before.len().max(now.len()) {
             self.stage.hide(Piece::Glass(n)); // it comes back with its new size when there is something on it
         }
+        self.cover(Vec::new()); // nobody knows whether the numbers are still beside their controls
         if self.stage.shown(Piece::Pill) {
             self.place();
         }
@@ -921,6 +927,7 @@ impl Float {
                 field: own,
                 caption,
                 overlay,
+                boards,
                 hot,
                 facts,
                 ..
@@ -965,6 +972,14 @@ impl Float {
                             p.shift(corner * -1.0);
                             overlay.paint(p, part.fine().moved(corner), &screens, facts.buddy, now);
                         });
+                    }
+                }
+                Piece::Numbers(n) => {
+                    let screen = screens.get(n);
+                    let board = boards.iter().find(|one| one.screen == n);
+                    if let (Some(screen), Some(board)) = (screen, board) {
+                        let scaled = screens.iter().any(|one| one.ratio != 1.0);
+                        stage.paint(piece, whole(screen.area), &mut |p| board.draw(p, scaled));
                     }
                 }
                 _ => {}

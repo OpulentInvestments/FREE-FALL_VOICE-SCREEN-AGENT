@@ -1246,6 +1246,7 @@ dependencies = [
  "xenode-moving",
  "xenode-py",
  "xenode-reading",
+ "xenode-screen",
  "xenode-task",
  "xenode-theatre",
  "xenode-thinker",

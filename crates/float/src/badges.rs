@@ -2,6 +2,7 @@
 //!
 //! No click lands on it and no picture of the screen shows it. All places here are pixels of the screen, whatever its scaling is.
 
+use crate::{Float, stage::Piece};
 use xenode_glass::{
     Colour, at,
     colour::hex,
@@ -34,6 +35,9 @@ pub fn cell(area: Area, path: &str) -> Area {
 fn whole(value: f64) -> i32 {
     value.round_ties_even() as i32
 }
+
+/// So many numbers at once. More would hide the window.
+pub const PAGE: usize = 150;
 
 /// How wide and high a tag with 12 points of text is.
 pub fn size(text: &str, k: f64) -> (i32, i32) {
@@ -281,5 +285,42 @@ fn line(p: &mut Painter, k: f64, from: (i32, i32), to: (i32, i32)) {
         let high = |value: i32| (value as f64 + half - 0.5).floor() + 1.0;
         let (x, y) = (low(from.0), low(from.1));
         p.fill_rect(rect(x, y, high(to.0) - x, high(to.1) - y), colour);
+    }
+}
+
+impl Float {
+    /// What lies over the screens at the moment.
+    pub fn boards(&self) -> &[Board] {
+        &self.boards
+    }
+
+    /// These lie over the screens from now on, and nothing else of the kind. False: Windows would show them in pictures of the screen, so there
+    /// is nothing.
+    pub fn cover(&mut self, boards: Vec<Board>) -> bool {
+        for old in &self.boards {
+            if boards.iter().all(|one| one.screen != old.screen) {
+                self.stage.hide(Piece::Numbers(old.screen));
+            }
+        }
+        self.boards = boards;
+        let screens = self.stage.monitors();
+        for n in 0..self.boards.len() {
+            let screen = self.boards[n].screen;
+            let (piece, place) = (Piece::Numbers(screen), screens.get(screen));
+            if let Some(place) = place
+                && !self.stage.shown(piece)
+            {
+                self.stage.place(piece, place.area);
+                if self.stage.show(piece) {
+                    self.stage.raise(piece);
+                }
+            }
+            if !self.stage.shown(piece) {
+                self.cover(Vec::new());
+                return false;
+            }
+            self.dirty(piece, None);
+        }
+        true
     }
 }

@@ -22,6 +22,7 @@ xenode-mind = { path = "../mind" }
 xenode-moving = { path = "../moving" }
 xenode-py = { path = "../py" }
 xenode-reading = { path = "../reading" }
+xenode-screen = { path = "../screen" }
 xenode-task = { path = "../task" }
 xenode-thinker = { path = "../thinker" }
 xenode-update = { path = "../update" }

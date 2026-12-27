@@ -2,7 +2,7 @@
 
 use std::sync::LazyLock;
 use xenode_mind::mind::{GO, HOLD};
-use xenode_py::{Re, Str, url::int};
+use xenode_py::{Kind, Re, Str, url::int};
 
 const UNITS: &[(&str, i64)] = &[
     ("zero", 0),
@@ -162,8 +162,7 @@ pub static RELEASE: LazyLock<Re> = LazyLock::new(|| {
 });
 pub static PRESS: LazyLock<Re> =
     LazyLock::new(|| Re::new(r"(?:press|hit|tap)(?: the)?\s+(.{1,40})", "i"));
-pub static BIN: LazyLock<Re> =
-    LazyLock::new(|| Re::new(r"\b(?:recycle bin|trash|bin)\b", "i"));
+pub static BIN: LazyLock<Re> = LazyLock::new(|| Re::new(r"\b(?:recycle bin|trash|bin)\b", "i"));
 
 pub const MORE: &[&str] = &[
     "more numbers",
@@ -199,7 +198,12 @@ const SLOWER: &[&str] = &[
     "not so fast",
     "a bit slower",
 ];
-const ENOUGH: &[&str] = &["stop scrolling", "stop there", "stop here", "thats far enough"];
+const ENOUGH: &[&str] = &[
+    "stop scrolling",
+    "stop there",
+    "stop here",
+    "thats far enough",
+];
 
 /// What a page that scrolls by itself is to do after these words.
 pub fn pace(key: &str) -> Option<&'static str> {

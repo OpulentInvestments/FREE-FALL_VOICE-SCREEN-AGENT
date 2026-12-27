@@ -506,7 +506,7 @@ impl Desk {
             self.dictation.on = true;
             (self.dictation.question, self.dictation.unsure) = (None, false);
             self.plan.asked.clear();
-            self.reach_hide(); // else “two” would be a click
+            self.reach_hide(true); // else “two” would be a click
             self.dictation.waiting.push_back(Next::Start {
                 place: place.to_owned(),
                 opened,
