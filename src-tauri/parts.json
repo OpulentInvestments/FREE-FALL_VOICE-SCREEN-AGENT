@@ -1,0 +1,65 @@
+[
+  {
+    "part": "hearing",
+    "files": [
+      "models/ggml-silero-v6.2.0.bin",
+      "whisper/Release/whisper.dll",
+      "whisper/Release/ggml.dll",
+      "whisper/Release/ggml-base.dll",
+      "whisper/Release/ggml-cpu-*.dll"
+    ],
+    "without": "Nobody here can tell when you begin to speak, so I cannot listen.",
+    "runtime": true,
+    "licences": [
+      { "of": "whisper.cpp and ggml", "files": ["whisper/LICENSE", "indic/licenses/ggml/LICENSE"] },
+      { "of": "Silero VAD", "files": ["models/LICENSE-silero", "indic/licenses/src/third_party/silero_vad/LICENSE"] }
+    ]
+  },
+  {
+    "part": "reading",
+    "files": [
+      "models/reading/PP-OCRv6_det_small.onnx",
+      "models/reading/PP-OCRv6_rec_small.onnx",
+      { "to": "models/reading/onnxruntime.dll", "from": ["app/brain/python/Lib/site-packages/onnxruntime/capi/onnxruntime.dll"] }
+    ],
+    "without": "I cannot read words and numbers on the screen by myself. Whoever thinks for me still sees them.",
+    "runtime": true,
+    "licences": [
+      { "of": "PP-OCR", "files": ["models/reading/LICENSE"], "usual": "Apache-2.0" },
+      { "of": "ONNX Runtime", "files": ["models/reading/LICENSE-onnxruntime", "app/brain/python/Lib/site-packages/onnxruntime/LICENSE"] },
+      {
+        "of": "ONNX Runtime, what it is made of",
+        "files": ["models/reading/ThirdPartyNotices.txt", "app/brain/python/Lib/site-packages/onnxruntime/ThirdPartyNotices.txt"]
+      }
+    ]
+  },
+  {
+    "part": "chess",
+    "files": ["stockfish/**"],
+    "without": "I play chess with a small program of my own instead of Stockfish.",
+    "licences": [{ "of": "Stockfish", "files": ["stockfish/Copying.txt"] }]
+  },
+  {
+    "part": "languages of India",
+    "large": true,
+    "files": ["models/Indic-Transcribe-flex-mixed-Q8_0.gguf", "indic/transcribe.dll", "indic/ggml*.dll"],
+    "without": "There is no speech model on this PC. A server has to listen.",
+    "runtime": true,
+    "licences": [
+      { "of": "transcribe.cpp", "files": ["indic/licenses/LICENSE"] },
+      { "of": "Indic Transcribe", "files": ["indic/licenses/Bodhan_AI_Open_Model_License.md"] }
+    ]
+  },
+  {
+    "part": "typeface",
+    "files": ["fonts/SuisseIntl-Regular.ttf"],
+    "without": "I write with the typeface of Windows.",
+    "own": "It was bought, and may only be in an installer that you keep for yourself."
+  },
+  {
+    "part": "addresses",
+    "files": ["freefall.env"],
+    "without": "",
+    "own": "They are those of your own servers. Look into the file before you give the installer to anybody."
+  }
+]

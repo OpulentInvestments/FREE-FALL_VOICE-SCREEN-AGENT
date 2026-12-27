@@ -1510,6 +1510,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-update"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "xenode-cloud",
+ "xenode-home",
+]
+
+[[package]]
 name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

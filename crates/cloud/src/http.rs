@@ -190,6 +190,16 @@ impl Reply {
         Ok(std::mem::take(&mut self.text))
     }
 
+    /// As much of it as there is by now. None at its end.
+    pub fn some(&mut self, line: &mut Line) -> io::Result<Option<Vec<u8>>> {
+        while self.text.is_empty() {
+            if !self.more(line)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(std::mem::take(&mut self.text)))
+    }
+
     /// One line of it, as it comes. None at its end.
     pub fn line(&mut self, line: &mut Line, most: usize) -> io::Result<Option<Vec<u8>>> {
         let mut from = 0;

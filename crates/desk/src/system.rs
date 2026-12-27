@@ -53,8 +53,8 @@ use xenode_task::{
 };
 use xenode_thinker::{Agent, Model, Set, Thinker, Use, codex};
 
-const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const APPROVED: PCWSTR =
+pub(crate) const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+pub(crate) const APPROVED: PCWSTR =
     w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
 const LOOK: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
 /// Something has come back from another thread.
@@ -128,7 +128,7 @@ fn thinker(post: Post) -> Thinker {
 }
 
 /// A value of this user's part of the registry, as bytes.
-fn value(path: PCWSTR, name: PCWSTR) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn value(path: PCWSTR, name: PCWSTR) -> io::Result<Option<Vec<u8>>> {
     let mut many = 0;
     let ask = |to: Option<*mut u8>, many: &mut u32| {
         // SAFETY: Windows writes at most as many bytes as it is told that there are.
@@ -155,7 +155,7 @@ fn value(path: PCWSTR, name: PCWSTR) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-fn units(bytes: &[u8]) -> String {
+pub(crate) fn units(bytes: &[u8]) -> String {
     let all: Vec<u16> = bytes
         .as_chunks::<2>()
         .0
@@ -166,7 +166,7 @@ fn units(bytes: &[u8]) -> String {
 }
 
 /// How Windows starts the app. That process watches the real one, and starts it again after a crash.
-fn command() -> io::Result<String> {
+pub(crate) fn command() -> io::Result<String> {
     Ok(format!("\"{}\"", std::env::current_exe()?.display()))
 }
 

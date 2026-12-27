@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "pack": "node src-tauri/pack.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

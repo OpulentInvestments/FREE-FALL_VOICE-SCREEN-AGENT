@@ -17,28 +17,41 @@ const DOOR: f64 = 0.5;
 /// Seconds between two signs of life for whoever watches it.
 const LIFE: f64 = 2.0;
 
-/// The only one of its kind for this user. Somebody who starts the app once more knocks at the door of this one.
+/// The only one of its kind for this user. Somebody who starts the app once more knocks at the door of this one, and the installer asks it to
+/// leave.
 struct Alone {
     mutex: HANDLE,
     knock: HANDLE,
+    leave: HANDLE,
+}
+
+/// The name under which it is known to its own kind.
+pub(crate) fn mark() -> String {
+    let mut name = xenode_home::name();
+    if std::env::var_os("XENODE_HOME").is_some() {
+        // One with a folder of its own, for tests, does not meet the usual one
+        let mut hasher = DefaultHasher::new();
+        xenode_home::folder().hash(&mut hasher);
+        name += &format!("-{:x}", hasher.finish());
+    }
+    name
 }
 
 impl Alone {
     /// None: another one runs already, and shows itself now.
     fn new() -> Result<Option<Alone>> {
-        let mut name = xenode_home::name();
-        if std::env::var_os("XENODE_HOME").is_some() {
-            // One with a folder of its own, for tests, does not meet the usual one
-            let mut hasher = DefaultHasher::new();
-            xenode_home::folder().hash(&mut hasher);
-            name += &format!("-{:x}", hasher.finish());
-        }
-        // SAFETY: plain calls. Both handles are closed in `drop`.
+        let name = mark();
+        // SAFETY: plain calls. The handles are closed in `drop`.
         unsafe {
             let mutex = CreateMutexW(None, false, &HSTRING::from(format!("{name}Singleton")))?;
             let other = GetLastError() == ERROR_ALREADY_EXISTS;
             let knock = CreateEventW(None, false, false, &HSTRING::from(format!("{name}Show")))?;
-            let alone = Alone { mutex, knock };
+            let leave = CreateEventW(None, false, false, &HSTRING::from(format!("{name}Quit")))?;
+            let alone = Alone {
+                mutex,
+                knock,
+                leave,
+            };
             if other {
                 _ = SetEvent(alone.knock);
                 return Ok(None);
@@ -51,12 +64,19 @@ impl Alone {
         // SAFETY: a plain question about our own handle.
         unsafe { WaitForSingleObject(self.knock, 0) == WAIT_OBJECT_0 }
     }
+
+    /// The installer wants its place.
+    fn leaves(&self) -> bool {
+        // SAFETY: a plain question about our own handle.
+        unsafe { WaitForSingleObject(self.leave, 0) == WAIT_OBJECT_0 }
+    }
 }
 
 impl Drop for Alone {
     fn drop(&mut self) {
         // SAFETY: nobody uses them any more.
         unsafe {
+            _ = CloseHandle(self.leave);
             _ = CloseHandle(self.knock);
             _ = CloseHandle(self.mutex);
         }
@@ -127,6 +147,9 @@ pub fn run() -> Result<i32> {
         }
         if alone.knocked() {
             desk.knocked();
+        }
+        if alone.leaves() && desk.over.is_none() {
+            desk.quit();
         }
         if desk.now >= life {
             life = desk.now + LIFE;

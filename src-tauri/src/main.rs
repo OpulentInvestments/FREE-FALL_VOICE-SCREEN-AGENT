@@ -1,13 +1,19 @@
 //! One program with several tasks. Started just like that it watches the app and starts it again after a crash; `--watched` is the app itself, and
-//! `--task` a process that does one task for it.
+//! `--task` a process that does one task for it. The installer starts it with `--quit` before it brings a new version, and with `--leave` when the
+//! app is removed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::process::ExitCode;
 
 #[cfg(windows)]
 fn main() -> ExitCode {
-    use xenode_desk::{app, watch};
+    use xenode_desk::{app, leaving, watch};
     let code = match std::env::args().nth(1).as_deref() {
+        Some(leaving::QUIT) => i32::from(!leaving::quit()),
+        Some(leaving::LEAVE) => {
+            let forget = std::env::args().any(|one| one == leaving::FORGET);
+            i32::from(!leaving::leave(forget))
+        }
         Some(watch::WATCHED | "--plain") => {
             watch::note_problems();
             app::run().unwrap_or(1)

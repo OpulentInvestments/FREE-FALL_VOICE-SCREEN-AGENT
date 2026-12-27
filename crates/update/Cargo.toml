@@ -1,0 +1,21 @@
+[package]
+name = "xenode-update"
+description = "New versions of the app: a signed description, a file that is checked before it is started, and nothing without the word of the user"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+ring = "0.17"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = "0.10"
+xenode-cloud = { path = "../cloud" }
+xenode-home = { path = "../home" }
+
+[build-dependencies]
+base64 = "0.22"
+serde_json = { workspace = true }

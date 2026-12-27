@@ -9,6 +9,7 @@ pub mod app;
 pub mod brain;
 pub mod clock;
 pub mod dictation;
+pub mod leaving;
 pub mod listener;
 pub mod log;
 pub mod menu;

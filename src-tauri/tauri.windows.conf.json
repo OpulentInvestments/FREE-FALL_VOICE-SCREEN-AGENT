@@ -2,7 +2,11 @@
   "bundle": {
     "targets": ["nsis"],
     "windows": {
-      "nsis": { "installMode": "currentUser" },
+      "nsis": {
+        "installMode": "currentUser",
+        "template": "installer.nsi",
+        "installerIcon": "icons/icon.ico"
+      },
       "webviewInstallMode": { "type": "skip" }
     }
   }

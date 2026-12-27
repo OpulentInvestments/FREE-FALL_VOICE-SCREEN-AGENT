@@ -3,6 +3,7 @@
 pub mod client;
 pub mod error;
 pub mod exchange;
+pub mod fetch;
 pub mod foundry;
 mod http;
 pub mod keys;
