@@ -425,3 +425,48 @@ impl Place for Own {
         self.mine(|| Some(self.0.world.foreground()?.pid))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xenode_hands::watch::{Act, Judge};
+    use xenode_theatre::{Effect, Piece, Theatre};
+
+    /// The user makes their moves with their own mouse while an arrow is shown: a click on the board ends nothing. Everything else does.
+    #[test]
+    fn a_click_on_the_board_does_not_end_the_task() {
+        let piece: Piece = serde_json::from_value(json!({
+            "windows": [{"hwnd": 5, "title": "Chess", "exe": "chess.exe", "cls": "Chess", "pid": 50, "rect": [0, 0, 1000, 700], "page": "none"}],
+            "front": 5, "cursor": [210, 110], "screen": [0, 0, 1280, 800], "pages": {"none": {"rows": []}},
+        }))
+        .expect("a piece");
+        let stage = Arc::new(Theatre::new(piece));
+        let control = Control::new(stage.clone(), Box::new(std::io::sink()));
+        let mut judge = Judge::new(Box::new(Own(control.clone())));
+        let mut click = |x, y| {
+            stage.stage().happens(Effect::Pointer(x, y));
+            judge.heard(Act::Button, false, 0.0).is_some()
+        };
+        assert!(click(400, 300), "no board is played on");
+        control.leaves(Some([210, 110, 722, 622]));
+        for (x, y, ends) in [
+            (210, 110, false),
+            (721, 621, false),
+            (722, 300, true),
+            (400, 622, true),
+            (209, 300, true),
+        ] {
+            assert_eq!(click(x, y), ends, "{x} {y}");
+        }
+        control.leaves(None);
+        assert!(click(400, 300), "the arrow is gone");
+        control.leaves(Some([210, 110, 722, 622]));
+        assert!(!click(400, 300));
+        let key = Act::Key {
+            code: 0x41,
+            flags: 0,
+        };
+        assert!(judge.heard(key, false, 0.0).is_some());
+        assert!(judge.heard(Act::Wheel, false, 0.0).is_some());
+    }
+}
