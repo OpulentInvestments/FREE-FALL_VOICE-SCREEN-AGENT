@@ -235,8 +235,8 @@ impl Runner {
             }
             let mut all = self.desk.windows();
             all.retain(is_browser);
-            if op.kind == "close_others" && !op.arg.is_empty() {
-                // “close all tabs but Gmail”: the window that shows that page
+            if ["close_tab", "close_others"].contains(&op.kind) && !op.arg.is_empty() {
+                // “close the Gmail tab”, “close all tabs but Gmail”: the window that shows that page
                 let shows =
                     |w: &&Window| page_names(w).iter().any(|n| similarity(&op.arg, n) >= 0.85);
                 let hits: Vec<&Window> = all.iter().filter(shows).collect();
@@ -605,7 +605,7 @@ impl Runner {
             if !self.to_front(w)? {
                 return bad(format!("{name} would not come to the front."));
             }
-            return self.close_tab(w);
+            return self.close_tab(w, "");
         }
         let count = self.tabs_of(w).map_or(0, |tabs| tabs.len());
         if !self.to_front(w)? {
@@ -849,7 +849,7 @@ impl Runner {
         }
         let strip = || world.tabs(w).ok();
         match op.kind {
-            "close_tab" => return self.close_tab(w),
+            "close_tab" => return self.close_tab(w, &op.arg),
             "close_others" => return self.close_others(w, &op.arg),
             _ => {}
         }
@@ -1092,11 +1092,37 @@ impl Runner {
         ))
     }
 
-    fn close_tab(&self, w: &Window) -> Ran<Said> {
+    /// The tab in front, or the one with this name: then it is brought to the front first, and looked at once more.
+    fn close_tab(&self, w: &Window, name: &str) -> Ran<Said> {
         let world = &*self.body.world;
-        let tabs = world.tabs(w).unwrap_or_default();
+        let mut tabs = world.tabs(w).unwrap_or_default();
         if tabs.is_empty() {
             return bad(NO_TABS);
+        }
+        if !name.is_empty() {
+            let mut scored: Vec<(f64, &Tab)> =
+                tabs.iter().map(|t| (Runner::fits(name, t), t)).collect();
+            scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let (fit, best) = (scored[0].0, scored[0].1.clone());
+            let rival = scored
+                .get(1)
+                .is_some_and(|next| next.0 >= fit - 0.05 && next.1.label() != best.label());
+            if fit < 0.6 || rival {
+                return bad(format!("No single tab matches \"{name}\". Nothing closed."));
+            }
+            if !best.active {
+                if !self.select_tab(w, &best)? {
+                    return bad("The requested tab could not be selected. Nothing closed.");
+                }
+                let Ok(now) = world.tabs(w) else {
+                    return bad(NO_TABS);
+                };
+                tabs = now;
+            }
+            let front: Vec<&Tab> = tabs.iter().filter(|t| t.active).collect();
+            if !matches!(front[..], [one] if one.label() == best.label()) {
+                return bad("The active tab doesn't match the requested tab. Nothing closed.");
+            }
         }
         let active: Vec<&Tab> = tabs.iter().filter(|t| t.active).collect();
         let [active] = active[..] else {
