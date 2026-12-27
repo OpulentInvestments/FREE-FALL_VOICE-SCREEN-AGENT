@@ -16,6 +16,7 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Thre
 xenode-agent = { path = "../agent" }
 xenode-hands = { path = "../hands" }
 xenode-home = { path = "../home" }
+xenode-memory = { path = "../memory" }
 xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
 

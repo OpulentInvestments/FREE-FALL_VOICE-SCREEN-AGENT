@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use std::{any::Any, collections::HashSet, sync::Arc, time::Instant};
 use xenode_agent::{Ahead, Beside, Desk, Eyes, LONG, Memo, Start, Ways};
 use xenode_hands::{
-    Body, Done, Halt, Line, Outcome,
+    Body, Done, Halt, Line, Outcome, dictate,
     input::How,
     named::{self, Wish},
     playing,
@@ -38,7 +38,9 @@ pub struct Host {
 }
 
 /// What can be done in one step.
-const STEPS: &[&str] = &["press", "note", "add", "point", "drag", "roll"];
+const STEPS: &[&str] = &[
+    "press", "note", "add", "point", "drag", "roll", "dictate", "edit",
+];
 
 /// Who has worked on it, and how much.
 #[derive(Default)]
@@ -277,6 +279,11 @@ impl Host {
             focus = front.hwnd; // it was opened for this a moment ago
         }
         let more = Value::Object(step.more.clone());
+        if matches!(&*step.kind, "dictate" | "edit") {
+            let words = xenode_memory::words();
+            let out = dictate::run(body, focus, words, &step.kind, &more);
+            return Ok(if out.is("error") { out } else { routed(out) });
+        }
         let place = |value: &Value| {
             Place::from(value).ok_or_else(|| Halt::Fault("a place is missing".into()))
         };

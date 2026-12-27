@@ -8,11 +8,14 @@ use xenode_mind::{
     veil::Veil,
     window::{Area, Window},
 };
-pub use xenode_screen::browser::Tab;
 use xenode_screen::{
     Seen,
     picture::{Box4, Grey, Picture},
     windows::asks_to_sign_in,
+};
+pub use xenode_screen::{
+    browser::Tab,
+    caret::{At, Caret, Spot},
 };
 
 /// How a window is to be shown.
@@ -168,6 +171,10 @@ pub trait World: Send + Sync {
     fn focused_text(&self, win: &Window) -> Seen<Option<(&'static str, String)>>;
     fn focus_name(&self, win: &Window) -> Seen<(&'static str, String)>;
     fn mark(&self, win: &Window, words: &str) -> Seen<bool>;
+    /// The text field with the cursor, and what stands around it. `size`: so many letters before the cursor. None: all of the text.
+    fn caret(&self, win: &Window, size: Option<usize>) -> Seen<Caret>;
+    /// Select from one place in that field to another. False when the words are not there.
+    fn choose_words(&self, win: &Window, first: At, last: At) -> Seen<bool>;
     fn reveal(&self, win: &Window, words: &str) -> Seen<String>;
     fn masks(&self, win: &Window) -> Seen<Vec<Rect>>;
     fn sealed(&self, win: &Window) -> Seen<Vec<Row>>;

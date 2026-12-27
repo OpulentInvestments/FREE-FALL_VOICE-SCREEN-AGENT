@@ -6,10 +6,12 @@
 #![cfg(windows)]
 
 pub mod door;
+mod editor;
 mod paint;
 pub mod play;
 mod stage;
 mod world;
 
+pub use editor::Editor;
 pub use stage::{Effect, Page, Piece, Rule, Site, TabTold, WindowTold};
 pub use world::Theatre;

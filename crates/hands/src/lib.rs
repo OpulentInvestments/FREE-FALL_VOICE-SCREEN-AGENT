@@ -5,6 +5,7 @@
 #![cfg(windows)]
 
 pub mod body;
+pub mod dictate;
 pub mod fault;
 pub mod ground;
 pub mod input;
@@ -86,9 +87,17 @@ pub trait Line: Send + Sync {
     fn permit(&self, _what: &str, _why: &str) -> bool {
         false
     }
-    /// What the user says to a step while it runs, such as “faster”. "" for nothing new.
-    fn word(&self, _name: &str) -> String {
-        String::new()
+    /// What the desk says to a step while it runs, with all that belongs to it: words that are being said, and whether that was the end of them.
+    /// Only the newest counts. None: nothing new.
+    fn message(&self, _name: &str) -> Option<Value> {
+        None
+    }
+    /// The same, when it is only a word, such as “faster”. "" for nothing new.
+    fn word(&self, name: &str) -> String {
+        let one = self.message(name);
+        one.map_or(String::new(), |one| {
+            one["text"].as_str().unwrap_or("").to_owned()
+        })
     }
 }
 

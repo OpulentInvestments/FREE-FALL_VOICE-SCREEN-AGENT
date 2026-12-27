@@ -229,7 +229,7 @@ pub fn minimised(hwnd: isize) -> bool {
     unsafe { IsIconic(handle(hwnd)) }.as_bool()
 }
 
-fn style(hwnd: isize) -> u32 {
+pub(crate) fn style(hwnd: isize) -> u32 {
     // SAFETY: a plain question.
     unsafe { GetWindowLongW(handle(hwnd), GWL_STYLE) as u32 }
 }

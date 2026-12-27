@@ -8,7 +8,7 @@ use std::{
 };
 use xenode_hands::{
     input::{Event, Which},
-    world::{Show, Tab, World},
+    world::{Caret, Show, Tab, World},
 };
 use xenode_mind::window::Window;
 
@@ -208,6 +208,27 @@ fn asked(name: &str, a: &Value) -> Value {
         "focused_text" => told(stage.focused_text(&window(&a[0])), |one| json!(one)),
         "focus_name" => told(stage.focus_name(&window(&a[0])), |one| json!(one)),
         "mark" => told(stage.mark(&window(&a[0]), &text(1)), |one| json!(one)),
+        "caret" => told(
+            stage.caret(&window(&a[0]), a[1].as_u64().map(|size| size as usize)),
+            |one| match one {
+                Caret::Nowhere => Value::Null,
+                Caret::Secret => "secret".into(),
+                Caret::In(spot) => json!({
+                    "text": spot.text, "before": spot.before, "chosen": spot.chosen,
+                    "after": spot.after, "lines": spot.lines, "name": spot.name,
+                }),
+            },
+        ),
+        "choose_words" => {
+            let at = |one: &Value| {
+                let words = one[0].as_str().unwrap_or("").to_owned();
+                (words, one[1].as_u64().unwrap_or(0) as usize)
+            };
+            let (first, last) = (at(&a[1]), at(&a[2]));
+            let chosen =
+                stage.choose_words(&window(&a[0]), (&first.0, first.1), (&last.0, last.1));
+            told(chosen, |one| json!(one))
+        }
         "reveal" => told(stage.reveal(&window(&a[0]), &text(1)), |one| json!(one)),
         "masks" => told(stage.masks(&window(&a[0])), |one| json!(one)),
         "sealed" => told(stage.sealed(&window(&a[0])), |rows| {

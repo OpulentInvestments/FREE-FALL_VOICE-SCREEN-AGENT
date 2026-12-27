@@ -217,7 +217,7 @@ pub(crate) fn open(el: &Element) -> Seen<bool> {
     Ok(flag(el, SECRET, false)? == Some(false))
 }
 
-fn process(el: &Element) -> Seen<u32> {
+pub(crate) fn process(el: &Element) -> Seen<u32> {
     Ok(number(el, PROCESS, false)?.unwrap_or(0) as u32)
 }
 
@@ -326,7 +326,7 @@ impl Session {
         Ok(unsafe { self.engine.ControlViewWalker()? })
     }
 
-    fn focused(&self) -> Seen<Option<Element>> {
+    pub(crate) fn focused(&self) -> Seen<Option<Element>> {
         // SAFETY: a plain question.
         there(unsafe { self.engine.GetFocusedElement() })
     }
@@ -491,7 +491,7 @@ pub fn at(win: &Window, x: i32, y: i32) -> Seen<Option<Row>> {
 
 // ---- texts
 
-fn text_pattern(el: &Element) -> Seen<Option<IUIAutomationTextPattern>> {
+pub(crate) fn text_pattern(el: &Element) -> Seen<Option<IUIAutomationTextPattern>> {
     // SAFETY: a plain question.
     match there(unsafe { el.GetCurrentPattern(UIA_PATTERN_ID(WORDS)) })? {
         Some(one) => Ok(Some(one.cast()?)),

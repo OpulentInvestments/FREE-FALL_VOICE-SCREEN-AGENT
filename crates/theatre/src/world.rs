@@ -13,7 +13,7 @@ use std::{
 };
 use xenode_hands::{
     input::{Event, Which},
-    world::{Guard, Playing, Shot, Show, State, Tab, World},
+    world::{At, Caret, Guard, Playing, Shot, Show, State, Tab, World},
 };
 use xenode_mind::{
     launcher::Apps,
@@ -646,7 +646,7 @@ impl World for Theatre {
     }
 
     fn focused_text(&self, win: &Window) -> Seen<Option<(&'static str, String)>> {
-        self.with(win, |_, one| {
+        self.with(win, |stage, one| {
             if let Some(bar) = &one.bar {
                 return Ok(Some(("AXTextField", bar.clone())));
             }
@@ -654,9 +654,13 @@ impl World for Theatre {
                 return Ok(None);
             };
             let field = [EDIT, COMBO, DOC].contains(&row.kind) && !row.sealed && row.enabled;
+            let text = match one.editing.get(&row.title) {
+                Some(field) => field.shown(stage.clock),
+                None => row.value(),
+            };
             Ok(role(row.kind)
                 .filter(|_| field)
-                .map(|role| (role, row.value().to_owned())))
+                .map(|role| (role, text.to_owned())))
         })
     }
 
@@ -682,6 +686,7 @@ impl World for Theatre {
         self.with(win, |_, _| Ok(()))?;
         let mut stage = self.stage();
         stage.write(json!(["mark", win.hwnd, words]));
+        let clock = stage.clock;
         let Some(one) = stage.win_mut(win.hwnd) else {
             return silent();
         };
@@ -693,8 +698,27 @@ impl World for Theatre {
             return Ok(false);
         };
         let from = text[..at].chars().count();
-        one.chosen = Some((from, from + words.chars().count()));
+        let to = from + words.chars().count();
+        one.chosen = Some((from, to));
+        if let Some(field) = one.editor() {
+            field.select(clock, from, to);
+        }
         Ok(true)
+    }
+
+    fn caret(&self, win: &Window, size: Option<usize>) -> Seen<Caret> {
+        self.with(win, |stage, one| Ok(one.caret(stage.clock, size)))
+    }
+
+    fn choose_words(&self, win: &Window, first: At, last: At) -> Seen<bool> {
+        self.with(win, |_, _| Ok(()))?;
+        let mut stage = self.stage();
+        stage.write(json!(["choose words", win.hwnd, first, last]));
+        let clock = stage.clock;
+        match stage.win_mut(win.hwnd) {
+            Some(one) => one.choose_words(clock, first, last),
+            None => silent(),
+        }
     }
 
     fn reveal(&self, win: &Window, words: &str) -> Seen<String> {
@@ -931,9 +955,10 @@ impl World for Theatre {
 
     fn insert(&self, win: &Window, text: &str) -> bool {
         let mut stage = self.stage();
-        let classic = stage
-            .win(win.hwnd)
-            .is_some_and(|w| w.told.exe == "notepad.exe" && w.focused().is_some());
+        let classic = stage.win_mut(win.hwnd).is_some_and(|w| {
+            let own = w.editor().is_some_and(|one| one.is_classic());
+            own || w.told.exe == "notepad.exe" && w.focused().is_some()
+        });
         if !classic || stage.front != win.hwnd {
             return false;
         }

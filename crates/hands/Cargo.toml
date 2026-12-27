@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json = { workspace = true }
+sha2 = "0.10"
 xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
 xenode-screen = { path = "../screen" }
@@ -44,4 +45,5 @@ windows = { version = "0.61", features = [
 
 [dev-dependencies]
 serde_json = { workspace = true }
+xenode-fixtures = { path = "../fixtures" }
 xenode-theatre = { path = "../theatre" }

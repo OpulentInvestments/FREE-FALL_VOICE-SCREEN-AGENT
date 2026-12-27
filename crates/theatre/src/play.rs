@@ -62,6 +62,8 @@ pub struct Told {
     pub over: Arc<AtomicBool>,
     /// What the user says to a step while it runs.
     pub words: std::sync::Mutex<Vec<String>>,
+    /// The words of a phrase that is still being said: only the newest.
+    pub message: Arc<std::sync::Mutex<Option<Value>>>,
 }
 
 impl Line for Told {
@@ -72,6 +74,10 @@ impl Line for Told {
 
     fn stopped(&self) -> bool {
         self.over.load(Ordering::SeqCst)
+    }
+
+    fn message(&self, _name: &str) -> Option<Value> {
+        self.message.lock().expect("one thread only").take()
     }
 
     fn word(&self, _name: &str) -> String {
@@ -95,15 +101,20 @@ pub fn on(stage: Theatre, own: u32, words: Vec<String>) -> (Arc<Theatre>, Body, 
     let stage = Arc::new(stage);
     let over = Arc::new(AtomicBool::new(false));
     let stops = over.clone();
+    let message: Arc<std::sync::Mutex<Option<Value>>> = Arc::default();
+    let newest = message.clone();
     stage.listen(Box::new(move |said| {
         if said == "stop" {
             stops.store(true, Ordering::SeqCst);
+        } else if let Some(words) = said.strip_prefix("words ") {
+            *newest.lock().expect("one thread only") = serde_json::from_str(words).ok();
         }
     }));
     let line = Told {
         stage: stage.clone(),
         over: over.clone(),
         words: words.into(),
+        message,
     };
     let body = Body {
         world: stage.clone(),

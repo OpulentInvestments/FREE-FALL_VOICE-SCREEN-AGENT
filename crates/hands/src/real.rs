@@ -3,7 +3,7 @@
 use crate::{
     input::{Event, OURS, Which},
     sound, startmenu,
-    world::{Guard, Playing, Shot, Show, State, Tab, World},
+    world::{At, Caret, Guard, Playing, Shot, Show, State, Tab, World},
 };
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -31,7 +31,7 @@ use xenode_py::Str;
 use xenode_screen::{
     Seen, browser,
     capture::{self, Capture},
-    glance,
+    caret, glance,
     picture::{Box4, Grey, Picture},
     roll, tree,
     windows::{self as wins, handle},
@@ -460,6 +460,17 @@ impl World for Real {
             return Ok(false);
         }
         tree::mark(win, words)
+    }
+
+    fn caret(&self, win: &Window, size: Option<usize>) -> Seen<Caret> {
+        caret::caret(win, size)
+    }
+
+    fn choose_words(&self, win: &Window, first: At, last: At) -> Seen<bool> {
+        if self.harmless {
+            return Ok(false);
+        }
+        caret::choose(win, first, last)
     }
 
     fn reveal(&self, win: &Window, words: &str) -> Seen<String> {

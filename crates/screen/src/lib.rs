@@ -10,6 +10,8 @@ pub mod browser;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
+pub mod caret;
+#[cfg(windows)]
 pub mod glance;
 #[cfg(windows)]
 pub mod roll;

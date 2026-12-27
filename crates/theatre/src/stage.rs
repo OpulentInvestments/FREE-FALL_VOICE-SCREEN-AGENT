@@ -1,5 +1,6 @@
 //! What is on the stage, and what happens when a key or a button is pressed there.
 
+use crate::editor::{Editing, Editor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -82,6 +83,8 @@ pub struct Page {
     pub hidden: Vec<Row>,
     /// How far down it is, in percent. None when it cannot be scrolled by itself.
     pub far: Option<f64>,
+    /// Fields that behave as real ones: with a cursor, and with ways of their own. By their names.
+    pub editors: BTreeMap<String, Editor>,
 }
 
 /// A website, by the beginning of its address.
@@ -204,6 +207,8 @@ pub struct Win {
     /// The cursor is in the address bar, and this stands in it.
     pub bar: Option<String>,
     pub silent: f64,
+    /// The fields with ways of their own, as they are now.
+    pub editing: BTreeMap<String, Editing>,
 }
 
 impl Win {
@@ -337,13 +342,15 @@ impl Stage {
         } else {
             self.clock + told.silent
         };
-        let win = Win {
+        let mut win = Win {
             told,
             page,
             chosen: None,
             bar: None,
             silent,
+            editing: BTreeMap::new(),
         };
+        win.editors();
         let place = if win.told.float { 0 } else { self.floats() };
         self.wins.insert(place, win);
     }
@@ -431,6 +438,7 @@ impl Stage {
         }
         win.page = page;
         win.chosen = None;
+        win.editors();
     }
 
     fn row(&mut self, hwnd: isize, title: &str, change: impl FnOnce(&mut Row)) {
@@ -467,6 +475,12 @@ impl Stage {
             }
             Effect::Front(hwnd) => self.lift(hwnd),
             Effect::Value(hwnd, title, value) => {
+                let clock = self.clock;
+                if let Some(win) = self.win_mut(hwnd)
+                    && let Some(one) = win.editing.get_mut(&title)
+                {
+                    one.becomes(clock, &value);
+                }
                 self.row(hwnd, &title, |row| row.value = Some(value));
             }
             Effect::Toggle(hwnd, title) => self.row(hwnd, &title, toggled),
@@ -775,6 +789,7 @@ impl Stage {
 
     /// What every app does with a click by itself.
     fn touched(&mut self, hwnd: isize, title: &str) {
+        let clock = self.clock;
         let Some(win) = self.win_mut(hwnd) else {
             return;
         };
@@ -790,6 +805,9 @@ impl Stage {
         }
         win.chosen = None;
         win.bar = None;
+        if let Some(one) = win.editor() {
+            one.select(clock, usize::MAX, usize::MAX);
+        }
         if kind == CHECK || win.page.rows[n].togglable {
             toggled(&mut win.page.rows[n]);
         }
@@ -815,10 +833,29 @@ impl Stage {
 
     /// A whole text comes to the cursor at once.
     pub fn insert(&mut self, text: &str) {
-        self.typed(text);
+        if !self.edits(|one, clock| one.insert(clock, text)) {
+            self.typed(text);
+        }
+    }
+
+    /// Do something in the field with the cursor. False when that has no ways of its own.
+    fn edits(&mut self, act: impl FnOnce(&mut Editing, f64)) -> bool {
+        let clock = self.clock;
+        let Some(win) = self.win_mut(self.front) else {
+            return false;
+        };
+        let Some(one) = win.editor() else {
+            return false;
+        };
+        act(one, clock);
+        win.edited();
+        true
     }
 
     fn typed(&mut self, text: &str) {
+        if self.edits(|one, clock| text.encode_utf16().for_each(|unit| one.unit(clock, unit))) {
+            return;
+        }
         let Some(win) = self.win_mut(self.front) else {
             return;
         };
@@ -861,6 +898,12 @@ impl Stage {
             return;
         }
         if self.browses(front, &combo) {
+            return;
+        }
+        let lines = self.win(front).is_some_and(Win::several);
+        let mut known = false;
+        self.edits(|one, clock| known = one.key(clock, &combo, lines));
+        if known {
             return;
         }
         let notepad = self.win(front).is_some_and(|w| w.told.exe == "notepad.exe");
@@ -953,6 +996,7 @@ impl Stage {
             row.focused = n == next;
         }
         win.chosen = Some((0, usize::MAX));
+        self.edits(|one, clock| one.select(clock, 0, usize::MAX));
     }
 
     pub fn chosen(&mut self, part: Option<(usize, usize)>) {
@@ -980,8 +1024,9 @@ impl Stage {
                 Event::Button { which, up: true } => self.let_go(which),
                 Event::Wheel { notches, .. } => self.rolled(notches),
                 Event::Letter { unit, up: false } => {
-                    let text = String::from_utf16_lossy(&[unit]);
-                    self.typed(&text);
+                    if !self.edits(|one, clock| one.unit(clock, unit)) {
+                        self.typed(&String::from_utf16_lossy(&[unit]));
+                    }
                 }
                 Event::Letter { .. } => {}
                 Event::Key { code, up: true, .. } => {

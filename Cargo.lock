@@ -1271,8 +1271,10 @@ name = "xenode-hands"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "sha2",
  "windows",
  "windows-future",
+ "xenode-fixtures",
  "xenode-mind",
  "xenode-py",
  "xenode-screen",
@@ -1394,6 +1396,7 @@ dependencies = [
  "xenode-agent",
  "xenode-hands",
  "xenode-home",
+ "xenode-memory",
  "xenode-mind",
  "xenode-py",
  "xenode-theatre",

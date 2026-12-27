@@ -244,9 +244,8 @@ impl Line for Control {
         yes == Some(true) && !self.stopped()
     }
 
-    fn word(&self, name: &str) -> String {
-        let word = self.state().replies.remove(name);
-        word.map_or(String::new(), |word| text(&word, "text"))
+    fn message(&self, name: &str) -> Option<Value> {
+        self.state().replies.remove(name)
     }
 }
 
