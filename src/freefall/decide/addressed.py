@@ -33,7 +33,8 @@ Speech meant for a person is ignored even when it starts like a request:
 When unsure the line is ignored: in the voice pipeline a false accept starts
 a task nobody asked for, a miss only asks the user to say it again. Each
 sentence is read on its own and the best one counts, so "I'm late. Message
-Alex that I'm running late." is a request.
+Alex that I'm running late." is a request. A file or site name with a dot in
+it ("report.pdf", "github.com") is one thing on the computer, not two sentences.
 """
 
 from __future__ import annotations
@@ -227,6 +228,19 @@ CHAT = frozenset(
 # ("Pause it, please", "Open it, quickly").
 NOT_A_NAME = FILLERS | COMPUTER_WORDS | frozenset({"too", "thank", "now", "again", "though", "later"})
 
+# A file or site by its name ("report.pdf", "news.example.co.uk"): its dots end
+# no sentence. Common endings only: "it", "now" and "do" are top-level domains
+# too, and "late.Do" is two sentences that lost their space.
+_FILE_NAME = re.compile(
+    r"(?<![\w.@-])\w[\w-]*(?:\.[\w-]+)*\.(?:pdf|txt|md|csv|rtf|docx?|xlsx?|pptx?|png|jpe?g|gif|svg|heic|"
+    r"mp3|mp4|m4a|wav|mov|mkv|zip|dmg|exe|py|js|ts|json|html|css)(?![\w@-]|\.\w)",
+    re.I,
+)
+_SITE_NAME = re.compile(
+    r"(?<![\w.@-])\w[\w-]*(?:\.[\w-]+)*\.(?:com|org|net|edu|gov|io|ai|dev|app|co|uk|de|fr|es|eu|ca|au|jp|br)"
+    r"(?![\w@-]|\.\w)",
+    re.I,
+)
 _SENTENCE = re.compile(r"[^.?!;]+")
 # Words in any script, so "Ольга, close the window" keeps its name.
 _WORD = re.compile(r"[^\W_]+(?:'[^\W_]+)?|,")
@@ -311,6 +325,7 @@ def _sentence(words: list[str]) -> float:
 def addressed(text: str) -> float:
     """P(an English transcript is a request to the computer), from its form."""
     text = text.replace("\u2019", "'").replace("\u2018", "'")
+    text = _SITE_NAME.sub("website", _FILE_NAME.sub("file", text))
     best = None
     for s in _SENTENCE.findall(text):
         words = _WORD.findall(s.lower())

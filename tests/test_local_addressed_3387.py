@@ -136,6 +136,41 @@ def test_requests_are_heard(text):
     assert p(text) >= FINAL
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Open report.pdf",
+        "Open github.com",
+        "Go to amazon.com.",
+        "Can you open github.com?",
+        "Go to https://news.example.co.uk/today",
+        "Send budget.xlsx to Anna",
+        "Fix main.py",
+        "Open résumé.docx, please",
+        "I'm late. Open notes.txt",
+    ],
+)
+def test_a_file_or_site_name_is_one_thing_on_the_computer(text):
+    # The dot inside the name used to end the sentence: "Open report" and "pdf".
+    assert p(text) >= FINAL
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I bought it on amazon.com yesterday.",
+        "James, open report.pdf",
+        "Open report.pdf, James",
+        "Check out github.com",  # what people say to each other
+        "Rename notes.txt before you upload it",  # "you" is the listener
+        "Open the oven.Do it now",  # no space after a full stop: not a site
+        "Turn the oven to 2.5",
+    ],
+)
+def test_a_dotted_name_alone_does_not_make_a_request(text):
+    assert p(text) < FINAL
+
+
 def test_other_languages_keep_their_request_verbs():
     assert p("abre una pestaña nueva") >= FINAL
     assert p("打开一个新标签页") >= FINAL
@@ -146,6 +181,6 @@ def test_long_input_stays_fast():
     import time
 
     t0 = time.perf_counter()
-    for text in ("," * 160_000, "um " * 50_000, "open the page and " * 9_000):
+    for text in ("," * 160_000, "um " * 50_000, "open the page and " * 9_000, "open " + "a." * 80_000):
         p(text)
     assert time.perf_counter() - t0 < 2.0
