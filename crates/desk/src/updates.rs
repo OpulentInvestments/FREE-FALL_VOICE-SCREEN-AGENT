@@ -3,12 +3,12 @@
 //!
 //! The Python app had no updates. What is signed, checked and started is in the crate for that.
 
-use crate::{Desk, world::Found};
+use crate::{Desk, own::exact, world::Found};
 use chrono::{Days, NaiveDate};
 use serde_json::{Value, json};
 use std::path::PathBuf;
-use xenode_mind::mind::bare;
-use xenode_py::re;
+use xenode_mind::called::Called;
+use xenode_py::Re;
 use xenode_update::{Newest, No, Version};
 
 /// Seconds after the start, and then between two looks.
@@ -46,7 +46,7 @@ fn keep(name: &str, value: Value) {
 }
 
 /// Whether the app itself is meant, and not another program or Windows.
-fn wish(key: &str) -> bool {
+fn wish(text: &str, called: &Called) -> bool {
     const APP: &str = r"(?:freefall|yourself|you)";
     let all = [
         format!(r"update (?:freefall|yourself)(?: now)?"),
@@ -56,12 +56,16 @@ fn wish(key: &str) -> bool {
         ),
         format!(r"(?:get|install) the (?:update|new version|newest version) (?:of|for) {APP}"),
     ];
-    re::Re::of(&format!("(?:please )?(?:{})", all.join("|")), "").is(key)
+    let way = Re::of(
+        &format!("(?:please )?(?:{})(?: please)?", all.join("|")),
+        "",
+    );
+    way.is(&exact(text, called))
 }
 
 impl Desk {
     /// From now on it looks for new versions, when somebody has set where they are.
-    pub(crate) fn updates_begin(&mut self) {
+    pub fn updates_begin(&mut self) {
         self.updates_told();
         if self.world.newest().is_some() {
             self.alarm("updates", FIRST, Desk::updates_daily);
@@ -95,7 +99,7 @@ impl Desk {
 
     /// Whether this phrase asked for a new version of the app.
     pub(crate) fn updates_hear(&mut self, text: &str) -> bool {
-        if !wish(&bare(text)) || self.world.newest().is_none() {
+        if !wish(text, &self.called) || self.world.newest().is_none() {
             return false;
         }
         if self.updates.busy {
@@ -245,7 +249,7 @@ mod tests {
             "Install the new version of Freefall",
             "Are there any updates for you?",
         ] {
-            assert!(wish(&bare(meant)), "{meant}");
+            assert!(wish(meant, &Called::new("Ada")), "{meant}");
         }
         for other in [
             "Check for updates",
@@ -255,7 +259,7 @@ mod tests {
             "Update Freefall in my list of apps",
             "Is there a new version of the contract?",
         ] {
-            assert!(!wish(&bare(other)), "{other}");
+            assert!(!wish(other, &Called::new("Ada")), "{other}");
         }
     }
 }

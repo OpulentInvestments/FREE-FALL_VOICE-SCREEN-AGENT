@@ -7,6 +7,7 @@ use common::Life;
 use serde_json::json;
 use std::collections::VecDeque;
 use xenode_desk::world::Found;
+use xenode_task::worker::Told;
 use xenode_update::{Newest, No};
 
 fn version(number: &str) -> Found {
@@ -27,8 +28,19 @@ fn life(found: Option<Found>) -> Life {
         "cloud_endpoints": {"local": "http://127.0.0.1:9/v1"},
     }));
     finds(&life, found);
-    life.desk.begin();
+    // Only this part of the app has a clock here: with all of them a day would take minutes
+    life.desk.updates_begin();
     life
+}
+
+/// The task process has ended.
+fn ends(life: &mut Life) {
+    let number = life.desk.tasks.job.as_ref().expect("a task").number;
+    let over = Told::Ended {
+        code: 1,
+        reported: false,
+    };
+    life.desk.task_told(number, over);
 }
 
 fn finds(life: &Life, found: Option<Found>) {
@@ -122,6 +134,7 @@ fn it_waits_for_a_quiet_moment() {
     life.wait(200.0);
     assert_eq!(question(&life), "", "a task runs");
     life.desk.stop_task();
+    ends(&mut life);
     life.wait(100.0);
     assert_ne!(question(&life), "");
     // A task that was begun after the yes is not broken off either
@@ -131,6 +144,7 @@ fn it_waits_for_a_quiet_moment() {
     life.wait(30.0);
     assert_eq!(installed(&life), Vec::<String>::new());
     life.desk.stop_task();
+    ends(&mut life);
     life.wait(100.0);
     assert_eq!(installed(&life), ["other.exe 0.2.0"]);
 }
@@ -209,7 +223,7 @@ fn afterwards_it_says_which_one_it_is() {
     ] {
         let mut life = Life::new(json!({"onboarded": true}));
         life.write("updates.json", &json!({"from": from}).to_string());
-        life.desk.begin();
+        life.desk.updates_begin();
         life.wait(2.0);
         assert!(life.told().contains(&told), "{}", life.told());
         // Only once

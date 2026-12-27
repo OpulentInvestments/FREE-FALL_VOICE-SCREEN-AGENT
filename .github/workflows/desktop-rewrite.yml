@@ -28,9 +28,14 @@ jobs:
       # Only the tool that packs the installer. No web page belongs to the app
       - run: npm ci
       - name: Build the installer
-        run: npm run tauri build -- --target x86_64-pc-windows-msvc -- --locked
+        run: npm run pack
+      - name: Install it, start it, renew it and remove it
+        shell: pwsh
+        run: |
+          $env:XENODE_INSTALLER = (Get-Item target/pack/release/bundle/nsis/*-setup.exe).FullName
+          cargo test --locked -p xenode-desktop --test installed -- --nocapture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: xenode-ease-windows-x64
-          path: target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          path: target/pack/release/bundle/nsis/*.exe
           if-no-files-found: error
