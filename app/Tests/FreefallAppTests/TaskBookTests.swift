@@ -199,6 +199,8 @@ private func step(_ id: String, _ line: String) -> Step {
                                      status: .failed, ok: false, via: "pid-events",
                                      error: "type_unverified: expected \"\(secret)\""),
                                 step("c_4", "click 10 10"),
+                                Step(id: "c_5", line: "click 2 2", text: "Clicked", status: .failed, ok: false,
+                                     via: "ax-press", error: "type_unverified: expected \"\(secret)\""),
                             ])
     let data = try #require(HistoryStore.encoded([record], session: "s"))
     let saved = String(decoding: data, as: UTF8.self)
@@ -209,6 +211,7 @@ private func step(_ id: String, _ line: String) -> Step {
         "type_unverified",
         "type_unverified: expected \"[typed 14 chars]\"",
         nil,
+        "type_unverified: expected \"[typed 14 chars]\"",
     ])
 }
 

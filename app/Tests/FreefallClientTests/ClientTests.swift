@@ -1649,6 +1649,39 @@ import Testing
 
     // MARK: Background type verification and re-focus fallback
 
+    @Test func backgroundTypeIntoElementVerifiesPidFallbackDelivery() {
+        final class DroppingPoster: EventPoster {
+            var value = "Draft: "
+            var posts = 0
+            func post(_ e: OSEvent, to target: PostTarget) throws { posts += 1 }
+        }
+        let poster = DroppingPoster()
+        let ex = Executor(mode: .background, poster: poster)
+        ex.resolveOpen = { _ in .app(path: "/tmp/FixtureApp.app") }
+        ex.performOpen = { _, _ in nil }
+        ex.runningPID = { _ in 42 }
+        ex.typesIntoSecureField = { false }
+        ex.serviceFileWindows = { _ in [] }
+        #expect(ex.execute(.open(target: "FixtureApp"), mapping: nil).ok)
+        ex.isAccessibilityTrusted = { true }
+        ex.fallbackTypeTimeout = { _ in 0.02 }
+        ex.axTypeSleep = { _ in }
+        let field = Executor.AXTextField(
+            readValue: { poster.value },
+            isSettable: { _ in false },
+            set: { _, _ in false }
+        )
+        ex.backgroundField = { _ in field }
+        let out = ex.typeIntoElement(
+            "Hi", pid: 42, mapping: nil, focus: { true }, axInsert: { nil },
+            clickCenter: { Issue.record("no click in background"); return ExecOutcome(ok: true, via: "stub") })
+        // The AX insert failed and the PID events were dropped: type #N must
+        // still verify delivery through the fallback, never return a false ok.
+        #expect(!out.ok && out.error == "type_not_delivered" && out.via == "pid-events")
+        #expect(ex.preferAX)
+        #expect(poster.posts == 1)
+    }
+
     @Test func backgroundTypeFallbackVerifiesTheFieldReceivedTheText() {
         final class TypingPoster: EventPoster {
             var value: String?
@@ -1828,6 +1861,63 @@ import Testing
         #expect(Executor.didAXInsertFuzzy("cafe", before: "Draft: ", after: "Draft: caf\u{00E9}"))
     }
 
+    @Test func backgroundTypeVerificationNeverFuzzesNumericText() {
+        #expect(!Executor.fuzzyContentMatches(text: "1234", candidate: "1235"))
+        #expect(!Executor.didAXInsertFuzzy("1234", before: "", after: "1235"))
+        #expect(!Executor.didAXInsert("1234", before: "", after: "1235", requireCountIncrease: true))
+
+        final class CorruptedNumberPoster: EventPoster {
+            var value = ""
+            func post(_ e: OSEvent, to target: PostTarget) throws { value = "1235" }
+        }
+        let poster = CorruptedNumberPoster()
+        let ex = Executor(mode: .background, poster: poster)
+        ex.isAccessibilityTrusted = { true }
+        ex.fallbackTypeTimeout = { _ in 0.02 }
+        ex.axTypeSleep = { _ in }
+        let field = Executor.AXTextField(
+            readValue: { poster.value },
+            isSettable: { _ in false },
+            set: { _, _ in false }
+        )
+        let out = ex.backgroundTypeFallback("1234", planned: [OSEvent(.unicode, text: "1234")],
+                                            pid: 42, field: field)
+        #expect(!out.ok && out.error == "type_not_delivered" && out.via == "pid-events")
+    }
+
+    @Test func fuzzyContentMatchesRequiresIdenticalDecimalDigitsInMixedText() {
+        #expect(!Executor.fuzzyContentMatches(text: "INV-1234", candidate: "INV-1235"))
+        #expect(!Executor.fuzzyContentMatches(text: "inv-1234", candidate: "inv-1235"))
+        #expect(Executor.fuzzyContentMatches(text: "café 2026", candidate: "cafe 2026"))
+        #expect(!Executor.didAXInsertFuzzy("INV-1234", before: "", after: "INV-1235"))
+        #expect(Executor.didAXInsertFuzzy("inv-1234", before: "", after: "INV-1234"))
+
+        final class CorruptInvoicePoster: EventPoster {
+            var value = ""
+            let after: String
+            init(_ after: String) { self.after = after }
+            func post(_ e: OSEvent, to target: PostTarget) throws { value = after }
+        }
+        func delivered(_ text: String, after: String) -> ExecOutcome {
+            let poster = CorruptInvoicePoster(after)
+            let ex = Executor(mode: .background, poster: poster)
+            ex.isAccessibilityTrusted = { true }
+            ex.fallbackTypeTimeout = { _ in 0.05 }
+            ex.axTypeSleep = { _ in }
+            let field = Executor.AXTextField(
+                readValue: { poster.value },
+                isSettable: { _ in false },
+                set: { _, _ in false }
+            )
+            return ex.backgroundTypeFallback(text, planned: [OSEvent(.unicode, text: text)],
+                                             pid: 42, field: field)
+        }
+        let corrupted = delivered("INV-1234", after: "INV-1235")
+        #expect(!corrupted.ok && corrupted.error == "type_not_delivered" && corrupted.via == "pid-events")
+        let recased = delivered("inv-1234", after: "INV-1234")
+        #expect(recased.ok && recased.observed["value"] == "INV-1234")
+    }
+
     @Test func backgroundTypeVerificationScalesTimeoutWithTextLengthAndExitsOnFirstMatch() {
         #expect(Executor.backgroundTypeTimeout(forLength: 0) == 0.5)
         #expect(abs(Executor.backgroundTypeTimeout(forLength: 50) - 1.0) < 0.0001)
@@ -1975,6 +2065,150 @@ import Testing
         let axOut = ex.axType("b", field: axField, planned: [])
         #expect(axOut?.ok == true && axOut?.via == "ax-value")
         #expect(axOut?.observed["value"]?.count == 200)
+    }
+
+    @Test func selectionReplacementRejectsPreExistingTextAsProof() {
+        // Field "10" with "1" selected and "0" typed: a broken readback of
+        // "20" matches the pre-existing trailing "0" but is not "00".
+        let selection = NSRange(location: 0, length: 1)
+        #expect(!Executor.didAXInsertVerbatim("0", before: "10", after: "20", requireCountIncrease: false,
+                                              beforeRange: selection))
+        #expect(Executor.didAXInsertVerbatim("0", before: "10", after: "00", requireCountIncrease: false,
+                                             beforeRange: selection))
+
+        let ex = Executor(mode: .background, poster: RecordingPoster())
+        ex.axTypeSettleTimeout = 0.02
+        ex.axTypeSleep = { _ in }
+        let broken = AXSelectionFixture("10", range: selection)
+        broken.onSet = { fixture, _ in
+            fixture.value = "20"
+            fixture.range = NSRange(location: 1, length: 0)
+        }
+        let axOut = ex.axType("0", field: broken.field, planned: [])
+        #expect(axOut?.ok == false && axOut?.error == "type_unverified" && axOut?.via == "ax-insert")
+        #expect(axOut?.observed["value"] == "20")
+
+        final class CorruptSelectionPoster: EventPoster {
+            var posted = false
+            func post(_ e: OSEvent, to target: PostTarget) throws { posted = true }
+        }
+        let poster = CorruptSelectionPoster()
+        let bg = Executor(mode: .background, poster: poster)
+        bg.isAccessibilityTrusted = { true }
+        bg.fallbackTypeTimeout = { _ in 0.02 }
+        bg.axTypeSleep = { _ in }
+        let field = Executor.AXTextField(
+            readValue: { poster.posted ? "20" : "10" },
+            isSettable: { _ in false },
+            set: { _, _ in false },
+            readRange: { selection }
+        )
+        let bgOut = bg.backgroundTypeFallback("0", planned: [OSEvent(.unicode, text: "0")],
+                                              pid: 42, field: field)
+        #expect(!bgOut.ok && bgOut.error == "type_not_delivered" && bgOut.via == "pid-events")
+    }
+
+    @Test func selectionReplacementFuzzyGuardPreservesUnselectedSurroundings() {
+        let selection = NSRange(location: 0, length: 3)
+        #expect(!Executor.didAXInsertFuzzy("cat", before: "old tail", after: "Cat", beforeRange: selection))
+        #expect(Executor.didAXInsertFuzzy("cat", before: "old tail", after: "Cat tail", beforeRange: selection))
+        // Unselected suffix already containing the typed text must still allow fuzzy replacement.
+        #expect(Executor.didAXInsertFuzzy("cat", before: "old cat", after: "Cat cat", beforeRange: selection))
+        // Zero-length caret must preserve all existing text and reject wrong caret positions.
+        #expect(!Executor.didAXInsertFuzzy("cat", before: "old tail", after: "Cat",
+                                           beforeRange: NSRange(location: 0, length: 0)))
+        #expect(!Executor.didAXInsertVerbatim("05", before: "10", after: "0510", requireCountIncrease: true,
+                                              beforeRange: NSRange(location: 2, length: 0)))
+        // Interior caret inserting duplicate text must succeed even when occurrence count is unchanged.
+        #expect(Executor.didAXInsertVerbatim("10", before: "10", after: "1100", requireCountIncrease: true,
+                                             beforeRange: NSRange(location: 1, length: 0)))
+        #expect(Executor.didAXInsertVerbatim("10", before: "10", after: "1100", requireCountIncrease: true))
+
+        final class SelectionPoster: EventPoster {
+            var value = "old tail"
+            let after: String
+            init(_ after: String) { self.after = after }
+            func post(_ e: OSEvent, to target: PostTarget) throws { value = after }
+        }
+        for (after, accept) in [("Cat", false), ("Cat tail", true)] {
+            let poster = SelectionPoster(after)
+            let ex = Executor(mode: .background, poster: poster)
+            ex.isAccessibilityTrusted = { true }
+            ex.fallbackTypeTimeout = { _ in 0.02 }
+            ex.axTypeSleep = { _ in }
+            let field = Executor.AXTextField(
+                readValue: { poster.value },
+                isSettable: { _ in false },
+                set: { _, _ in false },
+                readRange: { selection }
+            )
+            let out = ex.backgroundTypeFallback("cat", planned: [OSEvent(.unicode, text: "cat")],
+                                                pid: 42, field: field)
+            if accept {
+                #expect(out.ok && out.via == "pid-events" && out.observed["value"] == "Cat tail")
+            } else {
+                #expect(!out.ok && out.error == "type_not_delivered" && out.via == "pid-events")
+            }
+        }
+    }
+
+    @Test func partialDeliveryOverlapIsRejectedOnAXInsertAndBackgroundFallback() {
+        final class DeliveryPoster: EventPoster {
+            var value = "10"
+            let after: String
+            init(_ after: String) { self.after = after }
+            func post(_ e: OSEvent, to target: PostTarget) throws { value = after }
+        }
+
+        let caret = NSRange(location: 2, length: 0)
+        for range in [caret, nil] as [NSRange?] {
+            for delivered in ["105", "1005"] {
+                let accept = delivered == "1005"
+
+                let ex = Executor(mode: .background, poster: RecordingPoster())
+                ex.axTypeSettleTimeout = 0.02
+                ex.axTypeSleep = { _ in }
+                var wrote = false
+                let axField = Executor.AXTextField(
+                    readValue: { wrote ? delivered : "10" },
+                    isSettable: { $0 == kAXSelectedTextAttribute },
+                    set: { attr, _ in
+                        guard attr == kAXSelectedTextAttribute else { return false }
+                        wrote = true
+                        return true
+                    },
+                    readRange: { range }
+                )
+                let axOut = ex.axType("05", field: axField, planned: [])
+                if accept {
+                    #expect(axOut?.ok == true && axOut?.via == "ax-insert")
+                    #expect(axOut?.observed["value"] == "1005")
+                } else {
+                    #expect(axOut?.ok == false && axOut?.error == "type_unverified" && axOut?.via == "ax-insert")
+                    #expect(axOut?.observed["value"] == "105")
+                }
+
+                let poster = DeliveryPoster(delivered)
+                let bg = Executor(mode: .background, poster: poster)
+                bg.isAccessibilityTrusted = { true }
+                bg.fallbackTypeTimeout = { _ in 0.02 }
+                bg.axTypeSleep = { _ in }
+                let bgField = Executor.AXTextField(
+                    readValue: { poster.value },
+                    isSettable: { _ in false },
+                    set: { _, _ in false },
+                    readRange: { range }
+                )
+                let bgOut = bg.backgroundTypeFallback("05", planned: [OSEvent(.unicode, text: "05")],
+                                                      pid: 42, field: bgField)
+                if accept {
+                    #expect(bgOut.ok && bgOut.via == "pid-events")
+                    #expect(bgOut.observed["value"] == "1005")
+                } else {
+                    #expect(!bgOut.ok && bgOut.error == "type_not_delivered" && bgOut.via == "pid-events")
+                }
+            }
+        }
     }
 
     @Test func backgroundTypeFallbackAcceptsSelectionReplacement() {
@@ -2757,6 +2991,26 @@ import Testing
                                      appType: { Issue.record("app type path should not be used"); return nil })
         #expect(out?.ok == true && out?.via == "ax-value")
         #expect(value == "aXb" && range == NSRange(location: 2, length: 0))
+
+        // The default field path (no injected field) builds the wrapper with
+        // the element's app so `isFocused` follows AX focus, never `app: nil`.
+        let app = AXNode(AXUIElementCreateApplication(90_102))
+        let defaultField = ex.elementTextField(node, app)
+        #expect(defaultField.application.map { CFEqual($0.element, app.element) } == true)
+        #expect(Executor.AXTextField(node).application == nil)
+        #expect(!Executor.AXTextField(node).isFocused())
+        var captured: (AXNode, AXNode)?
+        ex.elementTextField = { capturedNode, capturedApp in
+            captured = (capturedNode, capturedApp)
+            return field
+        }
+        let defaulted = ex.elementAXInsert("Y", node: node, app: app, isText: true, focusedNode: true,
+                                           fieldFocus: { Issue.record("app field focus should not be used"); return .blocked },
+                                           appType: { Issue.record("app type path should not be used"); return nil })
+        #expect(defaulted?.ok == true && defaulted?.via == "ax-value")
+        #expect(captured.map { CFEqual($0.0.element, node.element) } == true)
+        #expect(captured.map { CFEqual($0.1.element, app.element) } == true)
+        #expect(value == "aXYb" && range == NSRange(location: 3, length: 0))
     }
 
     @Test func axTextFieldUsesFocusedElementComparison() {
@@ -2765,6 +3019,9 @@ import Testing
         #expect(Executor.AXTextField(node, focusedElement: { node }).isFocused())
         #expect(!Executor.AXTextField(node, focusedElement: { other }).isFocused())
         #expect(!Executor.AXTextField(node, focusedElement: { nil }).isFocused())
+        let app = AXNode(AXUIElementCreateApplication(90_103))
+        #expect(Executor.AXTextField(node, app: app).application.map { CFEqual($0.element, app.element) } == true)
+        #expect(!Executor.AXTextField(node).isFocused())
     }
 
     @Test func didReplaceSameTextSelectionChecksExactCaretAndNormalization() {
