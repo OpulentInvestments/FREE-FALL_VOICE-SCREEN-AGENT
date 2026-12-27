@@ -734,6 +734,9 @@ fn a_conversation_goes_like_in_python() {
             for (name, value) in &stands {
                 // The buttons for yes and no go away with the answer. In Python that takes up to half a second
                 let answered = name == "field" && value == "ask" && now[name] != "ask";
+                if name == "field" && life.desk.closing {
+                    continue; // the app is about to go
+                }
                 if answered && stands["question"].is_null() && stands["confirms"].is_null() {
                     continue;
                 }

@@ -696,9 +696,7 @@ impl Life {
                 break;
             }
             // No clock wakes anybody too early
-            if next > self.desk.now {
-                self.desk.now = next + 1e-7;
-            }
+            self.desk.now = self.desk.now.max(next + 1e-7);
         }
         self.desk.now = self.desk.now.max(end);
     }

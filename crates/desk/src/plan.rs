@@ -8,7 +8,7 @@ use crate::{Desk, tasks::Way, world::Thought};
 use serde_json::{Map, Value, json};
 use std::{collections::VecDeque, sync::LazyLock};
 use xenode_glass::look::Mood;
-use xenode_hands::fault::caught;
+use xenode_hands::{fault::caught, world::World as Screen};
 use xenode_lines::listed::numbers;
 use xenode_mind::{
     intent::{self, read_only},
@@ -257,6 +257,17 @@ fn text<'a>(value: &'a Value, name: &str) -> &'a str {
 
 fn yes(value: &Value) -> bool {
     value.as_bool() == Some(true)
+}
+
+/// Tell the player something, or ask it what is playing.
+fn music(screen: &dyn Screen, action: &str) -> Result<String, String> {
+    if action != "what" {
+        return screen.player(action);
+    }
+    let all = screen
+        .playing()
+        .map_err(|_| "I cannot see what is playing.")?;
+    Ok(xenode_hands::sound::now_playing(&all))
 }
 
 impl Desk {
@@ -680,7 +691,7 @@ impl Desk {
             if step.kind == "volume" {
                 screen.volume(&step.arg)
             } else {
-                screen.player(&step.arg)
+                music(&*screen, &step.arg)
             }
         };
         self.aside(Box::new(work), |desk, came: Result<String, String>| {
@@ -1696,8 +1707,11 @@ impl Desk {
             && sent.len() > heard as usize
         {
             // Said in the moment in which it ended
-            let (missed, spoken) = (sent[heard as usize..].join(" "), self.plan.spoken);
-            self.after(0.0, move |desk| desk.hear(&missed, spoken));
+            let missed = sent[heard as usize..].join(" ");
+            self.after(0.0, move |desk| {
+                let spoken = desk.plan.spoken;
+                desk.hear(&missed, spoken);
+            });
         }
         if status == "done" && yes(&outcome["drawn"]) {
             // What is on the screen now is the answer
@@ -1876,15 +1890,7 @@ impl Desk {
             .step(id)
             .map_or(String::new(), |step| step.what.arg.clone());
         let (screen, asks) = (self.world.screen(), arg == "what");
-        let work = move || {
-            if arg == "what" {
-                let all = screen
-                    .playing()
-                    .map_err(|_| "I cannot see what is playing.")?;
-                return Ok(xenode_hands::sound::now_playing(&all));
-            }
-            screen.player(&arg)
-        };
+        let work = move || music(&*screen, &arg);
         self.quietly(id, Box::new(work), asks);
     }
 

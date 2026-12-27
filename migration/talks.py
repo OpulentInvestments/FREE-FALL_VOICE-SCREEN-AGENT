@@ -770,7 +770,8 @@ def do(d, step):
         field.entry.setText(args[0])
         field.send()
     elif what == "escape":  # while they type
-        d.pill.field.eventFilter(d.pill.field.entry, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+        if d.pill.field.shape == "open":  # else no key gets there
+            d.pill.field.eventFilter(d.pill.field.entry, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
     elif what == "elsewhere":  # they click somewhere else
         now.typing = False
         d.pill.field.eventFilter(d.pill.field.entry, QFocusEvent(QEvent.FocusOut))
