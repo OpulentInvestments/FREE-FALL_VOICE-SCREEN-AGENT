@@ -1,12 +1,13 @@
 """Which ways of the Python app no recorded piece takes: every `if`, `and`, `or` and loop that always went the same way, and every line that never ran.
 
-    PYTHON -B migration/unseen.py play ROOT theatre.dll eyes seen-eyes.json              once for each file with pieces
+    PYTHON -B migration/unseen.py play ROOT theatre.dll eyes seen-eyes.json              once for each file with pieces, or eyes:0/4 for a part
     PYTHON -B migration/unseen.py tell ROOT eyes.py,agent.py seen-eyes.json seen-more.json …
 
 PYTHON is the bundled one (3.13). The first plays the pieces of one file and notes the ways, the second tells what is left.
 """
 
 import dis
+import importlib
 import json
 import runpy
 import sys
@@ -22,7 +23,20 @@ def key(code):
 
 def play(root, dll, name, out):
     folder = str((Path(root) / "ffdrive").resolve()).lower()
-    ours, seen, ran = {}, {}, {}
+    ours, seen, ran, often = {}, {}, {}, {}
+    name, _, part = name.partition(":")
+    nth, _, parts = part.partition("/")
+    sys.path.insert(0, str(HERE))
+    pieces = importlib.import_module("plays." + name)
+    every = pieces.all
+
+    def some():
+        for one in every()[int(nth or 0) :: int(parts or 1)]:
+            often.clear()
+            sys.monitoring.restart_events()
+            yield one
+
+    pieces.all = some
     watch = sys.monitoring
     watch.use_tool_id(3, "unseen")
 
@@ -37,7 +51,8 @@ def play(root, dll, name, out):
             return watch.DISABLE
         ways = seen.setdefault((code, at), set())
         ways.add(to)
-        return watch.DISABLE if len(ways) > 1 else None
+        times = often[code, at] = often.get((code, at), 0) + 1
+        return watch.DISABLE if len(ways) > 1 or times > 300 else None  # enough of it for this piece
 
     def line(code, number):
         if file(code):
