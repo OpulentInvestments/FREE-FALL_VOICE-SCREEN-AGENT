@@ -4,7 +4,7 @@ import SwiftUI
 /// answered, newest at the bottom, while the session lasts. Settings > Buddy
 /// ("Keep what was said and answered on screen") turns it off.
 struct ConversationLogView: View {
-    let model: BuddyModel
+    @ObservedObject var model: BuddyModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
