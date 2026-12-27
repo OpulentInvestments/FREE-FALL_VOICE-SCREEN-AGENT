@@ -339,6 +339,7 @@ async def until_frame(s, seq):
 def click_with_table_change(
     script,
     *,
+    verb="click",
     task="open search results",
     background=True,
     decider=None,
@@ -361,7 +362,7 @@ def click_with_table_change(
     extra_frame_after=False,
     failed_followup=False,
 ):
-    """Background `click` whose frame pixels do not change while an element
+    """Background action whose frame pixels do not change while an element
     table update arrives before the acknowledgement (public #3394)."""
     from test_brain import DISPLAY, _live
     from test_elements import RESULT, payload
@@ -375,6 +376,12 @@ def click_with_table_change(
         verify_done=verify_done,
         max_turns=max_turns,
     )
+
+    async def approve(_cmd, _verdict):
+        return True
+
+    if verb in ("press", "el_press"):
+        brain.gate.confirm = approve
     if failed_followup:
         brain.stops_on_refused_line = False
     if saw_meta:
@@ -389,8 +396,10 @@ def click_with_table_change(
     async def execute(cmd, frame):
         if failed_followup and cmd.verb == "type":
             return ExecResult(cmd, posted_t=brain.clock.now() + 0.1, posted_client_t=None, error="type failed")
-        res = await original(cmd, frame)
-        if cmd.verb == "click":
+        # The local executor cannot press element IDs. Simulate the client's ack.
+        res = ExecResult(cmd) if cmd.verb == "el_press" else await original(cmd, frame)
+        if cmd.verb == verb:
+            assert res.error is None
             t = brain.clock.now()
             if push_frame:
                 fmeta = dict(meta) if meta is not None else ({"captured": captured} if captured is not None else {})
@@ -419,17 +428,69 @@ def test_background_table_change_before_ack_lets_verifier_decide():
 
 
 @pytest.mark.parametrize("appears", [False, True], ids=["disappears", "appears"])
-def test_background_unrelated_toast_stays_refused(appears):
-    from test_elements import RESULT
+@pytest.mark.parametrize(
+    ("line", "verb"),
+    [
+        ("click 746 519", "click"),
+        ("press return", "press"),
+        ("press cmd+return", "press"),
+        ("press #2", "el_press"),
+        ("press #3", "el_press"),
+    ],
+)
+def test_background_unrelated_toast_stays_refused(monkeypatch, appears, line, verb):
+    from test_elements import RESULT, SEARCH, SEND
 
-    toast = dict(RESULT, n=9, id="toast", value="Previous results cleared", y=120)
+    as_brain_host(monkeypatch, "macos")
+    sending = line in ("press cmd+return", "press #3")
+    rows = (RESULT, SEND if sending else SEARCH)
+    toast = dict(RESULT, n=9, id="toast", value="Invoice sent" if sending else "Previous results cleared", y=120)
     result, planner, _ = click_with_table_change(
-        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
-        before_els=(RESULT,) if appears else (RESULT, toast),
-        after_els=(RESULT, toast) if appears else (RESULT,),
+        [f'{line}\ndone "opened"\n', 'done "already open"\n'],
+        verb=verb,
+        task="send the invoice" if sending else "open search results",
+        before_els=rows if appears else (*rows, toast),
+        after_els=(*rows, toast) if appears else rows,
     )
     assert len(planner.calls) == 2 and result.status == "done" and result.summary == "already open"
-    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+    assert f"No visible screen change after {line}" in planner.calls[1]["messages"][1].content
+
+
+@pytest.mark.parametrize(("line", "verb"), [("click 746 519", "click"), ("press #2", "el_press")])
+@pytest.mark.parametrize("prefix", ["", "Search history "])
+def test_background_unrelated_search_history_change_stays_refused(monkeypatch, line, verb, prefix):
+    from test_elements import RESULT, SEARCH
+
+    as_brain_host(monkeypatch, "macos")
+    history = dict(RESULT, n=9, id="search-history", title="Search history", value=f"{prefix}2", y=120)
+    result, planner, _ = click_with_table_change(
+        [f'{line}\ndone "opened"\n', 'done "already open"\n'],
+        verb=verb,
+        before_els=(RESULT, SEARCH, history),
+        after_els=(RESULT, SEARCH, dict(history, value=f"{prefix}3")),
+    )
+    assert len(planner.calls) == 2 and result.status == "done" and result.summary == "already open"
+    assert f"No visible screen change after {line}" in planner.calls[1]["messages"][1].content
+
+
+@pytest.mark.parametrize(("line", "verb"), [("press return", "press"), ("press #2", "el_press")])
+def test_background_press_with_related_value_change_lets_verifier_decide(monkeypatch, line, verb):
+    from test_elements import RESULT, SEARCH
+
+    as_brain_host(monkeypatch, "macos")
+    rows = (SEARCH, RESULT)
+    updated = (
+        (dict(SEARCH, value="submitted"), RESULT) if verb == "el_press" else (SEARCH, dict(RESULT, value="3 results"))
+    )
+    result, planner, decider = click_with_table_change(
+        [f'{line}\ndone "opened"\n', 'done "already open"\n'],
+        verb=verb,
+        before_els=rows,
+        after_els=updated,
+    )
+    assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
+    value = "submitted" if verb == "el_press" else "3 results"
+    assert any(value in call.get("text", "") for call in decider.calls if call.get("questions") == ["step_done"])
 
 
 def test_background_table_change_with_legacy_jpeg_lets_verifier_decide():

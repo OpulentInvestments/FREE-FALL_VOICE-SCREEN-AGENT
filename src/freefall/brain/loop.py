@@ -5556,7 +5556,7 @@ class Brain:
 
 
 # Non-glue task words for matching a background element-table change; unlike
-# table_proof.SKIP this keeps "search" and "results".
+# table_proof.SKIP this keeps result words.
 _TABLE_NOISE_WORDS = frozenset(
     "a an the and or then also now please just into in on onto of for to from with by at it its "
     "this that these those my me i you your our there here up down open click press tap hit go "
@@ -5576,9 +5576,8 @@ def _table_terms(text: str) -> set[str]:
 
 
 def _relevant_table_change(before_els: dict[int, dict], after_els: dict[int, dict], cmd: Command, task: str) -> bool:
-    """True when `after_els` changes semantically (ignoring rect shifts and
-    element numbers), beyond HH:MM clock ticks, on a row tied to `task` or
-    the element `cmd` acted on."""
+    """True when an existing named row changes value and its name matches
+    the target element or its new value matches the task's outcome."""
 
     def row_key(el: dict) -> tuple:
         row = {key: el.get(key) for key in table_proof.ROW_KEYS}
@@ -5590,17 +5589,15 @@ def _relevant_table_change(before_els: dict[int, dict], after_els: dict[int, dic
 
     old_c = Counter(row_key(el) for el in before_els.values())
     new_c = Counter(row_key(el) for el in after_els.values())
-    added, removed = (new_c - old_c).keys(), (old_c - new_c).keys()
-    if cmd.verb in ("click", "double"):
-        # A coordinate click needs a new value on an existing named row.
-        # Match all fields except value so a toast appearing or expiring cannot count.
-        previous = {row[:5] + row[6:] for row in removed if any(row[1:5])}
-        changed = {row for row in added if row[:5] + row[6:] in previous}
-    else:
-        changed = added | removed
-    el = cmd.args.get("element")
-    terms = _table_terms(task) | (_table_terms(" ".join(element_names(el))) if isinstance(el, dict) else set())
-    return bool(terms) and any(_table_terms(" ".join(str(x or "") for x in s[1:6])) & terms for s in changed)
+    # Match all fields except value so a toast appearing or expiring cannot count.
+    previous = {row[:5] + row[6:] for row in old_c - new_c if any(row[1:5])}
+    changed = [row for row in new_c - old_c if row[:5] + row[6:] in previous]
+    if el := command_element(cmd):
+        names = {name.casefold() for name in element_names(el)}
+        return any(names.intersection(name.casefold() for name in row[1:5] if name) for row in changed)
+    # A result value can come from a sibling row. Match it against outcome words.
+    terms = _table_terms(task) - table_proof.STEP_VERBS
+    return any(_table_terms(row[5] or "") & terms for row in changed)
 
 
 def timing_table(timings: list[ActionTiming]) -> str:
