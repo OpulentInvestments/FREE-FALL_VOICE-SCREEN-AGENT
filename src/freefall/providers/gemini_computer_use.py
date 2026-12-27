@@ -264,8 +264,16 @@ def action_to_lines(
             lines.append("press delete")
         text = data.get("text")
         if isinstance(text, str) and text:
-            for idx in range(0, len(text), MAX_TYPE_CHARS):
-                lines.append(f"type {quote_arg(text[idx : idx + MAX_TYPE_CHARS])}")
+            # Keep a CRLF pair in one chunk: quote_arg encodes each chunk on its own,
+            # so a split pair would type two newlines instead of one (issue #3301).
+            idx = 0
+            n = len(text)
+            while idx < n:
+                end = min(idx + MAX_TYPE_CHARS, n)
+                if end < n and text[end - 1] == "\r" and text[end] == "\n":
+                    end -= 1
+                lines.append(f"type {quote_arg(text[idx:end])}")
+                idx = end
         if data.get("press_enter"):
             lines.append("press return")
         if not lines:
