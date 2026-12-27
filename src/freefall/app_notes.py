@@ -133,6 +133,29 @@ def _kept(lines: Any) -> list[str]:
     return kept[:MAX_LINES]
 
 
+def _shown(raw: dict[str, Any]) -> dict[str, list[str]]:
+    """What a reader shows for the apps table `raw`: the caps applied. The
+    file can be edited by hand, so it may hold more apps than MAX_APPS, more
+    notes than MAX_LINES, and entries `_check_app` or `_check_line` refuses.
+
+    The write path asks this too. A note the file keeps but no reader shows
+    never reaches the model, so `add` refuses one rather than reporting a
+    success the user cannot see.
+    """
+    out: dict[str, list[str]] = {}
+    for name, lines in raw.items():
+        if len(out) >= MAX_APPS:
+            continue
+        try:
+            name = _check_app(name)
+        except AppNotesError:
+            continue
+        kept = _kept(lines)
+        if kept:
+            out[name] = kept
+    return out
+
+
 def _one_of_each(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """`json` keeps the last of two equal keys and drops the first without a
     word. In this file that is a silent loss of notes, and the write path
@@ -177,19 +200,7 @@ class AppNotes:
 
     def _read(self) -> dict[str, list[str]]:
         """The stored notes; raises AppNotesError when the file is unreadable."""
-        # The file can be edited by hand: keep only what the caps allow.
-        out: dict[str, list[str]] = {}
-        for name, lines in self._load().items():
-            if len(out) >= MAX_APPS:
-                continue
-            try:
-                name = _check_app(name)
-            except AppNotesError:
-                continue
-            kept = _kept(lines)
-            if kept:
-                out[name] = kept
-        return out
+        return _shown(self._load())
 
     def _stored(self) -> dict[str, Any]:
         """Every app in the file as it is written, including what `_read`
@@ -279,8 +290,6 @@ class AppNotes:
             notes = self._stored()
             stored = next((a for a in notes if app_key(a) == app_key(app)), None)
             if stored is None:
-                if len(notes) >= MAX_APPS:
-                    raise AppNotesError(f"notes are kept for at most {MAX_APPS} apps; remove one first")
                 stored, notes[app] = app, []
             if not isinstance(notes[stored], list):
                 raise AppNotesError(f"{stored} in {self.path} is not a list of notes; fix or remove it")
@@ -288,7 +297,18 @@ class AppNotes:
                 # Exact text only (case counts). Two equal notes add nothing,
                 # and a list that names one note twice confuses the screen.
                 raise AppNotesError(f"{stored} already has that note")
-            if len(notes[stored]) >= MAX_LINES:
+            # The caps count what a reader shows, not what the file holds: the
+            # file may keep a hand-edited entry that no reader shows, and such
+            # an entry must neither be deleted nor counted against the user.
+            # So ask the only question that matters, would this note reach the
+            # model, by applying it to a copy and reading that copy back. An
+            # add that would not show is refused rather than reported as saved.
+            would = {k: list(v) if isinstance(v, list) else v for k, v in notes.items()}
+            would[stored].append(line)
+            after = _shown(would)
+            if stored not in after:
+                raise AppNotesError(f"notes are kept for at most {MAX_APPS} apps; remove one first")
+            if line not in after[stored]:
                 raise AppNotesError(f"{stored} already has {MAX_LINES} notes; remove some first")
             notes[stored].append(line)
             self._write(notes)

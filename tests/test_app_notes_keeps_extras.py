@@ -64,6 +64,60 @@ def test_the_caps_still_refuse_a_new_app_and_a_sixth_note(crowded) -> None:
     assert len(_apps(crowded)) == MAX_APPS + 5  # the refusals wrote nothing
 
 
+# Review on the pull request found that keeping the extras had made `add`
+# report a success the user could never see: a note added to an app past
+# MAX_APPS was written and returned, while no reader showed it. The caps now
+# count what a reader shows rather than what the file holds, which answers that
+# and makes the refusals match what the user can see.
+
+
+def test_adding_to_an_app_past_the_app_cap_is_refused_rather_than_silently_unused(crowded) -> None:
+    notes = AppNotes(crowded)
+    before = _apps(crowded)
+    assert notes.for_app("App12") is None, "App12 is past the cap, so no reader shows it"
+
+    with pytest.raises(AppNotesError, match=f"at most {MAX_APPS} apps"):
+        notes.add("App12", "a note that would never be read")
+
+    assert notes.for_app("App12") is None
+    assert _apps(crowded) == before, "a refused add writes nothing at all"
+
+
+def test_the_note_cap_counts_the_notes_a_reader_shows(tmp_path) -> None:
+    # Five entries on disk, three of them readable. `notes` shows three, so a
+    # fourth is allowed, and the two the reader drops stay on disk untouched.
+    path = _file(tmp_path, {"Mail": ["ok", None, "  sp  ", 5, "two"]})
+    notes = AppNotes(path)
+    assert notes.all()["Mail"] == ["ok", "sp", "two"]
+
+    stored, shown = notes.add("Mail", "new")
+    assert (stored, shown) == ("Mail", ["ok", "sp", "two", "new"])
+    assert _apps(path)["Mail"] == ["ok", None, "  sp  ", 5, "two", "new"]
+
+
+def test_the_app_cap_counts_the_apps_a_reader_shows(tmp_path) -> None:
+    # Nine readable apps and one entry that is not a list. A reader shows nine,
+    # so a tenth is allowed, and the unreadable entry is neither counted nor
+    # deleted.
+    apps = {f"App{i}": [f"note {i}"] for i in range(1, MAX_APPS)}
+    apps["Broken"] = "not a list"
+    path = _file(tmp_path, apps)
+    notes = AppNotes(path)
+    assert len(notes.all()) == MAX_APPS - 1
+
+    notes.add("App10", "new")
+    assert notes.for_app("App10") == ("App10", ["new"])
+    assert _apps(path)["Broken"] == "not a list"
+
+
+def test_a_note_the_cap_would_hide_is_refused_with_the_note_message(tmp_path) -> None:
+    # At MAX_LINES readable notes the refusal names the notes, not the apps,
+    # so the user is told which cap they met.
+    path = _file(tmp_path, {"Mail": [f"note {j}" for j in range(MAX_LINES)]})
+    with pytest.raises(AppNotesError, match=f"already has {MAX_LINES} notes"):
+        AppNotes(path).add("Mail", "one more")
+
+
 def test_the_read_path_still_trims(crowded) -> None:
     # What the planner sees is unchanged: the caps are a read-side rule.
     n = AppNotes(crowded)
