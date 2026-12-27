@@ -1,0 +1,291 @@
+[
+  {
+    "op": "list",
+    "args": [],
+    "value": {},
+    "file": null
+  },
+  {
+    "op": "add",
+    "args": [
+      " Mail.exe ",
+      " Sign with Sam. "
+    ],
+    "value": [
+      "Mail.exe",
+      [
+        "Sign with Sam."
+      ]
+    ],
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam."
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "mail.app",
+      "Keep it brief."
+    ],
+    "value": [
+      "Mail.exe",
+      [
+        "Sign with Sam.",
+        "Keep it brief."
+      ]
+    ],
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "mail",
+      "Keep it brief."
+    ],
+    "error": "Mail.exe already has that note",
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "Mailspring",
+      "Separate note."
+    ],
+    "value": [
+      "Mailspring",
+      [
+        "Separate note."
+      ]
+    ],
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "Notepad",
+      "Unicode: café, தமிழ், 東京"
+    ],
+    "value": [
+      "Notepad",
+      [
+        "Unicode: café, தமிழ், 東京"
+      ]
+    ],
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ],
+        "Notepad": [
+          "Unicode: café, தமிழ், 東京"
+        ]
+      }
+    }
+  },
+  {
+    "op": "lookup",
+    "args": [
+      " Mail "
+    ],
+    "value": [
+      "Mail.exe",
+      [
+        "Sign with Sam.",
+        "Keep it brief."
+      ]
+    ],
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ],
+        "Notepad": [
+          "Unicode: café, தமிழ், 東京"
+        ]
+      }
+    }
+  },
+  {
+    "op": "lookup",
+    "args": [
+      "Mail beta"
+    ],
+    "value": null,
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ],
+        "Notepad": [
+          "Unicode: café, தமிழ், 東京"
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "Editor",
+      "Line 1\nLine 2"
+    ],
+    "error": "a note is one line of plain text",
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ],
+        "Notepad": [
+          "Unicode: café, தமிழ், 東京"
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "Editor",
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "error": "a note is at most 200 characters",
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ],
+        "Notepad": [
+          "Unicode: café, தமிழ், 東京"
+        ]
+      }
+    }
+  },
+  {
+    "op": "add",
+    "args": [
+      "",
+      "text"
+    ],
+    "error": "app name is empty",
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ],
+        "Notepad": [
+          "Unicode: café, தமிழ், 東京"
+        ]
+      }
+    }
+  },
+  {
+    "op": "remove",
+    "args": [
+      "notepad.exe"
+    ],
+    "value": "Notepad",
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ]
+      }
+    }
+  },
+  {
+    "op": "remove",
+    "args": [
+      "missing"
+    ],
+    "value": null,
+    "file": {
+      "version": 1,
+      "apps": {
+        "Mail.exe": [
+          "Sign with Sam.",
+          "Keep it brief."
+        ],
+        "Mailspring": [
+          "Separate note."
+        ]
+      }
+    }
+  },
+  {
+    "op": "clear",
+    "args": [],
+    "value": null,
+    "file": null
+  },
+  {
+    "op": "list",
+    "args": [],
+    "value": {},
+    "file": null
+  }
+]

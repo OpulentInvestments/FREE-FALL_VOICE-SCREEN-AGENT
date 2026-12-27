@@ -1,0 +1,98 @@
+# Xenode Ease Windows rewrite
+
+Baseline: `python-final` at `2f6a5c8444f10b2ba8e6f3a5b477111a828541c9`. The existing implementations remain available while their replacements are verified. This branch is a migration in progress.
+
+## Audit and source index
+
+[The source inventory](migration/inventory.json) indexes every baseline tracked path, documented workflow heading, Python runtime declaration, launcher candidate, CLI option, environment variable, literal route, and Python background worker creation site found in the baseline. The inventory is static. Dynamic routes, plugins, usage by external consumers, and sites called through reflection remain review items. File presence or the absence of direct references is insufficient evidence for deletion.
+
+| Area | Baseline implementation and entry points | Intended boundary |
+| --- | --- | --- |
+| Windows tray | `windows-local/Start.bat`, `XenodeEase.pyw`, `ffdesk/main.py`; tray, command field, status pill, captions, overlay, onboarding, AI model, General, Memory, Voice, Safety, About, sign-in, confirmation, dictation, diagnostics | Tauri tray and React screens; capture protection, system hotkeys, and native overlays owned by Rust |
+| Windows workers | `ffdesk/runtime.py`, `plan.py`, `continuous.py`, `watch.py`, `ffdrive/host.py`, `cloud_worker.py`, local/remote/live ASR workers, Piper, `PanelHost.ps1`, `PanelBrain.py`, `Approve.py` | Rust task coordinator, process supervision, worker cancellation and typed UI events |
+| CLI and protocol | `xenode-ease`, `python -m xenode_ease`, native Windows/Linux clients, macOS menu app, loopback brain, MCP and speech service | Retain external CLI commands and protocol endpoints. Replace old UI-only JSON lines with Tauri commands and events |
+| Build and support | Test benches, package scripts, signed updates, source installer, docs site, GitHub workflows | Keep fixture evidence and support contracts until replaced; Windows x64 NSIS is the target |
+| Non-Windows implementations | `app/`, `clients/linux/`, `scripts/build_dmg.sh`, Linux AppImage and Homebrew packaging | Review genuinely platform-specific behavior for Windows equivalents before removing packaging and old UI |
+
+### External contracts
+
+- CLI entry points are `run`, `doctor`, `models`, `replay`, `bench` (including `live`), `serve`, `speech-model`, `mcp`, `update check|download`, and `notes list|add|remove|clear`. Preserve flags, exit codes and machine-readable outputs. The native clients expose their own task, connect, probe and bench entry points. The inventory locates argument declarations and launcher sources.
+- Brain WebSocket `/v1/session` defaults to loopback port 8765. Its [versioned schema](protocol/xenode-ease-protocol.v1.json) is the normative envelope and binary JPEG/PCM contract. Keep Windows owner-only control descriptor plus the JSON request/response shape in `server/__init__.py`. Local tokens and owner-proof domain labels must continue to interoperate.
+- MCP uses stdio or loopback streamable HTTP (`/mcp`) and exposes run task, task status, tasks, act, point, decide, stop, and set mode. Keep the names, arguments, results and consent behavior. Windows speech service exposes `GET /`, `GET /health` and authenticated WebSocket `/hear` with binary audio and numbered partial/final replies in `windows-local/server/ear.py`.
+- Input/output files include `xenode-ease.toml`, `xenode-ease.env`, `desk-settings.json`, `profiles.json`, model catalogs and picks, `app-notes.json` version 1, personal memory/word lists, encrypted vault, logs and benchmark JSONL, WAV fixtures, routines and release metadata. Preserve real user files and keep Windows Credential Manager/DPAPI data in their current security boundary. Configuration sources, direct env references and paths are indexed with their source locations.
+- `tasks.sqlite` declares `tasks(id,title,status,created,updated)`, `notes(id,task_id,text,created)`, and `history(id,task_id,session,kind,text,created)`. The task states are active/queued/done, times are REAL epoch seconds, IDs are integer primary keys, and `notes_by_task` indexes the notes relation. Keep the schema and ID precision at client boundaries; validate older schemas before applying any migration.
+- Per-app notes store `{"version":1,"apps":{"App":["text"]}}`, in file insertion order. A missing version means version 1. The original CLI also returns `ok/error/app/apps/enabled`. Storage parity does not complete CLI or prompt integration.
+- Keep frame rounding, clamping, and wide integer behavior covered by the existing command/event parity fixtures. Inventory each arithmetic path before changing representation. Use explicit ties-to-even, checked arithmetic and Euclidean operations where the baseline requires them. No inference about Decimal or timezone parity is made without fixtures.
+
+### Dependency mapping
+
+These are candidates for the ports, with build and platform-only packages mapped to the owning tool or Windows API. No runtime Python exception has been approved.
+
+| Python dependencies | Rust or build replacement |
+| --- | --- |
+| `mcp` | `rmcp`, with explicit schema parity checks |
+| `anyio`, `uvicorn`, `starlette`, `sse-starlette`, `python-multipart` | `tokio`, `axum`, `tower-http`, `multer` |
+| `httpx`, `httpcore`, `h11`, `httpx-sse`, `websockets`, `python-socks`, `certifi`, `idna` | `reqwest`, `hyper`, `eventsource-stream`, `tokio-tungstenite`, SOCKS connector support, `rustls-native-certs`, `idna` |
+| `pydantic`, `pydantic-core`, `pydantic-settings`, `attrs`, `annotated-types`, `typing-inspection`, `typing-extensions` | typed Rust structs, `serde`, `validator`, `toml`, Rust type system |
+| `jsonschema`, `jsonschema-specifications`, `referencing`, `rpds-py` | `jsonschema` and its reference resolver; verify validation output |
+| `cryptography`, `pyjwt`, `msgpack`, `python-dotenv` | established `ring`/RustCrypto libraries, `jsonwebtoken`, `rmp-serde`, `dotenvy` |
+| `pywin32`, `mss`, `pillow`, `sounddevice`, `PySide6` | `windows`, native Windows capture, `image`, `cpal`/WASAPI, Tauri/React |
+| `pyobjc-core` and Cocoa, Quartz, ScreenCaptureKit, ApplicationServices, AVFoundation, CoreMedia, CoreAudio and CoreText bindings | Windows UI Automation, Graphics Capture, DWM, WASAPI, Media Foundation, SAPI and Tauri; platform-specific behavior needs review |
+| `onnx-asr`, `onnxruntime`, `numpy`, `flatbuffers`, `protobuf`, `sympy`, `mpmath` | `ort`, `ndarray`, `flatbuffers`, `prost`, model export or tested numeric kernels |
+| `transcribe-cpp`, `transcribe-cpp-native`, `piper-tts` | verified C/C++ binding or ONNX deployment at the same model settings |
+| `cffi`, `pycparser`, `click`, `packaging`, `setuptools` | `windows`/FFI and `bindgen`, `clap`, `semver`, Cargo |
+| `coloredlogs`, `humanfriendly` | `tracing-subscriber` and typed locale-aware formatting |
+| `pytest`, `iniconfig`, `pluggy`, `pygments`, `coverage` | Cargo tests, Vitest, and `cargo-llvm-cov` |
+
+### Cleanup decisions
+
+- **No runtime feature removed.** The two old UI surfaces, non-Windows launchers, and native support tools still have documented callers or existing packaging/CI references. They will be removed after equivalent behavior is verified or their platform-only status is reviewed.
+- The Rust command parser, protocol codec, safety rules, and Windows native client already exist under `clients/`. Reuse these as reference implementations instead of adding a second version. Existing Python-versus-Rust fixtures and active integrations show they cannot yet replace the entire brain.
+- The potential duplicates (three native shell clients, multiple provider streams, OCR/accessibility capture and multiple speech workers) serve different contracts today. No dependency is marked unused solely from the static scan. No user data, model, vault or database is removed.
+
+## Feature checklist
+
+`Done` means implemented at the named boundary. `Verified` means the listed behavior passed its captured fixture or contract check. A partial screen does not verify the underlying full workflow.
+
+| Feature | Target | Status |
+| --- | --- | --- |
+| Single-line command validation, normalization and structured rejection | Rust core, command preview screen | Not started |
+| Contextual element IDs and streaming planner parser | Existing Rust lines crate integrated with task state | Not started |
+| Local per-app notes CRUD, limits, matching and v1 file format | Rust core and notes screen | Not started |
+| Legacy per-app notes import without overwriting the source | Rust core and app-data setup | Not started |
+| Notes CLI and scoped prompt integration | Rust CLI and planner | Not started |
+| Windows installer, build workflow, resizing, system themes and navigation | Tauri/React, NSIS | Not started |
+| First-run checks, walkthrough, provider choice and consent | Onboarding screen and Rust permission state | Not started |
+| Text command entry, task plan, results, stop and resume | Task screen, commands and progress events | Not started |
+| Tray, shortcuts, hidden status pill, target companion and captions | Tauri and Windows native surfaces | Not started |
+| Dry-run planning and explain-only Guide | Rust planner and preview | Not started |
+| Background and Drive execution, takeover, Esc twice, stale target checks | Windows Rust execution and safety | Not started |
+| Instant commands, repeats, app/window/browser/media shortcuts | Rust local intent and dispatch | Not started |
+| Visible window/screen capture, monitor mapping and frame filtering | Windows capture workers | Not started |
+| Window selection, UI Automation, private scope, secure-desktop guards | Native Windows boundary | Not started |
+| Provider configuration, discovery, validation and local endpoints | Rust adapters and AI model settings | Not started |
+| Codex sign-in, provider bridge and local/cloud planning | Rust coordinator and sign-in UI | Not started |
+| Model decision and completion verification, retries and fallback | Rust decision layer | Not started |
+| Named destination disclosure and consent | Rust policy plus consent screen | Not started |
+| Sensitive text/audio handling, password and OTP entry, Windows vault | Windows Credential Manager and private flows | Not started |
+| Reminder memory, preferences, aliases, spoken words and saved routines | Rust stores and Memory UI | Not started |
+| Microphone permission, device switching, mute, push-to-talk | Windows audio and Voice screen | Not started |
+| Continuous listening, wake/sleep phrases, multilingual ASR and dictation | Cancellable speech workers | Not started |
+| Local/hosted speech, streamed partials, echo cancellation and VAD | Rust audio and inference | Not started |
+| Full-duplex live voice, interruption, speech replies and playback | Rust live session and audio workers | Not started |
+| On-device model install, selection and removal | Model store and Voice settings | Not started |
+| Visual pointing, drawing, labels and accessibility readout | Overlay and native canvas | Not started |
+| Research, documents, messages, handoff and chess | Rust workflows and task UI | Not started |
+| Active/queued/history tasks and SQLite persistence | Rust state, storage, and history screen | Not started |
+| Diagnostics, individual clocks, replay, local benchmarks and logs | Diagnostics and compatible CLI | Not started |
+| Automatic updates, signature checks, staging, restart and recovery | Rust updater and About screen | Not started |
+| Loopback brain WebSocket, owner control and media framing | Rust service and protocol layer | Not started |
+| External MCP tools and speech service | Rust services | Not started |
+| Remaining CLI commands and native launch flags | Rust CLI and Windows launch settings | Not started |
+| Remaining data, preferences and credential migration | Rust stores, Windows app-data and credential APIs | Not started |
+
+## Baseline and fixtures
+
+The baseline suite was started on Linux with temporary test data. Windows-native GUI, WASAPI, Credential Manager, registry and real installer checks require Windows. The first captured fixtures use synthetic inputs and the actual pre-rewrite command parser and notes store. No provider keys or paid inference were used. See [fixtures](migration/fixtures).
+
+Known migration issues: Linux has no Windows GUI or native NSIS runtime in this workspace. Existing background-worker and service integrations need verified Windows replacements before deleting their launch paths. No external behavior bug was changed during the audit.

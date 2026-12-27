@@ -1,0 +1,312 @@
+[
+  {
+    "input": "click 130 250",
+    "expected": {
+      "verb": "click",
+      "args": {
+        "x": 130,
+        "y": 250,
+        "button": "left",
+        "count": 1
+      },
+      "raw": "click 130 250",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "double_click 1 2",
+    "expected": {
+      "verb": "double",
+      "args": {
+        "x": 1,
+        "y": 2
+      },
+      "raw": "double_click 1 2",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "rightclick 19 40",
+    "expected": {
+      "verb": "click",
+      "args": {
+        "x": 19,
+        "y": 40,
+        "button": "right",
+        "count": 1
+      },
+      "raw": "rightclick 19 40",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "scroll 640 360 0 -480",
+    "expected": {
+      "verb": "scroll",
+      "args": {
+        "x": 640,
+        "y": 360,
+        "dx": 0,
+        "dy": -480
+      },
+      "raw": "scroll 640 360 0 -480",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "press ctrl+shift+tab",
+    "expected": {
+      "verb": "press",
+      "args": {
+        "keys": [
+          "control",
+          "shift",
+          "tab"
+        ]
+      },
+      "raw": "press ctrl+shift+tab",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "press delete",
+    "expected": {
+      "verb": "press",
+      "args": {
+        "keys": [
+          "forwarddelete"
+        ]
+      },
+      "raw": "press delete",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "press nonsense",
+    "expected": {
+      "rejected": true,
+      "raw": "press nonsense",
+      "index": 1,
+      "reason": "unknown key in 'nonsense'"
+    }
+  },
+  {
+    "input": "hold shift",
+    "expected": {
+      "verb": "hold",
+      "args": {
+        "key": "shift",
+        "modifier": true
+      },
+      "raw": "hold shift",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "release shift",
+    "expected": {
+      "verb": "release",
+      "args": {
+        "key": "shift",
+        "modifier": true
+      },
+      "raw": "release shift",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "wait 0.5",
+    "expected": {
+      "verb": "wait",
+      "args": {
+        "ms": 0
+      },
+      "raw": "wait 0.5",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "drag 10 20 90 110",
+    "expected": {
+      "verb": "drag",
+      "args": {
+        "x1": 10,
+        "y1": 20,
+        "x2": 90,
+        "y2": 110
+      },
+      "raw": "drag 10 20 90 110",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "open \"https://example.invalid/study\"",
+    "expected": {
+      "verb": "open",
+      "args": {
+        "text": "https://example.invalid/study"
+      },
+      "raw": "open \"https://example.invalid/study\"",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "open \"file:///C:/Users/Public\"",
+    "expected": {
+      "rejected": true,
+      "raw": "open \"file:///C:/Users/Public\"",
+      "index": 1,
+      "reason": "open_scheme_refused: use an HTTP or HTTPS link or a mailto draft"
+    }
+  },
+  {
+    "input": "type \"Café 東京 👋\"",
+    "expected": {
+      "verb": "type",
+      "args": {
+        "text": "Café 東京 👋"
+      },
+      "raw": "type \"Café 東京 👋\"",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "click -20 -5",
+    "expected": {
+      "rejected": true,
+      "raw": "click -20 -5",
+      "index": 1,
+      "reason": "point -20,-5 outside screenshot"
+    }
+  },
+  {
+    "input": "drag 1 2",
+    "expected": {
+      "rejected": true,
+      "raw": "drag 1 2",
+      "index": 1,
+      "reason": "drag needs X1 Y1 X2 Y2"
+    }
+  },
+  {
+    "input": "type #17 \"nobody\"",
+    "expected": {
+      "rejected": true,
+      "raw": "type #17 \"nobody\"",
+      "index": 1,
+      "reason": "no element table this turn; use coordinates"
+    }
+  },
+  {
+    "input": "say \"hello\"",
+    "expected": {
+      "verb": "say",
+      "args": {
+        "text": "hello"
+      },
+      "raw": "say \"hello\"",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "note \"Keep the draft\"",
+    "expected": {
+      "verb": "note",
+      "args": {
+        "text": "Keep the draft"
+      },
+      "raw": "note \"Keep the draft\"",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "done \"Finished\"",
+    "expected": {
+      "verb": "done",
+      "args": {
+        "text": "Finished"
+      },
+      "raw": "done \"Finished\"",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "box 20 40 60 80 \"Example\"",
+    "expected": {
+      "verb": "box",
+      "args": {
+        "x": 20,
+        "y": 40,
+        "w": 60,
+        "h": 80,
+        "label": "Example"
+      },
+      "raw": "box 20 40 60 80 \"Example\"",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "copy 1 2 3 4",
+    "expected": {
+      "rejected": true,
+      "raw": "copy 1 2 3 4",
+      "index": 1,
+      "reason": "copy needs W and H of at least 8"
+    }
+  },
+  {
+    "input": "inspect 12.5 19.5 200 240",
+    "expected": {
+      "verb": "inspect",
+      "args": {
+        "x": 12,
+        "y": 20,
+        "w": 200,
+        "h": 240
+      },
+      "raw": "inspect 12.5 19.5 200 240",
+      "index": 1,
+      "source": null
+    }
+  },
+  {
+    "input": "go to the inbox",
+    "expected": null
+  },
+  {
+    "input": "# comment",
+    "expected": null
+  },
+  {
+    "input": "",
+    "expected": null
+  },
+  {
+    "input": "open \"Notes\"",
+    "expected": {
+      "verb": "open",
+      "args": {
+        "text": "Notes"
+      },
+      "raw": "open \"Notes\"",
+      "index": 1,
+      "source": null
+    }
+  }
+]
