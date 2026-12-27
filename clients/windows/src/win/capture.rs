@@ -11,9 +11,6 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use xenode_ease_client_core::backend::{Capture, Frame};
-use xenode_ease_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
-use xenode_ease_client_core::protocol::DisplayInfo;
 use windows::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
@@ -33,6 +30,9 @@ use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDe
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::{BOOL, Interface};
+use xenode_ease_client_core::backend::{Capture, Frame};
+use xenode_ease_client_core::privacy::{CapturePlan, TargetBinding, WindowInfo};
+use xenode_ease_client_core::protocol::DisplayInfo;
 
 use super::jpeg::Jpeg;
 use super::probe;

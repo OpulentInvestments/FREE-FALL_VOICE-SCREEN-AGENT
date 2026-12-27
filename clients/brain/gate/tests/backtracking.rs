@@ -9,9 +9,9 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+use serde_json::Value;
 use xenode_ease_gate::agent::{agent_search, starts_xenode_ease_agent};
 use xenode_ease_gate::deny::{deny_text, normalize_for_deny, windows_asks, windows_deny_text};
-use serde_json::Value;
 
 /// Below this a timing is mostly noise, so growth is not judged on it.
 const FLOOR_MS: f64 = 0.5;

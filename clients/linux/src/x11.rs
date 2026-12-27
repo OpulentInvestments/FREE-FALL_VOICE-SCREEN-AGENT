@@ -11,10 +11,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
-use xenode_ease_client_core::backend::{Capture, Frame, Input};
-use xenode_ease_client_core::plan::PlannedEvent;
-use xenode_ease_client_core::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
-use xenode_ease_client_core::protocol::{DisplayInfo, Mode};
 use x11rb::connection::{Connection, RequestConnection};
 use x11rb::protocol::Event;
 use x11rb::protocol::composite::{self, ConnectionExt as _};
@@ -27,6 +23,10 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
+use xenode_ease_client_core::backend::{Capture, Frame, Input};
+use xenode_ease_client_core::plan::PlannedEvent;
+use xenode_ease_client_core::privacy::{CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
+use xenode_ease_client_core::protocol::{DisplayInfo, Mode};
 
 use crate::input::{self, Op};
 use crate::keysyms;

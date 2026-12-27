@@ -245,9 +245,19 @@ mod tests {
     fn every_line_break_starts_a_command_and_continues_with_a_backslash() {
         for &brk in LINE_BREAKS {
             let next = format!("cd ~{brk}xenode-ease run --live --yes-live --text hi");
-            assert_eq!(starts_xenode_ease_agent(&next), Some(Action::Deny), "U+{:04X}", brk as u32);
+            assert_eq!(
+                starts_xenode_ease_agent(&next),
+                Some(Action::Deny),
+                "U+{:04X}",
+                brk as u32
+            );
             let cont = format!("xenode-ease run --live \\{brk}--yes-live --text hi");
-            assert_eq!(starts_xenode_ease_agent(&cont), Some(Action::Deny), "U+{:04X}", brk as u32);
+            assert_eq!(
+                starts_xenode_ease_agent(&cont),
+                Some(Action::Deny),
+                "U+{:04X}",
+                brk as u32
+            );
         }
         assert_eq!(
             starts_xenode_ease_agent("xenode-ease run --live \\\r\n--yes-live --text hi"),

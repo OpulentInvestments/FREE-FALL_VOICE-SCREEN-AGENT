@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use serde_json::Value;
 use xenode_ease_client_core::backend::{Accessibility, AxAction, Capture, Input};
 use xenode_ease_client_core::plan::PlannedEvent;
 use xenode_ease_client_core::privacy::{CaptureScope, ProcessProbe, TargetBinding, element_table, plan_capture};
@@ -25,7 +26,6 @@ use xenode_ease_linux::ax::AtspiAx;
 use xenode_ease_linux::monitor::ChannelMonitor;
 use xenode_ease_linux::proc::ProcProbe;
 use xenode_ease_linux::x11::{X11, X11Capture, XTestInput, start_monitor};
-use serde_json::Value;
 
 fn enabled() -> bool {
     if std::env::var("XENODE_EASE_LINUX_E2E").as_deref() == Ok("1") {

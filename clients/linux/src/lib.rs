@@ -456,10 +456,10 @@ mod tests {
 
     #[test]
     fn a_dry_run_without_a_stop_monitor_keeps_running() {
+        use std::time::Duration;
         use xenode_ease_client_core::safety::Decision;
         use xenode_ease_client_core::transport::{Transport, mem_pair};
         use xenode_ease_client_core::{Client, ClientConfig};
-        use std::time::Duration;
 
         // Wayland without GlobalShortcuts, or a cancelled bind dialog: no monitor.
         for mode in [Mode::DryRun, Mode::Guide] {
