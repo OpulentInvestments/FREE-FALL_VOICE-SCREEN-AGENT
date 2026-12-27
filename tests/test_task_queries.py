@@ -91,3 +91,37 @@ def test_failed_history_insert_rolls_back_the_task_change(tmp_path, operation):
 
     with closing(TaskStore(path)) as store:
         assert store.list() == before
+
+
+PASTED = "Fill this form with my resume\n\nRESUME\n" + "experience " * 400
+
+
+def test_summary_keeps_each_task_to_one_short_line(tmp_path):
+    with closing(TaskStore(tmp_path / "tasks.sqlite")) as store:
+        current = store.add(PASTED, activate=True)
+        old = store.add("\n" + PASTED)
+        wide = store.add("word " * 40)
+        first, second, third = store.summary(current=PASTED).splitlines()
+        assert first == f"#{current.id} [active] Fill this form with my resume..."
+        assert second == f"#{old.id} [queued] Fill this form with my resume..."
+        title = third.removeprefix(f"#{wide.id} [queued] ")
+        assert title.startswith("word word") and title.endswith("...") and len(title) <= 80
+
+
+def test_summary_shows_an_active_task_whole_when_the_prompt_has_another_text(tmp_path):
+    # After `task activate` the Task line still holds the request the run began
+    # with, so a cut title would hide what the active task asks for.
+    with closing(TaskStore(tmp_path / "tasks.sqlite")) as store:
+        older = store.add(PASTED)
+        store.add("new job", activate=True)
+        assert "experience" not in store.summary(current="new job")
+        store.activate(older.id)
+        assert f"#{older.id} [active] {PASTED}" in store.summary(current="new job")
+
+
+def test_summary_keeps_every_unfinished_task_resumable(tmp_path):
+    # Unfinished requests stay listed on purpose (#3034): none is dropped.
+    with closing(TaskStore(tmp_path / "tasks.sqlite")) as store:
+        tasks = [store.add(f"task {i}\n" + PASTED) for i in range(30)]
+        lines = store.summary(current=tasks[0].title).splitlines()
+        assert lines == [f"#{t.id} [{t.status}] task {i}..." for i, t in enumerate(tasks)]

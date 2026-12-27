@@ -3299,7 +3299,7 @@ class Brain:
             confirmed=self._planner_history(),
             confirmed_names=self._names_in_history(),
             feedback=self.feedback,
-            tasks_summary=self.tasks.summary(),
+            tasks_summary=self.tasks.summary(current=self.task),
             notes=self.tasks.notes(a.id) if a and a.status != "done" else [],  # notes(None) includes every task
             transcript=self.transcript,
             cursor_px=cursor_px,

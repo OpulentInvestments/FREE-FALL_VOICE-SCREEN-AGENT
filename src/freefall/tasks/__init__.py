@@ -44,6 +44,15 @@ class Task:
     status: str
 
 
+def _short(title: str, width: int) -> str:
+    """The first line of a title, at most `width` characters; "..." when cut."""
+    first, *rest = title.strip().split("\n", 1)
+    first = " ".join(first.split())
+    if len(first) <= width and not rest:
+        return first
+    return first[: width - 3].rstrip() + "..."
+
+
 class TaskStore:
     """`next_id`: where new task ids come from. The brain's Hub passes one
     counter to every app session, so a task id is never reused while the
@@ -194,6 +203,20 @@ class TaskStore:
             (task_id, self.session, kind, text, time.time()),
         )
 
-    def summary(self) -> str:
+    def summary(self, current: str = "", width: int = 80) -> str:
+        """Every unfinished task, one short line each, so any of them can still
+        be resumed by its id. Whole titles used to be sent every turn: typed
+        tasks that paste a long text (a resume, a document) and were left
+        unfinished filled the prompt with it.
+
+        `current` is the text already in full on the prompt's Task line. An
+        active task with another text (the planner ran `task activate`) is
+        shown whole, since nothing else in the prompt says what it asks."""
         rows = self.db.execute("SELECT id, title, status FROM tasks WHERE status!='done' ORDER BY id")
-        return "\n".join(f"#{task_id} [{status}] {title}" for task_id, title, status in rows) or "none"
+        return (
+            "\n".join(
+                f"#{i} [{status}] {title if status == 'active' and title != current else _short(title, width)}"
+                for i, title, status in rows
+            )
+            or "none"
+        )
