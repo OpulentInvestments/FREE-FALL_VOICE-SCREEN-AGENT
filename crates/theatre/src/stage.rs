@@ -42,6 +42,8 @@ pub struct WindowTold {
     pub float: bool,
     /// It has no title bar.
     pub bare: bool,
+    /// How many pixels one step is in it. 0 stands for 1.
+    pub scale: f64,
     pub elevated: bool,
     /// Seconds from the beginning until it answers. Less than 0: it never does.
     pub silent: f64,

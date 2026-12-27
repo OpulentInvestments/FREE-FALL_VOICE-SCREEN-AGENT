@@ -5,7 +5,7 @@ use crate::{
     geometry::{Area, Point, Rect, area, at, nearest},
     path::Path,
     raster::{Shape, Way, over, premultiplied, steps, times},
-    text::{self, Dots, Font},
+    text::{self, Dots, Font, Hinting},
 };
 use std::{ffi::c_void, rc::Rc, sync::LazyLock};
 use windows::{
@@ -595,7 +595,10 @@ impl Painter<'_> {
                 ));
                 // On a 64th of a pixel, and from the one after it on a sixth
                 let left = ((spot.x * 64.0).trunc() + 1.0) / 64.0;
-                let sixth = ((left - left.floor()) * 6.0).floor() as u8;
+                let sixth = match run.hinting {
+                    Hinting::Full => 0,
+                    _ => ((left - left.floor()) * 6.0).floor() as u8,
+                };
                 let (px, py) = (left.floor() as i32, nearest((spot.y * 64.0).trunc() / 64.0));
                 if let Some(glyph) = text::glyph(run, *index, sixth, [a, d]) {
                     self.print(&glyph, px, py, &ink, solid);

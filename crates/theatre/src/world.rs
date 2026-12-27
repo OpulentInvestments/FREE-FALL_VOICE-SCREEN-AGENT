@@ -467,6 +467,13 @@ impl World for Theatre {
         found.map_or(String::new(), |w| w.told.folder.clone())
     }
 
+    fn scale(&self, hwnd: isize) -> f64 {
+        match self.some(hwnd, |w| w.told.scale) {
+            0.0 => 1.0,
+            scale => scale,
+        }
+    }
+
     fn screen_of(&self, _hwnd: isize) -> Area {
         self.stage().piece.screen
     }

@@ -4,6 +4,7 @@
 //! `Float` owns them all. It is told the time and what the user does, and says with `acts` what somebody else has to do. It never waits.
 #![cfg(windows)]
 
+pub mod badges;
 pub mod caption;
 pub mod entry;
 pub mod field;

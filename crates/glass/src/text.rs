@@ -38,6 +38,20 @@ pub fn typeface(file: Option<PathBuf>) {
     }
 }
 
+/// How far the letters follow the grid of the pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Hinting {
+    /// They keep their shape, wherever they stand.
+    #[default]
+    None,
+    /// Only where the typeface itself asks for it.
+    Soft,
+    /// The same, and their edges are only soft from side to side.
+    Upright,
+    /// Every stem does, and every letter begins on a whole pixel, as in old programs.
+    Full,
+}
+
 /// `family`: "" for the typeface of the app, or the name of one that Windows has.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Font {
@@ -47,6 +61,7 @@ pub struct Font {
     pub italic: bool,
     pub signs: bool,
     pub kerning: bool,
+    pub hinting: Hinting,
 }
 
 pub fn face(size: f64, weight: i32) -> Font {
@@ -57,6 +72,16 @@ pub fn face(size: f64, weight: i32) -> Font {
         italic: false,
         signs: false,
         kerning: true,
+        hinting: Hinting::None,
+    }
+}
+
+/// Bold letters of a typeface that Windows has.
+pub fn bold(family: &str, size: f64, hinting: Hinting) -> Font {
+    Font {
+        family: family.to_owned(),
+        hinting,
+        ..face(size, 700)
     }
 }
 
@@ -204,6 +229,7 @@ pub struct Run {
     pub offsets: Vec<DWRITE_GLYPH_OFFSET>,
     pub sideways: bool,
     pub level: u32,
+    pub hinting: Hinting,
     /// Where it begins, from the start of the line.
     pub x: f64,
     pub width: f64,
@@ -229,7 +255,7 @@ pub enum Dots {
 }
 
 /// Typeface, size, glyph, sixth of a pixel, scale.
-type Key = (usize, u32, u16, u8, [i32; 2]);
+type Key = (usize, u32, u16, u8, [i32; 2], Hinting);
 
 struct Letters {
     factory: IDWriteFactory5,
@@ -696,6 +722,7 @@ impl Letters {
             runs.sort_by(|a, b| a.x.total_cmp(&b.x));
             let mut x = 0.0;
             for run in &mut runs {
+                run.hinting = font.hinting;
                 run.x = x;
                 run.width = exact(run);
                 x += run.width;
@@ -726,6 +753,7 @@ pub(crate) fn glyph(run: &Run, index: u16, sixth: u8, scale: [f64; 2]) -> Option
             index,
             sixth,
             scale.map(|one| (one * 4096.0) as i32),
+            run.hinting,
         );
         if let Some(known) = letters.glyphs.borrow().get(&key) {
             return known.clone();
@@ -817,7 +845,7 @@ impl Letters {
                 .and_then(Result::ok);
             match layers {
                 Some(layers) => self.coloured(&layers, &way),
-                None => self.covered(&one, &way).map(|found| {
+                None => self.covered(&one, &way, run.hinting).map(|found| {
                     found.map(|(place, cover)| Glyph {
                         x: place.left,
                         y: place.top,
@@ -855,7 +883,30 @@ impl Letters {
         &self,
         run: &DWRITE_GLYPH_RUN,
         way: &DWRITE_MATRIX,
+        hinting: Hinting,
     ) -> Result<Option<(RECT, Vec<u8>)>> {
+        let (render, measure, fit) = match hinting {
+            Hinting::None => (
+                DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+                DWRITE_MEASURING_MODE_NATURAL,
+                DWRITE_GRID_FIT_MODE_DISABLED,
+            ),
+            Hinting::Soft => (
+                DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+                DWRITE_MEASURING_MODE_NATURAL,
+                DWRITE_GRID_FIT_MODE_DEFAULT,
+            ),
+            Hinting::Upright => (
+                DWRITE_RENDERING_MODE_NATURAL,
+                DWRITE_MEASURING_MODE_NATURAL,
+                DWRITE_GRID_FIT_MODE_DEFAULT,
+            ),
+            Hinting::Full => (
+                DWRITE_RENDERING_MODE_GDI_CLASSIC,
+                DWRITE_MEASURING_MODE_GDI_CLASSIC,
+                DWRITE_GRID_FIT_MODE_DEFAULT,
+            ),
+        };
         // SAFETY: the run is valid for the time of this call, and the array has as many places as the bounds say.
         unsafe {
             let analysis = self
@@ -864,9 +915,9 @@ impl Letters {
                 .CreateGlyphRunAnalysis(
                     run,
                     Some(way),
-                    DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
-                    DWRITE_MEASURING_MODE_NATURAL,
-                    DWRITE_GRID_FIT_MODE_DISABLED,
+                    render,
+                    measure,
+                    fit,
                     DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
                     0.0,
                     0.0,
@@ -893,7 +944,7 @@ impl Letters {
         unsafe {
             while layers.MoveNext()?.as_bool() {
                 let layer = &*layers.GetCurrentRun()?;
-                if let Some((place, cover)) = self.covered(&layer.glyphRun, way)? {
+                if let Some((place, cover)) = self.covered(&layer.glyphRun, way, Hinting::None)? {
                     let c = layer.runColor;
                     found.push((place, cover, [c.r, c.g, c.b, c.a]));
                 }
@@ -994,8 +1045,38 @@ impl ID2D1SimplifiedGeometrySink_Impl for Drawn_Impl {
     }
 }
 
+/// Whole pixels, as old programs set their letters. None when the typeface cannot tell.
+fn stiff(run: &Run) -> Option<Vec<f32>> {
+    let mut m = DWRITE_FONT_METRICS::default();
+    let mut all = vec![DWRITE_GLYPH_METRICS::default(); run.glyphs.len()];
+    // SAFETY: both arrays have as many places as there are glyphs.
+    unsafe {
+        run.face.GetMetrics(&mut m);
+        run.face
+            .GetGdiCompatibleGlyphMetrics(
+                run.size,
+                1.0,
+                None,
+                true,
+                run.glyphs.as_ptr(),
+                run.glyphs.len() as u32,
+                all.as_mut_ptr(),
+                run.sideways,
+            )
+            .ok()?;
+    }
+    let one = |units: u32| units as f32 * run.size / m.designUnitsPerEm.max(1) as f32;
+    Some(all.iter().map(|glyph| one(glyph.advanceWidth)).collect())
+}
+
 /// Each glyph as wide as Qt makes it. Gives the width of all.
 fn exact(run: &mut Run) -> f64 {
+    if run.hinting == Hinting::Full
+        && let Some(all) = stiff(run)
+    {
+        run.advances = all.iter().map(|one| cut(*one as f64) as f32).collect();
+        return run.advances.iter().map(|one| *one as f64).sum();
+    }
     let mut m = DWRITE_FONT_METRICS::default();
     let mut plain = vec![0i32; run.glyphs.len()];
     // SAFETY: both arrays have as many places as there are glyphs.
@@ -1093,6 +1174,7 @@ impl IDWriteTextRenderer_Impl for Collector_Impl {
                 advances,
                 sideways: run.isSideways.as_bool(),
                 level,
+                hinting: Hinting::None,
                 // What is read from right to left begins at its right end
                 x: (x - if level % 2 == 1 { wide } else { 0.0 }) as f64,
                 width: wide as f64,

@@ -137,6 +137,8 @@ pub trait World: Send + Sync {
     fn shell_over(&self) -> bool;
     /// The folder that a dialog for opening or saving shows, or "".
     fn dialog_folder(&self, front: &Window) -> String;
+    /// How many pixels one step is in this window: 1 at 96 dots an inch.
+    fn scale(&self, hwnd: isize) -> f64;
     /// The whole screen that a window is on. Of 0 the main one.
     fn screen_of(&self, hwnd: isize) -> Area;
     /// The taskbar, its edge of the screen (0 left, 1 top, 2 right, 3 bottom), and whether it hides itself.

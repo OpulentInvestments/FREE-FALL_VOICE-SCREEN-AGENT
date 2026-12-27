@@ -1,7 +1,7 @@
 //! From shapes to pixels: how much of each pixel a shape covers, to the exact area, and how a colour is laid over another.
 //!
-//! The rules are those of Qt's raster engine, so that the pictures are the same: places on a grid of a 64th of a pixel, curves cut where they
-//! are flatter than a sixth of a pixel, and colours of 8 bits, multiplied with their alpha.
+//! The rules are those of Qt's raster engine, so that the pictures are the same: curves cut into lines until those are near enough, their ends
+//! on a grid of a 64th of a pixel, and colours of 8 bits, multiplied with their alpha. They were measured with Qt 6.12.
 
 use crate::{
     colour::Colour,
@@ -91,31 +91,40 @@ pub struct Shape {
 }
 
 fn grid(value: f64) -> f64 {
-    (value * 64.0).trunc() / 64.0
+    (value * 64.0 + 0.5).floor() / 64.0
 }
 
 fn on_grid(p: Point) -> Point {
     at(grid(p.x), grid(p.y))
 }
 
-/// The corners of a curve when it is cut into lines.
-fn cut(a: Point, b: Point, c: Point, d: Point, deep: u32, found: &mut Vec<Point>) {
-    let (chord, one, two) = (d - a, b - a, c - a);
-    // This is how Qt's rasterizer guesses a length
-    let (x, y) = (chord.x.abs(), chord.y.abs());
-    let long = if x > y { x + 0.375 * y } else { y + 0.375 * x };
-    let off = |p: Point| (chord.y * p.x - chord.x * p.y).abs() > long / 6.0;
-    let sharp = |p: Point| p.x * (p.x - chord.x) + p.y * (p.y - chord.y) > 0.0;
-    if deep < 16 && (off(one) || off(two) || sharp(one) || sharp(two)) {
-        let half = |a: Point, b: Point| (a + b) * 0.5;
-        let (ab, bc, cd) = (half(a, b), half(b, c), half(c, d));
-        let (abc, bcd) = (half(ab, bc), half(bc, cd));
-        let middle = half(abc, bcd);
-        cut(a, ab, abc, middle, deep + 1, found);
-        cut(middle, bcd, cd, d, deep + 1, found);
+/// How far a curve may be from the lines that it is cut into, in pixels: the sum for its two handles.
+const NEAR: f64 = 0.25;
+/// So often it is cut at most.
+const DEEP: u32 = 9;
+
+/// The corners of a curve when it is cut into lines. `near`: as `NEAR`, in the places of the curve.
+fn cut([a, b, c, d]: [Point; 4], near: f64, deep: u32, found: &mut Vec<Point>) {
+    let chord = d - a;
+    // Qt takes this for the length. So a slanting piece may be further off than a straight one
+    let long = chord.x.abs() + chord.y.abs();
+    let (one, two) = (a - b, a - c);
+    let (off, long) = if long > 1.0 {
+        let beside = |p: Point| (chord.x * p.y - chord.y * p.x).abs();
+        (beside(one) + beside(two), long)
     } else {
-        found.push(d);
+        let far = |p: Point| p.x.abs() + p.y.abs();
+        (far(one) + far(two), 1.0)
+    };
+    if off < near * long || deep == 0 {
+        return found.push(d);
     }
+    let half = |a: Point, b: Point| (a + b) * 0.5;
+    let (ab, bc, cd) = (half(a, b), half(b, c), half(c, d));
+    let (abc, bcd) = (half(ab, bc), half(bc, cd));
+    let middle = half(abc, bcd);
+    cut([a, ab, abc, middle], near, deep - 1, found);
+    cut([middle, bcd, cd, d], near, deep - 1, found);
 }
 
 impl Shape {
@@ -263,14 +272,15 @@ impl Shape {
 }
 
 fn share(sum: f32, alternate: bool) -> u8 {
-    let mut full = sum.abs();
+    // Rounded down, also below nothing: so a shape that goes the other way round covers a little more
+    let mut full = ((sum * 256.0 + 0.004).floor() as i32).abs();
     if alternate {
-        full %= 2.0;
-        if full > 1.0 {
-            full = 2.0 - full;
+        full &= 511;
+        if full > 256 {
+            full = 512 - full;
         }
     }
-    ((full * 256.0 + 0.004) as u32).min(255) as u8
+    full.min(255) as u8
 }
 
 /// What an edge in one row, from `a` to `b`, adds to its pixels and to all at their right side. Gives the first pixel and the one after the last.
@@ -335,24 +345,26 @@ fn add(sums: &mut [f32], a: f64, b: f64, high: f64, wide: usize) -> (usize, usiz
 /// The corners of each part of a path when its curves are cut into lines.
 fn lines(path: &Path, way: Way) -> Vec<Vec<Point>> {
     let place = |p: Point| on_grid(way.of(p));
+    let near = NEAR / way.scale().max(1e-9);
     let mut found: Vec<Vec<Point>> = Vec::new();
     let mut now = at(0.0, 0.0);
+    let mut corners = Vec::new();
     for piece in &path.pieces {
         match *piece {
             Piece::Move(to) => {
-                now = place(to);
-                found.push(vec![now]);
+                found.push(vec![place(to)]);
+                now = to;
             }
             Piece::Line(to) => {
-                now = place(to);
                 if let Some(line) = found.last_mut() {
-                    line.push(now);
+                    line.push(place(to));
                 }
+                now = to;
             }
             Piece::Curve(one, two, to) => {
-                let to = place(to);
+                cut([now, one, two, to], near, DEEP, &mut corners);
                 if let Some(line) = found.last_mut() {
-                    cut(now, place(one), place(two), to, 0, line);
+                    line.extend(corners.drain(..).map(place));
                 }
                 now = to;
             }

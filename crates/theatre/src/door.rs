@@ -179,6 +179,7 @@ fn asked(name: &str, a: &Value) -> Value {
         "shell_over" => json!(stage.shell_over()),
         "folder" => json!(stage.folder(&window(&a[0]))),
         "dialog_folder" => json!(stage.dialog_folder(&window(&a[0]))),
+        "scale" => json!(stage.scale(hwnd())),
         "screen" => json!(stage.screen_of(0)),
         "taskbar" => json!(stage.taskbar()),
         "raise" => {

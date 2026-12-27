@@ -300,6 +300,10 @@ impl World for Real {
         wins::dialog_folder(front)
     }
 
+    fn scale(&self, hwnd: isize) -> f64 {
+        wins::scale(hwnd)
+    }
+
     fn screen_of(&self, hwnd: isize) -> Area {
         wins::monitor_rect_for(hwnd)
     }

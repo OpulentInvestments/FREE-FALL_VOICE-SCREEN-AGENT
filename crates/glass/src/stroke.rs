@@ -221,12 +221,12 @@ fn half_circle(curve: Curve, off: f64) -> Option<[Curve; 2]> {
     }))
 }
 
-/// All curves beside this one.
+/// All curves beside this one. In a wide line they may be off by a smaller share of its width.
 fn beside(curve: Curve, off: f64) -> Vec<Curve> {
     if equal(curve[0], curve[1]) && equal(curve[0], curve[2]) && equal(curve[0], curve[3]) {
         return Vec::new();
     }
-    let mut rough = ROUGH;
+    let mut rough = ROUGH.min(0.5 / off);
     const MOST: usize = 15;
     let mut found: Vec<Curve> = Vec::new();
     let mut left = vec![curve];
@@ -455,7 +455,7 @@ fn reversed(pieces: &[Piece]) -> Vec<Piece> {
     found
 }
 
-/// How far a curve beside another one may be off, as a share of the width.
+/// How far a curve beside another one may be off at most, as a share of the width.
 const ROUGH: f64 = 0.25;
 
 /// The shape of a line of this width. It is to be filled as a whole, whatever overlaps.

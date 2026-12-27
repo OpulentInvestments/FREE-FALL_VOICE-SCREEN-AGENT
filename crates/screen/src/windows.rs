@@ -13,7 +13,10 @@ use windows::{
         Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
         System::{StationsAndDesktops::*, Threading::*},
         UI::{
-            HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
+            HiDpi::{
+                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
+                SetProcessDpiAwarenessContext,
+            },
             Shell::{ABM_GETSTATE, ABM_GETTASKBARPOS, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage},
             WindowsAndMessaging::*,
         },
@@ -162,6 +165,15 @@ pub fn window_rect(hwnd: isize) -> Area {
         }
     }
     area(r)
+}
+
+/// How many pixels one step is in this window: 1 at 96 dots an inch.
+pub fn scale(hwnd: isize) -> f64 {
+    // SAFETY: a plain question. 0 for a window that is not there.
+    match unsafe { GetDpiForWindow(handle(hwnd)) } {
+        0 => 1.0,
+        dots => dots as f64 / 96.0,
+    }
 }
 
 pub fn info(hwnd: isize) -> Option<Window> {

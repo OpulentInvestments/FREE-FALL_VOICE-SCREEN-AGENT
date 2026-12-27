@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use xenode_fixtures::pictures::Pictures;
 use xenode_float::{
     Float,
+    badges::{Board, Tag},
     caption::{Caption, Spot, There},
     field::{self, Field, LONG},
     memory::Memory,
@@ -195,6 +196,48 @@ fn thing(one: &Value, ratio: f64, draw: Draw) {
             );
         }
     }
+}
+
+/// Numbers and the grid. See migration/badges.py.
+#[test]
+fn numbers_and_the_grid_look_the_same() {
+    let mut pictures = Pictures::open("badges");
+    for one in pictures.scenes.clone() {
+        let whole =
+            |value: &Value| -> Option<[i32; 4]> { serde_json::from_value(value.clone()).ok() };
+        let name = one["name"].as_str().unwrap_or("");
+        let (area, k) = (
+            whole(&one["area"]).expect("a screen"),
+            number(&one, "k", 1.0),
+        );
+        let mut board = Board::new(0, area, k);
+        if let Some(field) = whole(&one["real"]) {
+            board.grid(field);
+        }
+        let tags: Vec<Tag> = one["tags"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|tag| Tag {
+                text: tag[0].as_str().unwrap_or("").into(),
+                rect: whole(&tag[1]).expect("a place"),
+            })
+            .collect();
+        if board.field.is_some() {
+            assert_eq!(board.tags, tags, "{name}");
+        }
+        assert_eq!(Some(board.small), one["small"].as_bool(), "{name}");
+        board.tags = tags;
+        board.mark = serde_json::from_value(one["at"].clone()).ok();
+        let (wide, high) = Pictures::size(&one);
+        let mut canvas = Canvas::new(wide, high).expect("a canvas");
+        let all = canvas.whole();
+        canvas.paint(all, k, |p| {
+            board.draw(p, number(&one, "scaled", 1.0) != 1.0)
+        });
+        pictures.check(&one, canvas.dots(), 0.1);
+    }
+    pictures.over();
 }
 
 #[test]
