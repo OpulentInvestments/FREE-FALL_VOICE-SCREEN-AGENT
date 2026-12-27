@@ -19,7 +19,7 @@ PRIVATE = re.compile(
 _CHANGE = r"改[为成到至用]|调整[到为至]|设为|定[为在于]|选用|采用"
 STATEMENT = re.compile(
     rf"{_CHANGE}|确定|决定|约定|使用|默认|截止|代号|偏好|喜欢|习惯|"
-    r"负责|要求|计划|保存到|存放|部署|预算|需要|必须|我的|我们|以后|希望|"
+    r"负责|要求|计划|保存到|存放|部署|预算|支出上限|地点是|需要|必须|我的|我们|以后|希望|"
     r"\b(?:i|we|our|my|the)\b.*\b(?:is|are|use|prefer|chose|decided|will|need|uses)\b",
     re.I,
 )
@@ -226,14 +226,71 @@ def _field_label(note: str) -> str:
     return ""
 
 
+_PIN_PREFIX = re.compile(r"^(?:(?:my|our|the)\s+|我们的?|我的)", re.I)
+_USES = re.compile(r"^(.{2,48}?)(?:\s+uses\s+|使用)\s*\S", re.I)
+
+
+# A shared field such as "deadline" is useful for ranking, but cannot
+# establish that the note is about the project named in the question.
+_NAMED_FIELD = re.compile(
+    r"(.{0,48}?)(?:的|['’]s)?\s*"
+    r"((?:例会|周会|会议)(?:时间)?|(?:交付)?截止(?:日期|时间)?|代号|负责人|预算|支出上限|"
+    r"\b(?:meeting|standup|deadline|due date|code[ -]?name|owner|budget|spending (?:limit|cap)))"
+    r"(?:\s+(?:of|for)\s+(.{1,48}))?",
+    re.I,
+)
+_QUESTION_START = re.compile(
+    r"^(?:(?:请问|我想知道|提醒我一下)[，,]?\s*|(?:when|what|who)(?: is| was|['’]s)\s+|what (?:time|day) is\s+|"
+    r"do you remember\s+|(?:can you |please )?(?:remind me (?:of|about)|tell me about)\s+)",
+    re.I,
+)
+_QUESTION_END = re.compile(
+    r"(?:是|在|定在|定于|改到)?(?:谁|什么|几点(?:钟)?|几号|哪一?天开?|什么时候开?|(?:星期|周|礼拜)几|多少|呢)$"
+)
+
+
+def _field_key(label: str) -> str:
+    """Use the same field spelling for corrections, pin removal and lookup."""
+    label = re.sub(r"\bdue\s+date$", "deadline", label.strip(), flags=re.I)
+    label = re.sub(r"\bcode-name$", "codename", label, flags=re.I)
+    label = re.sub(r"交付截止日期$", "截止日期", label)
+    label = re.sub(r"(例会|周会|会议)时间$", r"\1", label)
+    return _normalize(label)
+
+
 def field_name(note: str) -> str:
     # "我们选用 ..." names an owner but no field. Two unrelated choices
     # made by the same person must not overwrite each other.
-    return _normalize(_field_label(note).removeprefix("我们"))
+    return _field_key(_field_label(note).removeprefix("我们"))
 
 
-_PIN_PREFIX = re.compile(r"^(?:(?:my|our|the)\s+|我们的?|我的)", re.I)
-_USES = re.compile(r"^(.{2,48}?)(?:\s+uses\s+|使用)\s*\S", re.I)
+def _named_field(text: str) -> tuple[str, str] | None:
+    match = _NAMED_FIELD.fullmatch(_PIN_PREFIX.sub("", text))
+    if not match:
+        return None
+    subject = _PIN_PREFIX.sub("", match[3]) if match[3] else match[1]
+    field = _field_key(match[2])
+    if field in {"截止日期", "截止时间"}:
+        field = "截止"
+    elif _BUDGET.fullmatch(match[2]):
+        field = "budget"
+    elif field == "standup":
+        field = "meeting"
+    subject = re.sub(r"(?:团队|\bteam)$", "", subject.strip(), flags=re.I).strip() or subject
+    return field, _normalize(subject)
+
+
+def _requested_field(question: str) -> tuple[str, str] | None:
+    text = _QUESTION_START.sub("", question.strip().rstrip("?？.。!！"))
+    text = re.sub(r"^(?:(?:the|my|our) )?(?:next |last |上次|下次)", "", text, flags=re.I)
+    field = _named_field(_QUESTION_END.sub("", text))
+    if not field or field[1] in {"", "项目", "本项目", "project"}:
+        return None
+    if field[0] == "budget" and not _SUBJECT_LABEL.search(text):
+        return None  # Preserve implicit and generic budgets handled by _matches_subjects.
+    if re.search(r"\b(?:and|or|vs|compare|where)\b|和|与|、|比较", text, re.I):
+        return None  # A comparison can name more than one subject.
+    return field
 
 
 # A bare location and a meeting location are distinct fields. Compare
@@ -278,7 +335,7 @@ def _matches_pin(note: str, keys: set[str]) -> bool:
     label = _field_label(note)
     if not label and (match := _USES.match(_CORRECTION.sub("", note))):
         label = match[1]
-    return _normalize(label) in keys or _normalize(_PIN_PREFIX.sub("", label)) in keys
+    return _field_key(label) in keys or _field_key(_PIN_PREFIX.sub("", label)) in keys
 
 
 # Split English periods only before a new statement or question. Keep
@@ -329,7 +386,7 @@ def restore_flag(prompt: str, value: object, *, legacy: bool = False) -> RecallF
 
 
 def exclude_pin(prompt: str, allowed: RecallFlag, name: str) -> RecallFlag:
-    key = _normalize(name)
+    key = _field_key(name)
     if not key:
         return allowed
     keys = {key}
@@ -389,7 +446,7 @@ class Recall:
         self.enabled, self.notes = enabled, list(reversed(kept))
 
     def supersede(self, *names: str) -> None:
-        keys = {_normalize(name) for name in names} - {""}
+        keys = {_field_key(name) for name in names} - {""}
         if keys:
             self.notes = [note for note in self.notes if not _matches_pin(note, keys)]
 
@@ -403,7 +460,7 @@ class Recall:
     ) -> None:
         if not allowed or not self.enabled or prompt.lstrip().startswith("/") or _private(prompt):
             return
-        keys = {_normalize(name) for name in pins} - {""}
+        keys = {_field_key(name) for name in pins} - {""}
         for i, note in enumerate(_sentences(prompt)):
             if isinstance(allowed, tuple) and not allowed[i]:
                 continue
@@ -433,6 +490,7 @@ class Recall:
         words = _terms(question)
         subjects = _requested_subjects(question)
         location = _location_scope(question)
+        requested = _requested_field(question) if location is None else None
         owner = _owner(question)
         concepts = [p for p in CONCEPTS if p.search(question)]
         similarities = scores(question, self.notes) if scores else [0.0] * len(self.notes)
@@ -441,6 +499,8 @@ class Recall:
             if replacing and field_name(note) in replacing:
                 continue
             statement = _CORRECTION.sub("", note)
+            if requested and _named_field(_field_label(statement)) != requested:
+                continue
             if owner and _note_owner(statement) not in (None, owner):
                 continue
             if _private(note) or not _matches_subjects(statement, subjects):

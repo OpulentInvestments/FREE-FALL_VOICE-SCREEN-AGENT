@@ -273,6 +273,25 @@ I used the [eight English and Chinese corrections](../tests/test_chat_recall.py)
 
 All eight one-off corrections preserved the prior fact. Separate checks for a different app, model, topic, one-off query and paused lookup sent no earlier notes. Alternating builds over 320 warm lookups per mode and build gave median times of 0.343 → 0.259 ms for keywords and 1.233 → 1.143 ms for BGE. The corrected index held one fewer fact. Timings exclude profile I/O and generation.
 
+## Named follow-ups after deletion
+
+On [8376dc7](https://github.com/codingfeng-fufu/freefall/commit/8376dc7e58c6dd1040372eade992d4ec9192c883), asking for project B's deadline could send project A's date after B's note had been deleted. For a direct question about a named meeting, deadline, codename, owner or team budget, recall now checks the subject and field before ranking. A general or comparative question can still surface more than one schedule.
+
+I ran 34 synthetic English and Chinese cases on Windows with Python 3.12.16. Each case used five histories in a separate encrypted profile per mode. I ran `freefall chat` with recall enabled, added eight filler exchanges, reopened the profile, compared the `/recall` preview with the notes in the outgoing message to a fake provider and checked the exact text. For deletion I purged the target value and reopened the profile again. The 16 follow-up cases include paraphrases added during development. These figures measure retrieval on the regression cases.
+
+| Outcome per mode | Keyword before → after | Local BGE before → after |
+|---|---:|---:|
+| Sent an unrelated note when only the distractor existed | 31/34 → 0/34 | 32/34 → 0/34 |
+| Sent only the target when it was alone | 34/34 → 34/34 | 34/34 → 34/34 |
+| Sent only the target with both notes present, both orders | 12/68 → 68/68 | 40/68 → 68/68 |
+| Sent an unrelated note after purging the target | 31/34 → 0/34 | 32/34 → 0/34 |
+
+The original 18-question set still gave 7/12 keyword hits, 10/12 local BGE hits and 0/6 unrelated notes in each mode. The 200 correction checks also passed, including paused recall, one-off requests and reloads.
+
+For a timing check, I alternated builds across 204 warm lookups per mode, build and size. With two notes the median changed from 0.331 to 0.301 ms for keywords and 2.604 to 2.489 ms for BGE. With 94 unrelated meeting notes added, it changed from 12.293 to 2.755 ms and 13.502 to 3.698 ms respectively. These local timings exclude model startup, disk I/O and reply generation.
+
+Run `python -m pytest -q tests/test_chat_recall.py` with the project development dependencies. The [CLI regression tests](../tests/test_chat_recall.py) exercise deletion by note number using keyword and tied-score controls. The separate BGE comparison above used the local quantized encoder and deletion by value.
+
 ## Synthetic history
 
 The following statements were entered in order. The assistant response for every seeded turn was `收到。` (acknowledged).

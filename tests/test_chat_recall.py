@@ -539,6 +539,122 @@ def test_project_questions_keep_generic_budgets_and_punctuated_ids(statement, qu
     assert recall.select(question) == [(1, statement)]
 
 
+@pytest.mark.parametrize(
+    ("other", "matching", "question"),
+    [
+        ("A项目截止日期是周一。", "B项目截止日期是周四。", "B项目的截止日期是哪天？"),
+        ("项目甲的代号是青山。", "项目乙的代号是白帆。", "项目乙的代号是什么？"),
+        ("产品例会定在周三。", "财务例会定在周五。", "财务例会是周几？"),
+        ("设计团队周会定在周二九点。", "研发团队周会定在周四三点。", "研发团队的周会是几点？"),
+        ("项目A会议定于上午九点。", "项目B会议定于下午三点。", "项目B会议是几点？"),
+        ("甲项目交付截止日期是7月9日。", "乙项目交付截止日期是8月5日。", "乙项目交付截止日期是哪天？"),
+        (
+            "Our project A deadline is Friday.",
+            "Our project B deadline is Monday.",
+            "When is the deadline for project B?",
+        ),
+        ("Our project X codename is Lime.", "Our project Y codename is Pine.", "What is the project Y codename?"),
+        ("Our design meeting is Monday.", "Our sales meeting is Thursday.", "When is our sales meeting?"),
+        (
+            "Our design team standup is Friday.",
+            "We moved the support team standup to Tuesday.",
+            "When is the support team standup?",
+        ),
+        ("Our audit deadline is March 1.", "Our shipping deadline is April 9.", "What is our shipping deadline?"),
+        ("Our project 3 meeting is Monday.", "Our project 4 meeting is Friday.", "When is the project 4 meeting?"),
+        ("项目甲的负责人是陈平。", "项目乙的负责人是小林。", "项目乙的负责人是谁？"),
+        ("Our project A owner is Pip.", "Our project B owner is Dan.", "Who is the owner of project B?"),
+        ("Our North team budget is 320.", "Our North East team budget is 610.", "What is the North East team budget?"),
+        ("上海一组例会定在周二。", "上海二组例会定在周四。", "上海二组的例会是哪天？"),
+        ("Our project X database is MySQL.", "Our project X deadline is Tuesday.", "When is project X's deadline?"),
+        ("项目A的预算是180元。", "项目A的会议定在周二。", "项目A的会议是周几？"),
+        ("Our project C deadline is May 1.", "Our project B deadline is May 2.", "When is the due date for project B?"),
+        ("项目甲截止日期是周一。", "项目乙交付截止日期是周五。", "项目乙截止日期是哪天？"),
+        ("财务例会定在周五。", "产品例会定在周二。", "产品例会什么时候开？"),
+        (
+            "Our billing team meeting is Friday.",
+            "Our sales team meeting is Monday.",
+            "When is the next sales team meeting?",
+        ),
+        (
+            "Our North East team budget is 610.",
+            "Our North team budget is 320.",
+            "What is the budget for the North team?",
+        ),
+        ("Our design team budget is 430.", "Our sales budget is 720.", "Can you remind me of the sales team budget?"),
+        ("Our audit meeting is Friday.", "Our sales standup is Tuesday.", "When is our sales meeting?"),
+        ("设计团队预算是570元。", "研发团队支出上限是830元。", "研发团队预算是多少？"),
+        ("Our North East team budget is 610.", "Our North team budget is 320.", "What is the North team budget?"),
+        ("Our project C codename is Pine.", "Our project B codename is Snow.", "What's the code name for project B?"),
+        ("Our engineering meeting is Wednesday.", "Our design meeting is Monday.", "Tell me about the design meeting"),
+        ("营销例会定在周三。", "销售例会定在周一。", "请问销售例会定在哪天？"),
+        (
+            "Our design team budget is 320.",
+            "Our sales team budget is 420.",
+            "Can you remind me of the sales team budget?",
+        ),
+        ("Our project C deadline is Friday.", "Our project B deadline is Monday.", "When is project B's deadline?"),
+        ("Our customer meeting is Friday.", "Our support meeting is Monday.", "What day is the support meeting?"),
+        ("我的甲项目负责人是陈明。", "我的乙项目负责人是小周。", "我的乙项目负责人是谁？"),
+        ("Our support meeting is Thursday.", "Our design meeting is Wednesday.", "When is the meeting for design?"),
+        ("A项目会议定于周一。", "B项目会议定于周四。", "B项目会议时间是几点？"),
+        ("项目A的代号是飞鸟。", "项目B的代号是晚霞。", "请问，项目B的代号是什么？"),
+        ("项目B的预算是480元。", "项目A的预算是520元。", "请问，项目A的预算是多少？"),
+    ],
+)
+@pytest.mark.parametrize("tied", [False, True])
+def test_named_followup_after_deleting_the_answer(monkeypatch, tmp_path, capsys, other, matching, question, tied):
+    monkeypatch.setattr("freefall.chat.local_scorer", lambda *_: lambda q, notes: [0.9] * len(notes))
+    sent = chat(
+        monkeypatch,
+        tmp_path,
+        ["/recall on", other, matching, *(["next"] * 8), question, "/drop 2", "/recall " + question, question],
+        *(["--recall-model", str(tmp_path)] if tied else []),
+    )
+    assert matching in sent[-2][-1] and other not in sent[-2][-1]
+    assert sent[-1][-1] == question
+    assert other not in capsys.readouterr().out
+
+
+def test_comparison_and_generic_meeting_questions_can_use_both_schedules():
+    recall = Recall()
+    recall.enabled = True
+    recall.notes = ["Our design meeting is Monday.", "Our sales meeting is Tuesday."]
+    for question in ("When is our next meeting?", "Compare our design meeting and our sales meeting."):
+        assert {note for _, note in recall.select(question)} == set(recall.notes)
+
+
+@pytest.mark.parametrize(
+    ("first", "change", "question", "pin"),
+    [
+        (
+            "Our project A deadline is Monday.",
+            "Our project A due date is Friday.",
+            "When is the deadline for project A?",
+            "project A deadline",
+        ),
+        ("项目甲截止日期是周一。", "项目甲交付截止日期改到周三。", "项目甲截止日期是哪天？", "项目甲截止日期"),
+        ("甲项目会议定在周一。", "甲项目会议时间改到周五。", "甲项目会议是周几？", "甲项目会议"),
+    ],
+)
+def test_field_aliases_let_corrections_and_pins_supersede_the_older_spelling(first, change, question, pin):
+    history = Conversation(max_turns=1)
+    history.recall.enabled = True
+    history.append(first, "ok")
+    history.append("next", "ok")
+    assert history.recall.select(change) == []
+    history.append(change, "ok")
+    history.append("next", "ok")
+    assert history.recall.select(question) == [(1, change)]
+    history.recall.restore({"enabled": True, "notes": [first, change]})
+    assert history.recall.notes == [change]
+    history.pins.put(pin, "fixed")
+    history.recall.supersede(pin)
+    history.unpin(pin)
+    history.append("next", "ok")
+    assert not history.recall.notes
+
+
 def test_purging_one_project_budget_never_substitutes_a_different_project(monkeypatch, tmp_path):
     question = "B项目的预算是多少？"
     sent = chat(
@@ -1182,6 +1298,7 @@ def test_chinese_question_without_a_question_mark_keeps_the_answer(monkeypatch, 
         ("发货地点在哪里？", "发货地点定在武汉。", "收货地点定在广州。"),
         ("What is our meeting location?", "Our meeting location is Vienna.", "Our office location is Zurich."),
         ("What is the location of the meeting?", "Our meeting location is Vienna.", "Our location is Zurich."),
+        ("项目B的会议地点在哪里？", "项目B的会议地点是宁波。", "项目A的会议地点是杭州。"),
     ],
 )
 @pytest.mark.parametrize("tied", [False, True])
