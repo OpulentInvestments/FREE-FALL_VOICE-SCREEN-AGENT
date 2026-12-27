@@ -461,6 +461,60 @@ def test_gemini_thinking_defaults_and_400_retry(mock, monkeypatch):
     assert len(seen) == 2 and p.thinking is None
 
 
+def test_gemini_helium_default_thinking_and_stream_payload(mock, monkeypatch):
+    from freefall.providers.gemini import THINKING_HEADROOM, default_thinking
+
+    assert default_thinking("gemini-helium") == {"thinkingLevel": "low"}
+    assert default_thinking("models/gemini-helium") == {"thinkingLevel": "low"}
+    assert default_thinking("gemini-helium-live") is None
+
+    cfg = cfg_with(monkeypatch, GEMINI_API_KEY="g")
+    seen = mock(lambda _: gemini_reply("press return\n"))
+    p = get_provider("gemini:gemini-helium", cfg)
+    assert collect(p) == ["press return\n"]
+    gen = json.loads(seen[0].content)["generationConfig"]
+    assert gen["thinkingConfig"] == {"thinkingLevel": "low"}
+    assert gen["maxOutputTokens"] == 50 + THINKING_HEADROOM
+    assert "temperature" not in gen
+
+    cu = get_provider("gemini-computer-use:gemini-helium", cfg)
+    assert cu.thinking_level == "low"
+
+
+def test_gemini_omits_deprecated_temperature_on_newer_models(mock, monkeypatch):
+    from freefall.providers.gemini import build_payload
+
+    cfg = cfg_with(monkeypatch, GEMINI_API_KEY="g")
+    seen = mock(lambda _: gemini_reply("press return\n"))
+
+    for model in (
+        "gemini-helium",
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+    ):
+        assert collect(get_provider(f"gemini:{model}", cfg)) == ["press return\n"]
+        gen = json.loads(seen[-1].content)["generationConfig"]
+        assert "temperature" not in gen, f"{model} should omit deprecated temperature"
+
+    for model in ("gemini-3.1-flash-lite", "gemini-2.5-flash"):
+        assert collect(get_provider(f"gemini:{model}", cfg)) == ["press return\n"]
+        gen = json.loads(seen[-1].content)["generationConfig"]
+        assert gen["temperature"] == 0.2, f"{model} should keep temperature=0.2"
+
+    assert (
+        "temperature"
+        not in build_payload(MSGS, (), 50, {"thinkingLevel": "low"}, model="gemini-4-hydrogen")["generationConfig"]
+    )
+    assert (
+        build_payload(MSGS, (), 50, {"thinkingLevel": "minimal"}, model="gemini-3.1-flash-lite")["generationConfig"][
+            "temperature"
+        ]
+        == 0.2
+    )
+
+
 def test_anthropic_rejects_stream_without_message_stop(mock, monkeypatch):
     mock(
         lambda r: sse(
