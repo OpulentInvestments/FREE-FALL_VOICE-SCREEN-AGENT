@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from typing import AsyncIterator, Callable, Iterable, Protocol, TextIO
@@ -29,6 +30,7 @@ from ..act.focus import (
     window_readers,
 )
 from ..act.mapping import Mapping
+from ..capture.ring import shows_after
 from ..clock import ActionTiming, SessionClock, timing_header
 from .. import draw
 from ..elements import ElementTable
@@ -1100,9 +1102,11 @@ class Brain:
         self._last_dispatch_t: float | None = None
         self._last_dispatch_client_t: float | None = None  # the client's own clock (ack `at`)
         self._last_posted_client_t: float | None = None  # same, for _last_mutating_cmd only
+        self._last_posted_t: float | None = None  # session post time for _last_mutating_cmd
         self._last_mutating_cmd: Command | None = None
         self._changes_at_mutation: int | None = None  # the ring's change count before that command
         self._seq_at_mutation: int | None = None  # the ring's newest frame seq before that command
+        self._table_at_mutation: tuple[dict[int, dict], int, int] | None = None  # elements and size before it
         self._watchers: list[asyncio.Task] = []  # app-response clocks, outlive their turn
         self._hold: asyncio.Event | None = None  # set = the next turn's commands may run
         self._turn_mutated = False
@@ -3038,6 +3042,11 @@ class Brain:
         )
         changes0 = getattr(self.ring, "changes", None)  # counted, not timed: see _settle
         seq0 = getattr(self.ring, "seq", None)
+        t = getattr(self.elements, "latest", None)
+        els = getattr(t, "elements", None)
+        table0 = None
+        if t is not None and isinstance(els, dict) and not getattr(t, "truncated", False):
+            table0 = (dict(els), t.width, t.height)
         kept_open = False  # a Start-key line not pressed: Start is already open
         if refocus_error:
             self._restore_gate(held, typed_state)
@@ -3161,6 +3170,8 @@ class Brain:
                 self._last_mutating_via = res.via
                 self._seq_at_mutation = seq0
                 self._last_posted_client_t = res.posted_client_t
+                self._last_posted_t = timing.dispatched_t
+                self._table_at_mutation = table0
         if cmd.verb in MUTATING or cmd.verb in ("move", "release"):
             self.acted.append((cmd, res))
         if cmd.verb in MUTATING or cmd.verb in draw.ALL_DRAW_VERBS:  # for the done check's table proof
@@ -4826,7 +4837,12 @@ class Brain:
                     f"The app stopped sending the screen after {cmd.as_written}{why}, so its effect is not known. "
                     "Check the new picture before doing it again."
                 )
-            elif changed is None and not moved and self._last_mutating_cmd is not None:
+            elif (
+                changed is None
+                and not moved
+                and self._last_mutating_cmd is not None
+                and not await self._table_changed_since_mutation()
+            ):
                 cmd = self._last_mutating_cmd
                 if cmd.verb == "press" and "return" in cmd.args.get("keys", []):
                     no_change = True
@@ -4842,6 +4858,8 @@ class Brain:
                         "Verify the target position or try a different control."
                     )
             self._last_mutating_cmd = None
+            self._last_posted_t = None
+            self._table_at_mutation = None
         return no_change
 
     async def screen_moved(self) -> bool | None:
@@ -4885,6 +4903,42 @@ class Brain:
             if not isinstance(cap, (int, float)) or isinstance(cap, bool) or cap >= client_t:
                 return True
         return False
+
+    async def _table_changed_since_mutation(self) -> bool:
+        """True when Background mode sees a fresh, full, same-size element table tied
+        to a post-action frame with a semantic, task-relevant change while
+        pixels stayed still (public #3394). Needs verify_done so a table update
+        alone never accepts done; ignores rect shifts, clock ticks, and
+        unrelated rows."""
+        before, seq0, posted_t = self._table_at_mutation, self._seq_at_mutation, self._last_posted_t
+        cmd = self._last_mutating_cmd
+        if (
+            not self.cfg.background
+            or not self.cfg.verify_done
+            or self.elements is None
+            or cmd is None
+            or before is None
+            or seq0 is None
+            or posted_t is None
+        ):
+            return False
+        f = self.ring.newest()
+        if f is None or f.seq <= seq0:
+            return False
+        client_t = self._last_posted_client_t
+        wait_next = getattr(self.ring, "wait_next_after", None)
+        if wait_next is not None:
+            # Recheck without waiting. The ring still rejects pending split metadata.
+            f = await wait_next(seq0, posted_t, 0, client_t, accepted=f)
+            if f is None:
+                return False
+        elif not shows_after(f, posted_t, client_t):
+            return False
+        after = self.elements.for_frame(f.width, f.height)
+        before_els, bw, bh = before
+        if after is None or after.truncated or after.frame_seq < f.seq or not after.fits(bw, bh):
+            return False
+        return _relevant_table_change(before_els, after.elements, cmd, getattr(self, "task", "") or "")
 
     async def _app_state(self, frame: Frame) -> str:
         """Element names and values for a step_done question, so a decider
@@ -5499,6 +5553,51 @@ class Brain:
             error=result.error,
         )
         return result
+
+
+# Non-glue task words for matching a background element-table change; unlike
+# table_proof.SKIP this keeps result words.
+_TABLE_NOISE_WORDS = frozenset(
+    "a an the and or then also now please just into in on onto of for to from with by at it its "
+    "this that these those my me i you your our there here up down open click press tap hit go "
+    "show find look use make set put fill change button field box item link tab window page".split()
+)
+_CLOCK_TEXT = re.compile(
+    r"^\s*((?:(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)"
+    r"\.?,?\s+)?)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\s*$",
+    re.I,
+)
+
+
+def _table_terms(text: str) -> set[str]:
+    return {
+        w[:-1] if len(w) > 3 and w.endswith("s") else w for w in table_proof.words(text) if w not in _TABLE_NOISE_WORDS
+    }
+
+
+def _relevant_table_change(before_els: dict[int, dict], after_els: dict[int, dict], cmd: Command, task: str) -> bool:
+    """True when an existing named row changes value and its name matches
+    the target element or its new value matches the task's outcome."""
+
+    def row_key(el: dict) -> tuple:
+        row = {key: el.get(key) for key in table_proof.ROW_KEYS}
+        for key in ("title", "label", "value"):
+            text = row[key]
+            if isinstance(text, str):
+                row[key] = _CLOCK_TEXT.sub(r"\1:", text)
+        return (*row.values(), el.get("enabled"), el.get("layer"))
+
+    old_c = Counter(row_key(el) for el in before_els.values())
+    new_c = Counter(row_key(el) for el in after_els.values())
+    # Match all fields except value so a toast appearing or expiring cannot count.
+    previous = {row[:5] + row[6:] for row in old_c - new_c if any(row[1:5])}
+    changed = [row for row in new_c - old_c if row[:5] + row[6:] in previous]
+    if el := command_element(cmd):
+        names = {name.casefold() for name in element_names(el)}
+        return any(names.intersection(name.casefold() for name in row[1:5] if name) for row in changed)
+    # A result value can come from a sibling row. Match it against outcome words.
+    terms = _table_terms(task) - table_proof.STEP_VERBS
+    return any(_table_terms(row[5] or "") & terms for row in changed)
 
 
 def timing_table(timings: list[ActionTiming]) -> str:
