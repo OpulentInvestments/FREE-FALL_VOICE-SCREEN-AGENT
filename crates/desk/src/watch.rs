@@ -88,8 +88,9 @@ pub fn keep(start: impl Fn() -> Command, patience: Patience) -> io::Result<i32> 
             match news.recv_timeout(left) {
                 Ok(line) => {
                     (begun, silent) = (true, 0);
-                    if let Some(what) = line.strip_prefix("doing ") {
-                        doing = what.trim().to_owned();
+                    // "doing" alone: nothing any more. Python keeps the last one then, and names a task after a crash that was over
+                    if let Some(what) = line.strip_prefix("doing") {
+                        what.trim().clone_into(&mut doing);
                     }
                     end = Instant::now() + seconds(patience.beat);
                     continue;

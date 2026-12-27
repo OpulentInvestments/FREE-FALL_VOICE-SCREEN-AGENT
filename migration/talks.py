@@ -728,6 +728,8 @@ def do(d, step):
             d.cancel_confirm()
     elif what == "shortcut":
         d.on_hotkey(args[0])
+    elif what in ("tell", "end") and not isinstance(d.task, Host) and now.talk.get("guard"):
+        pass  # no task process was started
     elif what == "tell":
         host = d.task
         host.reported |= args[0]["ev"] == "result"

@@ -265,6 +265,7 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool, told: &Value) {
     let desk = &mut life.desk;
     let number = desk.tasks.job.as_ref().map_or(0, |job| job.number);
     match text(step, 0) {
+        "tell" | "end" if number == 0 => {} // no task process was started
         "say" => {
             if !desk.mine(text(step, 1)) {
                 desk.hear(text(step, 1), true);

@@ -49,6 +49,10 @@ windows = { version = "0.61", features = [
 ] }
 
 [[test]]
+name = "watch"
+harness = false
+
+[[test]]
 name = "whole"
 harness = false
 

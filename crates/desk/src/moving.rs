@@ -87,7 +87,7 @@ fn with(s: &mut Settings, mut taken: Taken) -> Taken {
 /// 1.4 GB, 320 MB
 fn size(bytes: u64) -> String {
     let mega = bytes as f64 / 1e6;
-    if mega < 1000.0 {
+    if mega < 999.5 {
         format!("{} MB", round(mega.max(1.0)))
     } else {
         format!("{:.1} GB", mega / 1000.0)
