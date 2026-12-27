@@ -11,7 +11,9 @@ use xenode_mind::{
 use xenode_screen::{
     Seen,
     form::Form,
+    lens::Lens,
     picture::{Box4, Grey, Picture},
+    reader::Reader,
     windows::asks_to_sign_in,
 };
 pub use xenode_screen::{
@@ -215,6 +217,12 @@ pub trait World: Send + Sync {
     fn shot(&self, part: Box4, own: u32, sign_in: bool) -> Seen<Shot>;
     /// A part of the screen as it is, only to compare. It never leaves this PC, and is forgotten at once.
     fn bare(&self, part: Box4) -> Seen<Picture>;
+    /// Looks at a part of the screen again and again, with every picture that the monitor shows. These never leave this PC either.
+    fn lens(self: Arc<Self>, part: Box4) -> Seen<Box<dyn Lens>>;
+    /// Whoever reads what is written in a picture. None: this PC cannot do that.
+    fn reader(&self) -> Option<Arc<dyn Reader>> {
+        None
+    }
     /// From now on, all that this knows is black in every `shot`.
     fn veil(&self, _veil: &Veil) {}
     /// A small grey picture, only to compare.

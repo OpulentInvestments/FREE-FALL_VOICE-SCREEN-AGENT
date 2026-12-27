@@ -34,6 +34,7 @@ use xenode_screen::{
     caret,
     form::{self, Form},
     glance,
+    lens::{self, Lens},
     picture::{Box4, Grey, Picture},
     roll, tree,
     windows::{self as wins, handle},
@@ -581,6 +582,10 @@ impl World for Real {
 
     fn bare(&self, part: Box4) -> Seen<Picture> {
         capture::bare(part)
+    }
+
+    fn lens(self: Arc<Self>, part: Box4) -> Seen<Box<dyn Lens>> {
+        Ok(Box::new(lens::Real::new(part)?))
     }
 
     fn veil(&self, veil: &Veil) {

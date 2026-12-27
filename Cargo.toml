@@ -38,6 +38,10 @@ opt-level = 3
 [profile.dev.package.xenode-program]
 opt-level = 3
 
+# Looks at whole windows sixty times a second.
+[profile.dev.package.xenode-reflex]
+opt-level = 3
+
 # Everything from others: it is compiled once, and used in every test.
 [profile.dev.package."*"]
 opt-level = 2

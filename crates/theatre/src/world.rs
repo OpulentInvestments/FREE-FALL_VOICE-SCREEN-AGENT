@@ -8,6 +8,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
+    rc::Rc,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant},
@@ -26,8 +27,10 @@ use xenode_py::Str;
 use xenode_screen::{
     Seen, Unseen,
     capture::meet,
+    dots::Dot,
     form::Form,
     glance::SMALL,
+    lens::{Frame, Lens},
     picture::{Box4, Filter, Grey, Picture},
     windows::{PROTECTED, SHELLS, asks_to_sign_in},
 };
@@ -132,6 +135,20 @@ pub(crate) fn bars(win: &Win) -> Vec<Row> {
         ..Row::default()
     });
     rows
+}
+
+/// Looks at a part of the stage again and again.
+struct Looks {
+    stage: Arc<Theatre>,
+    part: Box4,
+}
+
+impl Lens for Looks {
+    fn grab(&mut self) -> Seen<Rc<Frame>> {
+        let seen = self.stage.bare(self.part)?;
+        let dots: Vec<Dot> = seen.dots.iter().map(|[r, g, b]| [*b, *g, *r, 0]).collect();
+        Ok(Rc::new(Frame::new(seen.wide, seen.high, dots)))
+    }
 }
 
 impl Theatre {
@@ -949,6 +966,10 @@ impl World for Theatre {
         // A monitor shows sixty pictures in a second, and Windows gives out each of them once
         self.sleep(1.0 / 60.0);
         Ok(paint::seen(&self.stage(), part))
+    }
+
+    fn lens(self: Arc<Self>, part: Box4) -> Seen<Box<dyn Lens>> {
+        Ok(Box::new(Looks { stage: self, part }))
     }
 
     fn veil(&self, veil: &Veil) {

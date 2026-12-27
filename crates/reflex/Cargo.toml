@@ -1,0 +1,18 @@
+[package]
+name = "xenode-reflex"
+description = "Eyes and hands for the small programs of the AI: they look at a window with every picture that the monitor shows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+xenode-hands = { path = "../hands" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+xenode-screen = { path = "../screen" }
+
+[dev-dependencies]
+xenode-theatre = { path = "../theatre" }

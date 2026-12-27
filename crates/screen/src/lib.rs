@@ -1,7 +1,9 @@
 //! What is on the screen: windows, the controls in them, and pictures of them. Everything is in physical pixels, and nothing here changes
 //! anything, apart from what `tree` does to a control when it is told to.
 
+pub mod dots;
 pub mod picture;
+pub mod reader;
 
 #[cfg(windows)]
 pub mod access;
@@ -15,6 +17,8 @@ pub mod caret;
 pub mod form;
 #[cfg(windows)]
 pub mod glance;
+#[cfg(windows)]
+pub mod lens;
 #[cfg(windows)]
 pub mod roll;
 #[cfg(windows)]

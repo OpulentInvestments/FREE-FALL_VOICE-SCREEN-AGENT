@@ -1410,6 +1410,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-reflex"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "xenode-hands",
+ "xenode-mind",
+ "xenode-py",
+ "xenode-screen",
+ "xenode-theatre",
+]
+
+[[package]]
 name = "xenode-screen"
 version = "0.1.0"
 dependencies = [
