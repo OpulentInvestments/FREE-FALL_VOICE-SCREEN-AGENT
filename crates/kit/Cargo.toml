@@ -1,0 +1,20 @@
+[package]
+name = "xenode-kit"
+description = "The windows of the app and what is on them: light or dark grey, and only what can be pressed or is chosen wears a colour"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+unicode-linebreak = "0.1"
+windows = { version = "0.61", features = ["Win32_System_Registry"] }
+xenode-float = { path = "../float" }
+xenode-glass = { path = "../glass" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+xenode-fixtures = { path = "../fixtures" }

@@ -101,7 +101,7 @@ impl Fixtures {
         for case in cases.iter().filter(|case| case.get("error").is_none()) {
             line.cases += 1;
             let got = rust(&Call(case));
-            if got == case["result"] {
+            if got == case["result"] || in_order(&got) == in_order(&case["result"]) {
                 continue;
             }
             let input = format!(
@@ -173,6 +173,24 @@ impl Fixtures {
             "{bad} of {all} are different, {} functions not checked",
             left.len()
         );
+    }
+}
+
+/// The same value with everything that is a set in one order: Python sorts the letters of other languages by their escaped form.
+fn in_order(value: &Value) -> Value {
+    match value {
+        Value::Array(all) => all.iter().map(in_order).collect(),
+        Value::Object(all) => {
+            let mut all: serde_json::Map<String, Value> = all
+                .iter()
+                .map(|(name, one)| (name.clone(), in_order(one)))
+                .collect();
+            if let Some(Value::Array(set)) = all.get_mut("$set") {
+                set.sort_by_key(Value::to_string);
+            }
+            Value::Object(all)
+        }
+        one => one.clone(),
     }
 }
 

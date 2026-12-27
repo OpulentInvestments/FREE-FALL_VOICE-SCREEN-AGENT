@@ -1,0 +1,13 @@
+[package]
+name = "xenode-home"
+description = "Where the app keeps its files, and how they are written so that nothing gets lost"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }

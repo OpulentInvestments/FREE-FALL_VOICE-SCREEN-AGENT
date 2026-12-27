@@ -6,6 +6,11 @@ use unicode_segmentation::UnicodeSegmentation;
 pub enum Key {
     Left,
     Right,
+    Up,
+    Down,
+    Tab,
+    PageUp,
+    PageDown,
     Home,
     End,
     Delete,
@@ -294,7 +299,9 @@ impl Entry {
             Key::Letter('V') => return After::Paste,
             Key::Letter('Z') if !shift => return self.back(),
             Key::Letter('Y' | 'Z') => return self.again(),
-            Key::Letter(_) => return After::Nothing,
+            Key::Letter(_) | Key::Up | Key::Down | Key::Tab | Key::PageUp | Key::PageDown => {
+                return After::Nothing;
+            }
         }
         After::Changed
     }

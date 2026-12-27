@@ -1,0 +1,42 @@
+[package]
+name = "xenode-desk"
+description = "The app as the user meets it: what is remembered of their settings, the windows for them, and later everything that listens, plans and works"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde_json = { workspace = true }
+xenode-cloud = { path = "../cloud" }
+xenode-float = { path = "../float" }
+xenode-glass = { path = "../glass" }
+xenode-home = { path = "../home" }
+xenode-kit = { path = "../kit" }
+xenode-memory = { path = "../memory" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+windows = { version = "0.61", features = [
+    "Win32_Devices_BiometricFramework",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+xenode-memory = { path = "../memory" }
+serde_json = { workspace = true }
+xenode-cloud = { path = "../cloud" }
+xenode-float = { path = "../float" }
+xenode-glass = { path = "../glass" }
+xenode-home = { path = "../home" }
+xenode-kit = { path = "../kit" }
+xenode-fixtures = { path = "../fixtures" }

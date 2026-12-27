@@ -83,6 +83,19 @@ impl Font {
         with(|letters| letters.metrics(self))
     }
 
+    /// How far up and down a line with this text goes: a typeface that stands in for some of its letters may be taller.
+    pub fn reaches(&self, text: &str) -> Metrics {
+        let mut all = self.metrics();
+        if !text.is_ascii() {
+            for run in &shaped(self, text).runs {
+                let one = of_face(&run.face, run.size as f64);
+                all.ascent = all.ascent.max(one.ascent);
+                all.descent = all.descent.max(one.descent);
+            }
+        }
+        all
+    }
+
     /// The text, or as much of it as fits, with “…” at its end.
     pub fn elided(&self, text: &str, wide: f64) -> String {
         let made = shaped(self, text);
@@ -539,17 +552,7 @@ impl Letters {
                 descent: size * 0.25,
                 cap: size * 0.7,
             },
-            |face| {
-                let mut m = DWRITE_FONT_METRICS::default();
-                // SAFETY: `m` is written once and read afterwards.
-                unsafe { face.GetMetrics(&mut m) };
-                let one = |units: u16| cut(units as f64 * size / m.designUnitsPerEm as f64);
-                Metrics {
-                    ascent: one(m.ascent),
-                    descent: one(m.descent),
-                    cap: one(m.capHeight),
-                }
-            },
+            |face| of_face(&face, size),
         );
         self.sizes.borrow_mut().insert(font.clone(), made);
         made
@@ -672,9 +675,14 @@ impl Letters {
             let layout = self
                 .factory
                 .CreateTextLayout(&letters, &self.format(font)?, 1e6, 1e6)?;
-            layout
-                .cast::<IDWriteTextLayout1>()?
-                .SetPairKerning(font.kerning, all)?;
+            if !font.kerning {
+                let how = self.factory.CreateTypography()?;
+                how.AddFontFeature(DWRITE_FONT_FEATURE {
+                    nameTag: DWRITE_FONT_FEATURE_TAG_KERNING,
+                    parameter: 0,
+                })?;
+                layout.SetTypography(&how, all)?;
+            }
             for (from, many, name, weight) in self.stand_ins(font, text) {
                 let range = DWRITE_TEXT_RANGE {
                     startPosition: from,
@@ -694,6 +702,18 @@ impl Letters {
             }
             Ok(Shaped { width: x, runs })
         }
+    }
+}
+
+fn of_face(face: &IDWriteFontFace, size: f64) -> Metrics {
+    let mut m = DWRITE_FONT_METRICS::default();
+    // SAFETY: `m` is written once and read afterwards.
+    unsafe { face.GetMetrics(&mut m) };
+    let one = |units: u16| cut(units as f64 * size / m.designUnitsPerEm as f64);
+    Metrics {
+        ascent: one(m.ascent),
+        descent: one(m.descent),
+        cap: one(m.capHeight),
     }
 }
 

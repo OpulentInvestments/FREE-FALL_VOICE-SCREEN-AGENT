@@ -1,0 +1,17 @@
+[package]
+name = "xenode-memory"
+description = "What the app keeps about the user for good, in plain files of this Windows user: facts, own commands, own words, and what it can do by heart"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+xenode-home = { path = "../home" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+
+[dev-dependencies]
+xenode-fixtures = { path = "../fixtures" }

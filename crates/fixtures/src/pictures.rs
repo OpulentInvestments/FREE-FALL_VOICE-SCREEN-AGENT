@@ -6,6 +6,9 @@
 use serde_json::Value;
 use std::{fs::File, io::BufReader, path::PathBuf};
 
+/// A pixel whose parts are off by more than this, of 255, counts as another one.
+const CLEARLY: u8 = 16;
+
 /// Red, green, blue and alpha, already multiplied with their alpha, as they are painted.
 type Dot = [u8; 4];
 
@@ -52,7 +55,7 @@ impl Pictures {
         let n = |n: usize| scene["cell"][n].as_u64().unwrap_or(0) as usize;
         let (left, top, wide, high) = (n(0), n(1), n(2), n(3));
         assert_eq!(dots.len(), wide * high, "{}: another size", scene["name"]);
-        let (mut sum, mut most, mut seen) = (0u64, 0u8, 0u64);
+        let (mut sum, mut most, mut seen, mut off) = (0u64, 0u8, 0u64, 0u64);
         for y in 0..high {
             for x in 0..wide {
                 let dot = dots[y * wide + x];
@@ -67,7 +70,9 @@ impl Pictures {
                 self.mine[place] = made;
                 let far: [u8; 4] = std::array::from_fn(|n| made[n].abs_diff(real[n]));
                 sum += far.iter().map(|one| *one as u64).sum::<u64>();
-                most = most.max(far.into_iter().max().unwrap_or(0));
+                let worst = far.into_iter().max().unwrap_or(0);
+                most = most.max(worst);
+                off += (worst > CLEARLY) as u64;
                 // Only where something is painted
                 seen += (real[3] > 0 || made[3] > 0) as u64;
                 for part in 0..3 {
@@ -77,7 +82,9 @@ impl Pictures {
         }
         let mean = sum as f64 / (seen.max(1) * 4) as f64;
         let name = scene["name"].as_str().unwrap_or("");
-        self.lines.push(format!("{mean:7.3} {most:4}  {name}"));
+        let share = 100.0 * off as f64 / seen.max(1) as f64;
+        self.lines
+            .push(format!("{mean:7.3} {most:4} {share:7.3} %  {name}"));
         if mean > allowed {
             self.wrong.push(format!("{name}: {mean:.2}"));
         }

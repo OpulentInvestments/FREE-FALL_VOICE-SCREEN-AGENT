@@ -105,6 +105,14 @@ pub enum Piece {
     Numbers(usize),
     /// Where passwords are asked for.
     Secret,
+    /// The settings, or the welcome.
+    Sheet,
+    /// A list that is open on it.
+    List,
+    /// The menu of the tray.
+    Menu,
+    /// A few words about what the mouse is on.
+    Tip,
 }
 
 impl Piece {
@@ -112,13 +120,18 @@ impl Piece {
     pub fn through(self) -> bool {
         matches!(
             self,
-            Piece::Pill | Piece::Caption | Piece::Glass(_) | Piece::Numbers(_)
+            Piece::Pill | Piece::Caption | Piece::Glass(_) | Piece::Numbers(_) | Piece::Tip
         )
     }
 
-    /// Only the field can have the keyboard.
+    /// It can have the keyboard.
     pub fn takes_keys(self) -> bool {
-        self == Piece::Field
+        matches!(self, Piece::Field | Piece::Sheet | Piece::Menu)
+    }
+
+    /// An ordinary window: it lies among the others, stands in the taskbar, and gets the keyboard with a click.
+    pub fn ordinary(self) -> bool {
+        self == Piece::Sheet
     }
 
     /// How it is called for those who have it read to them.
@@ -172,6 +185,14 @@ pub trait Stage {
     fn place(&mut self, piece: Piece, area: Area);
     /// Before all others.
     fn raise(&mut self, piece: Piece);
+    /// What the taskbar calls it.
+    fn title(&mut self, piece: Piece, title: &str);
+    /// From now on it goes with the mouse, until its button is let go.
+    fn drag(&mut self, piece: Piece);
+    /// Where it is now, after it went with the mouse.
+    fn dragged(&mut self, piece: Piece) -> Area;
+    /// How many pixels one step is there.
+    fn ratio(&self, piece: Piece) -> f64;
     /// Paint a part of a window, in its own places.
     fn paint(&mut self, piece: Piece, part: Area, draw: &mut dyn FnMut(&mut Painter));
     fn shape(&mut self, piece: Piece, shape: Shape);

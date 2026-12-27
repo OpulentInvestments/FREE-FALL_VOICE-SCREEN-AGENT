@@ -545,6 +545,21 @@ impl Painter<'_> {
         }
     }
 
+    /// Copy a finished picture over the whole ground, pixel by pixel. It has the size of the canvas, and replaces what is there.
+    pub fn stamp(&mut self, picture: &Picture) {
+        let clip = self
+            .now
+            .clip
+            .area
+            .common(area(0, 0, picture.wide as i32, picture.high as i32));
+        for y in clip.y..clip.y + clip.h {
+            let to = (y * self.wide + clip.x) as usize;
+            let from = (y * picture.wide as i32 + clip.x) as usize;
+            let many = clip.w as usize;
+            self.dots[to..to + many].copy_from_slice(&picture.dots[from..from + many]);
+        }
+    }
+
     /// One line. `from`: where its base line begins.
     pub fn text(&mut self, from: Point, line: &str, font: &Font, brush: impl Into<Brush>) {
         let brush = brush.into();
@@ -555,8 +570,8 @@ impl Painter<'_> {
         let large =
             !way.straight() || (font.size as f64 * font.size as f64 * a * d).abs() >= 4096.0;
         let ink = Ink::of(&brush, &self.now);
-        // Any other ink takes only the middle of the three shares, as in Qt
-        let solid = matches!(ink, Ink::Plain(colour) if colour >> 24 == 255);
+        // With a gradient, or less than all of the opacity, only the middle of the three shares counts, as in Qt
+        let solid = matches!(ink, Ink::Plain(_)) && (self.now.opacity * 256.0) as u32 == 256;
         for run in &made.runs {
             if large {
                 let start = run.x + if run.level % 2 == 1 { run.width } else { 0.0 };

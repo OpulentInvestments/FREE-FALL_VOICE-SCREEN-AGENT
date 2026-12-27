@@ -1,0 +1,119 @@
+//! Everything outside of the desk: Windows, other programs, the internet. The desk only knows this. The tests have an invented world.
+
+use crate::Desk;
+use serde_json::Value;
+use std::{io, path::PathBuf};
+
+/// Something that comes back from another thread.
+pub type Errand = Box<dyn FnOnce(&mut Desk) + Send>;
+/// Something that takes a while, and what is to be done with it on the desk.
+pub type Work = Box<dyn FnOnce() -> Errand + Send>;
+
+/// How Windows wants its windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wishes {
+    pub dark: bool,
+    /// Less movement.
+    pub reduce: bool,
+}
+
+/// A model server on this PC: its name, its address, its models.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Home {
+    pub name: String,
+    pub base: String,
+    pub models: Vec<String>,
+}
+
+/// A question to a provider that is no task: which models there are, or whether this one sees.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Models,
+    Sight { model: String },
+}
+
+/// A question to the office with the accounts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Office {
+    /// Begin to connect this PC: gives `[key, code, url]`.
+    Link,
+    /// What the account has. With this key, or with the one that is kept.
+    Account(Option<String>),
+    /// This PC does not belong to the account any more. Its key is forgotten.
+    Leave,
+    Subscribe(String),
+    TopUp(String),
+    Cancel,
+    Redeem(String),
+}
+
+/// Why the office said no: what the user hears, and a fixed word.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    pub text: String,
+    pub code: String,
+}
+
+impl Refused {
+    pub fn new(text: &str, code: &str) -> Refused {
+        Refused {
+            text: text.to_owned(),
+            code: code.to_owned(),
+        }
+    }
+}
+
+pub trait World {
+    /// Do this beside the desk. What it gives comes back as soon as the desk has time.
+    fn aside(&mut self, work: Work);
+    fn wishes(&self) -> Wishes;
+    /// 2026-12-27
+    fn day(&self) -> String;
+    /// Whether Windows starts the app after the sign-in.
+    fn starts(&self) -> io::Result<bool>;
+    fn start(&mut self, on: bool) -> io::Result<()>;
+    /// A page, a folder or a file, with whatever Windows opens it with.
+    fn open(&mut self, what: &str);
+    fn copy(&mut self, text: &str);
+    fn paste(&self) -> String;
+    /// Say this with the voice of Windows. False: there is no loudspeaker, or no voice.
+    fn speak(&mut self, text: &str) -> bool;
+    /// Whether it still talks.
+    fn speaks(&self) -> bool;
+    fn hush(&mut self);
+    /// How fast, -10 to 10, and how loud, 0 to 100.
+    fn tune_voice(&mut self, rate: i32, volume: i32);
+    /// The sign beside the clock: what it says, and the name of the colour set that it wears.
+    fn tray(&mut self, tip: &str, set: &str);
+    /// Ctrl, Alt and this key work everywhere from now on, as the shortcut with this number. False: another program has it.
+    fn shortcut(&mut self, number: usize, key: u32) -> bool;
+    /// The user chooses a file. "" when they do not.
+    fn choose_file(&mut self, title: &str) -> Option<PathBuf>;
+    /// Whether the speech model is on this PC.
+    fn speech_model(&self) -> bool;
+    /// Whether this PC can read what is on the screen by itself. Quick reflexes need that.
+    fn reads(&self) -> bool;
+    /// These three take a while, so they are only handed over here: they run beside the desk.
+    fn servers(&self) -> Box<dyn FnOnce() -> Vec<Home> + Send>;
+    fn ask(
+        &self,
+        provider: &str,
+        base: &str,
+        ask: Ask,
+    ) -> Box<dyn FnOnce() -> Result<Value, String> + Send>;
+    fn office(&self, ask: Office) -> Box<dyn FnOnce() -> Result<Value, Refused> + Send>;
+}
+
+impl Desk {
+    /// Do this beside the desk, and `then` with what comes of it on the desk again.
+    pub(crate) fn aside<T: Send + 'static>(
+        &mut self,
+        work: Box<dyn FnOnce() -> T + Send>,
+        then: impl FnOnce(&mut Desk, T) + Send + 'static,
+    ) {
+        self.world.aside(Box::new(move || {
+            let found = work();
+            Box::new(move |desk: &mut Desk| then(desk, found))
+        }));
+    }
+}

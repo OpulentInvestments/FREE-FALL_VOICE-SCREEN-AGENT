@@ -7,6 +7,7 @@
 pub mod caption;
 pub mod entry;
 pub mod field;
+pub mod line;
 pub mod memory;
 pub mod overlay;
 pub mod pill;
@@ -15,7 +16,8 @@ pub mod thing;
 pub mod win;
 
 use caption::{Caption, Spot, There};
-use entry::{After, Key};
+use entry::After;
+pub use entry::Key;
 use field::{Field, Part};
 use overlay::Overlay;
 use pill::{Around, Pill, TOP};
@@ -107,11 +109,15 @@ pub enum Input {
         shift: bool,
     },
     Release(Point),
+    /// So many notches away from the user, at this place.
+    Wheel(Point, f64),
     Key {
         key: Key,
         shift: bool,
         ctrl: bool,
     },
+    /// Ctrl, Alt and this key, by the number that Windows gives it.
+    Shortcut(u32),
     Text(String),
     /// Letters that are still being put together.
     Open(String),
@@ -178,6 +184,15 @@ impl Float {
         let screen = float.screen();
         float.pill.scale(screen);
         float
+    }
+
+    /// Other colours, or another way to move.
+    pub fn dress(&mut self, wear: Wear, now: f64) {
+        self.wear = wear;
+        self.hasten(now);
+        for piece in [Piece::Stop, Piece::Field, Piece::Caption] {
+            self.dirty(piece, None);
+        }
     }
 
     /// From now on it moves by itself.
@@ -951,7 +966,7 @@ impl Float {
                         });
                     }
                 }
-                Piece::Numbers(_) | Piece::Secret => {}
+                _ => {}
             }
         }
     }

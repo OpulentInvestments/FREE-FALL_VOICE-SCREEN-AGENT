@@ -3,7 +3,10 @@
 //!
 //! It is always black, whatever colours are worn, like the answers. It takes the keyboard only when it is clicked or called.
 
-use crate::entry::Entry;
+use crate::{
+    entry::Entry,
+    line::{self, Look},
+};
 use xenode_glass::{
     Area, Colour, Path, Point, Rect, area, at, colours,
     geometry::even,
@@ -242,61 +245,44 @@ impl Field {
         text::face((LETTER + 1.0) * self.k, 430)
     }
 
-    /// The box of the line, and where its base line is.
-    fn line(&self, r: Rect) -> (Rect, f64) {
-        let m = self.font().metrics();
-        let high = m.ascent.round() + m.descent.round();
-        let top = r.y + ((r.h - high + 1.0) / 2.0).trunc();
-        (rect(r.x + 2.0, top, r.w - 4.0, high), top + m.ascent)
+    fn look(&self) -> Look {
+        Look {
+            font: self.font(),
+            ink: PAPER,
+            quiet: QUIET,
+            chosen: rgb(0x5a, 0x5a, 0x64),
+            chosen_ink: PAPER,
+            secret: false,
+        }
+    }
+
+    fn line(&self) -> Option<Rect> {
+        let mut parts = self.parts().into_iter();
+        parts.find(|one| one.0 == Part::Entry).map(|one| one.1)
     }
 
     /// Push the text so that the caret can be seen.
     pub fn follow(&mut self) {
-        let Some((_, r)) = self.parts().into_iter().find(|one| one.0 == Part::Entry) else {
-            return;
-        };
-        let room = self.line(r).0.w as i32;
-        let (shown, font) = (self.entry.shown(), self.font());
-        let made = text::shaped(&font, &shown);
-        let caret = place(&made.stops(&shown), self.entry.caret()).round() as i32;
-        let used = made.width.round() as i32 + 1;
-        self.scroll = if used <= room {
-            0
-        } else if caret - self.scroll >= room {
-            caret - room + 1
-        } else if caret - self.scroll < 0 && self.scroll < used {
-            caret
-        } else if used - self.scroll < room {
-            used - room + 1
-        } else {
-            self.scroll.max(0)
-        };
+        if let Some(r) = self.line() {
+            self.scroll = line::follow(r, &self.entry, self.scroll, &self.look());
+        }
     }
 
     /// The byte of what is shown that lies at this place.
     pub fn byte_at(&self, p: Point) -> usize {
-        let Some((_, r)) = self.parts().into_iter().find(|one| one.0 == Part::Entry) else {
-            return 0;
-        };
-        let x = p.x - self.line(r).0.x + self.scroll as f64;
-        let shown = self.entry.shown();
-        text::shaped(&self.font(), &shown)
-            .stops(&shown)
-            .into_iter()
-            .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
-            .map_or(0, |one| one.0)
+        self.line().map_or(0, |r| {
+            line::byte_at(r, &self.entry, self.scroll, &self.look(), p.x)
+        })
     }
 
     /// Where the caret is in the window, and how high it is.
     pub fn caret(&self) -> Option<(Point, f64)> {
-        let (_, r) = self.parts().into_iter().find(|one| one.0 == Part::Entry)?;
-        let (line, _) = self.line(r);
-        let shown = self.entry.shown();
-        let x = place(
-            &text::shaped(&self.font(), &shown).stops(&shown),
-            self.entry.caret(),
-        );
-        Some((at(line.x + x - self.scroll as f64, line.y), line.h))
+        Some(line::caret(
+            self.line()?,
+            &self.entry,
+            self.scroll,
+            &self.look(),
+        ))
     }
 
     // ---- painting
@@ -359,65 +345,27 @@ impl Field {
     }
 
     fn typed(&self, p: &mut Painter, r: Rect, now: f64, blink: f64) {
-        let (font, (line, base)) = (self.font(), self.line(r));
-        p.save();
-        p.clip_rect(r);
-        if self.entry.empty() {
-            let high = font.metrics().height();
-            let top = line.y + (line.h - high.ceil()) / 2.0;
-            p.text(
-                at(line.x, top + font.metrics().ascent),
-                &font.elided(&self.hint, line.w),
-                &font,
-                QUIET,
-            );
-        }
-        let shown = self.entry.shown();
-        let left = line.x - self.scroll as f64;
-        let made = text::shaped(&font, &shown);
-        let stops = made.stops(&shown);
-        if let Some((from, to)) = self.entry.choice() {
-            let (a, b) = (place(&stops, from), place(&stops, to));
-            p.fill_rect(
-                rect(left + a.min(b), line.y, (b - a).abs(), line.h),
-                rgb(0x5a, 0x5a, 0x64),
-            );
-        }
-        p.text(at(left, base), &shown, &font, PAPER);
-        if !self.entry.open.is_empty() {
-            // Letters that are not finished have a line below them
-            let to = self.entry.caret();
-            let (a, b) = (place(&stops, to - self.entry.open.len()), place(&stops, to));
-            p.fill_rect(
-                rect(left + a.min(b), (base + 2.0).round(), (b - a).abs(), 1.0),
-                PAPER,
-            );
-        }
-        // It blinks as Windows wants it. 0: it does not
+        // The caret blinks as Windows wants it. 0: it does not
         let seen = blink <= 0.0 || ((now - self.blink) / blink).rem_euclid(2.0) < 1.0;
-        if self.focused && seen {
-            let x = left + place(&stops, self.entry.caret());
-            p.fill_rect(rect(x, line.y, 1.0, line.h), PAPER);
-        }
-        p.restore();
+        let caret = self.focused && seen;
+        line::draw(
+            p,
+            r,
+            &self.entry,
+            self.scroll,
+            &self.look(),
+            &self.hint,
+            caret,
+        );
     }
-}
-
-/// How far a byte is from the beginning of the line.
-fn place(stops: &[(usize, f64)], byte: usize) -> f64 {
-    stops
-        .iter()
-        .rev()
-        .find(|one| one.0 <= byte)
-        .map_or(0.0, |one| one.1)
 }
 
 /// Words in the middle of a box, where Qt puts them.
 pub fn centred(p: &mut Painter, r: Rect, words: &str, font: &Font, ink: Colour) {
-    let m = font.metrics();
+    let m = font.reaches(words);
     let x = r.x + (r.w - font.advance(words)) / 2.0;
     p.text(
-        at(x, r.y + (r.h - m.height().ceil()) / 2.0 + m.ascent),
+        at(x, r.y + (r.h - m.height()) / 2.0 + m.ascent),
         words,
         font,
         ink,

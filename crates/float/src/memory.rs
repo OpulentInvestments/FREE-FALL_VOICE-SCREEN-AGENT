@@ -29,6 +29,9 @@ pub struct World {
     /// From the lowest to the highest.
     pub order: Vec<Piece>,
     pub shapes: BTreeMap<Piece, Shape>,
+    pub titles: BTreeMap<Piece, String>,
+    /// The one that goes with the mouse.
+    pub drags: Option<Piece>,
     pub focus: Option<Piece>,
     pub front: Front,
     /// Windows that have got the keyboard back.
@@ -58,6 +61,8 @@ impl Memory {
             windows: BTreeMap::new(),
             order: Vec::new(),
             shapes: BTreeMap::new(),
+            titles: BTreeMap::new(),
+            drags: None,
             focus: None,
             front: Front {
                 window: 77,
@@ -178,6 +183,22 @@ impl Stage for Memory {
         let mut world = self.0.borrow_mut();
         world.order.retain(|one| *one != piece);
         world.order.push(piece);
+    }
+
+    fn title(&mut self, piece: Piece, title: &str) {
+        self.0.borrow_mut().titles.insert(piece, title.to_owned());
+    }
+
+    fn drag(&mut self, piece: Piece) {
+        self.0.borrow_mut().drags = Some(piece);
+    }
+
+    fn dragged(&mut self, piece: Piece) -> Area {
+        self.area(piece)
+    }
+
+    fn ratio(&self, _: Piece) -> f64 {
+        self.0.borrow().monitors[0].ratio
     }
 
     fn paint(&mut self, piece: Piece, part: Area, draw: &mut dyn FnMut(&mut Painter)) {

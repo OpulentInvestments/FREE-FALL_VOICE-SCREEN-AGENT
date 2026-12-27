@@ -24,8 +24,15 @@ fn unseen(name: &str, then: impl FnOnce() + Send + 'static) {
     let done = thread::spawn(move || {
         // SAFETY: this thread has no window yet, so it can move to the new desktop. That is closed when it has ended.
         let desktop = unsafe {
-            let made = CreateDesktopW(&name, None, None, DESKTOP_CONTROL_FLAGS(0), GENERIC_ALL.0, None)
-                .expect("a desktop of its own");
+            let made = CreateDesktopW(
+                &name,
+                None,
+                None,
+                DESKTOP_CONTROL_FLAGS(0),
+                GENERIC_ALL.0,
+                None,
+            )
+            .expect("a desktop of its own");
             SetThreadDesktop(made).expect("this thread lives there now");
             made.0 as usize
         };
@@ -53,7 +60,11 @@ impl App {
         let clock = Clock::new().expect("a clock");
         let mut float = Float::new(Box::new(desktop));
         float.begin(clock.now());
-        App { float, clock, happened }
+        App {
+            float,
+            clock,
+            happened,
+        }
     }
 
     /// Run for so long.
@@ -66,7 +77,7 @@ impl App {
                 match event {
                     Event::Input(piece, what) => self.float.input(piece, what, now),
                     Event::Screens => self.float.screens(),
-                    Event::Settings => {}
+                    Event::Settings | Event::Moved(_) | Event::Close(_) => {}
                 }
             }
             let next = self.float.tick(now);
@@ -78,7 +89,8 @@ impl App {
     fn window(&self, name: &str) -> HWND {
         // SAFETY: a plain question about the windows of this desktop.
         unsafe {
-            FindWindowW(windows::core::w!("XenodeFloat"), &HSTRING::from(name)).expect("the window is there")
+            FindWindowW(windows::core::w!("XenodeFloat"), &HSTRING::from(name))
+                .expect("the window is there")
         }
     }
 
@@ -115,10 +127,16 @@ fn the_windows_are_there_and_nobody_can_photograph_them() {
             unsafe {
                 assert!(IsWindowVisible(window).as_bool(), "{name}");
                 let style = WINDOW_EX_STYLE(GetWindowLongW(window, GWL_EXSTYLE) as u32);
-                assert!(style.contains(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW), "{name}: {style:?}");
+                assert!(
+                    style.contains(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW),
+                    "{name}: {style:?}"
+                );
                 let mut kept = 0;
                 GetWindowDisplayAffinity(window, &mut kept).expect("an answer");
-                assert_eq!(kept, WDA_EXCLUDEFROMCAPTURE.0, "{name} is in no picture of the screen");
+                assert_eq!(
+                    kept, WDA_EXCLUDEFROMCAPTURE.0,
+                    "{name} is in no picture of the screen"
+                );
             }
         }
         // A click lands on the blossom, and beside it on whatever is there
@@ -144,7 +162,11 @@ fn it_is_typed_with_real_messages() {
             30.0 * app.float.pill.k * screen.ratio,
         );
         app.click(catch, x as i32, y as i32);
-        assert_eq!(app.float.field.shape, Shape::Open, "a click on the blossom opens the field");
+        assert_eq!(
+            app.float.field.shape,
+            Shape::Open,
+            "a click on the blossom opens the field"
+        );
         // The desktop is not the one in front, so Windows does not give it the keyboard by itself
         let field = app.window(PRODUCT);
         app.send(field, WM_SETFOCUS, 0, 0);
@@ -173,7 +195,8 @@ fn it_costs_little() {
             let [a, b, kernel, user] = &mut times;
             // SAFETY: Windows writes to the four places.
             unsafe { GetThreadTimes(GetCurrentThread(), a, b, kernel, user).expect("an answer") };
-            let number = |one: &FILETIME| (one.dwHighDateTime as u64) << 32 | one.dwLowDateTime as u64;
+            let number =
+                |one: &FILETIME| (one.dwHighDateTime as u64) << 32 | one.dwLowDateTime as u64;
             (number(kernel) + number(user)) as f64 / 1e7
         };
         let mut app = App::new();
@@ -190,6 +213,9 @@ fn it_costs_little() {
         };
         let (listens, works) = (share(Mood::Listening), share(Mood::Working));
         println!("of one processor: {listens:.1} % while it listens, {works:.1} % while it works");
-        assert!(listens < 15.0 && works < 25.0, "{listens:.1} % and {works:.1} %");
+        assert!(
+            listens < 15.0 && works < 25.0,
+            "{listens:.1} % and {works:.1} %"
+        );
     });
 }

@@ -54,6 +54,10 @@ pub enum Event {
     Screens,
     /// Something was changed in the settings of Windows: the look, movement, the caret.
     Settings,
+    /// It went with the mouse.
+    Moved(Piece),
+    /// Somebody wants it closed: Alt and F4, or the taskbar.
+    Close(Piece),
 }
 
 /// Everything that has happened and was not dealt with yet, in its order.
@@ -89,6 +93,8 @@ struct Known {
     last: Cell<(u32, i32, i32, u32)>,
     /// The first half of a letter that needs two.
     half: Cell<u16>,
+    /// It goes with the mouse, which holds it at this place, in pixels.
+    grip: Cell<Option<(i32, i32)>>,
 }
 
 struct Window {
@@ -174,8 +180,14 @@ impl Desktop {
             inside: Cell::new(false),
             last: Cell::new((0, 0, 0, 0)),
             half: Cell::new(0),
+            grip: Cell::new(None),
         });
-        let mut style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+        let mut style = WS_EX_LAYERED
+            | if piece.ordinary() {
+                WS_EX_APPWINDOW
+            } else {
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+            };
         if !piece.takes_keys() {
             style |= WS_EX_NOACTIVATE;
         }
@@ -337,6 +349,17 @@ impl Known {
         unsafe {
             let down = |key: VIRTUAL_KEY| GetKeyState(key.0 as i32) < 0;
             match message {
+                WM_MOUSEMOVE if self.grip.get().is_some() => {
+                    let (mut p, (x, y)) = (POINT::default(), self.grip.get().unwrap_or_default());
+                    _ = GetCursorPos(&mut p);
+                    let how = SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER;
+                    _ = SetWindowPos(window, None, p.x - x, p.y - y, 0, 0, how);
+                    self.happened.tell_once(Event::Moved(self.piece));
+                }
+                WM_CAPTURECHANGED => {
+                    self.grip.set(None);
+                    return None;
+                }
                 WM_MOUSEMOVE => {
                     if !self.inside.replace(true) {
                         _ = TrackMouseEvent(&mut TRACKMOUSEEVENT {
@@ -364,14 +387,41 @@ impl Known {
                     _ = ReleaseCapture();
                     self.tell(Input::Release(self.point(long)));
                 }
+                WM_MOUSEWHEEL => {
+                    let mut p = POINT {
+                        x: long.0 as i16 as i32,
+                        y: (long.0 >> 16) as i16 as i32,
+                    };
+                    _ = ScreenToClient(window, &mut p);
+                    let place = at(p.x as f64 / self.ratio.get(), p.y as f64 / self.ratio.get());
+                    // As many lines as the user has chosen for one notch. Three are the usual number
+                    let mut lines = 3u32;
+                    let place_of = Some((&raw mut lines).cast());
+                    _ = SystemParametersInfoW(
+                        SPI_GETWHEELSCROLLLINES,
+                        0,
+                        place_of,
+                        Default::default(),
+                    );
+                    let by = (wide.0 >> 16) as i16 as f64 / 120.0 * lines.min(30) as f64 / 3.0;
+                    self.tell(Input::Wheel(place, by));
+                }
                 // A click never takes the keyboard away from the window in front. The field asks for it when it wants it
-                WM_MOUSEACTIVATE => return Some(LRESULT(MA_NOACTIVATE as isize)),
+                WM_MOUSEACTIVATE if !self.piece.ordinary() => {
+                    return Some(LRESULT(MA_NOACTIVATE as isize));
+                }
                 WM_SETCURSOR => {
                     self.cursor();
                     return Some(LRESULT(1));
                 }
                 WM_SETFOCUS => self.tell(Input::Focus(true)),
                 WM_KILLFOCUS => self.tell(Input::Focus(false)),
+                WM_KEYDOWN | WM_SYSKEYDOWN
+                    if down(VK_CONTROL) && down(VK_MENU) && !down(VK_SHIFT) =>
+                {
+                    self.tell(Input::Shortcut(wide.0 as u32));
+                    return None;
+                }
                 WM_KEYDOWN => {
                     let key = VIRTUAL_KEY(wide.0 as u16);
                     let ctrl = down(VK_CONTROL) && !down(VK_MENU);
@@ -379,6 +429,11 @@ impl Known {
                     let key = match key {
                         VK_LEFT => Key::Left,
                         VK_RIGHT => Key::Right,
+                        VK_UP => Key::Up,
+                        VK_DOWN => Key::Down,
+                        VK_TAB => Key::Tab,
+                        VK_PRIOR => Key::PageUp,
+                        VK_NEXT => Key::PageDown,
                         VK_HOME => Key::Home,
                         VK_END => Key::End,
                         VK_DELETE => Key::Delete,
@@ -450,7 +505,10 @@ impl Known {
                     self.happened.tell_once(Event::Screens);
                     return None;
                 }
-                // Nobody closes them from outside
+                // Nobody closes the others from outside
+                WM_CLOSE if self.piece.ordinary() => {
+                    self.happened.tell_once(Event::Close(self.piece))
+                }
                 WM_CLOSE => {}
                 _ => return None,
             }
@@ -573,13 +631,69 @@ impl Stage for Desktop {
         }
     }
 
+    fn title(&mut self, piece: Piece, title: &str) {
+        if let Some(window) = self.window(piece) {
+            // SAFETY: the window is ours.
+            unsafe { _ = SetWindowTextW(window.handle, &HSTRING::from(title)) };
+        }
+    }
+
+    fn drag(&mut self, piece: Piece) {
+        if let Some(window) = self.windows.get(&piece) {
+            let (mut p, mut r) = (POINT::default(), RECT::default());
+            // SAFETY: Windows writes to `p` and `r`.
+            unsafe {
+                _ = GetCursorPos(&mut p);
+                _ = GetWindowRect(window.handle, &mut r);
+            }
+            window.known.grip.set(Some((p.x - r.left, p.y - r.top)));
+        }
+    }
+
+    fn dragged(&mut self, piece: Piece) -> Area {
+        let Some(window) = self.windows.get(&piece) else {
+            return Area::default();
+        };
+        let mut r = RECT::default();
+        // SAFETY: Windows writes to `r`.
+        unsafe { _ = GetWindowRect(window.handle, &mut r) };
+        // On which screen its middle is now
+        let (x, y) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        let middle = crate::stage::logical(&self.monitors, x as f64, y as f64);
+        let screen = middle.map_or(self.screen_of(window.area), |p| {
+            screen_at(&self.monitors, p)
+        });
+        let corner =
+            |value: i32, from: i32| ((value - from) as f64 / screen.ratio).round() as i32 + from;
+        let Some(window) = self.windows.get_mut(&piece) else {
+            return Area::default();
+        };
+        window.area.x = corner(r.left, screen.area.x);
+        window.area.y = corner(r.top, screen.area.y);
+        if window.known.ratio.replace(screen.ratio) != screen.ratio {
+            window.canvas = None;
+        }
+        window.area
+    }
+
+    fn ratio(&self, piece: Piece) -> f64 {
+        self.windows
+            .get(&piece)
+            .map_or(1.0, |one| one.known.ratio.get())
+    }
+
     fn raise(&mut self, piece: Piece) {
         if let Some(window) = self.windows.get(&piece) {
+            let before = if piece.ordinary() {
+                HWND_TOP
+            } else {
+                HWND_TOPMOST
+            };
             // SAFETY: the window is ours.
             unsafe {
                 _ = SetWindowPos(
                     window.handle,
-                    Some(HWND_TOPMOST),
+                    Some(before),
                     0,
                     0,
                     0,
@@ -662,9 +776,14 @@ impl Stage for Desktop {
             if !window.seen {
                 window.seen = true;
                 _ = ShowWindow(window.handle, SW_SHOWNOACTIVATE);
+                let before = if piece.ordinary() {
+                    HWND_TOP
+                } else {
+                    HWND_TOPMOST
+                };
                 _ = SetWindowPos(
                     window.handle,
-                    Some(HWND_TOPMOST),
+                    Some(before),
                     0,
                     0,
                     0,
