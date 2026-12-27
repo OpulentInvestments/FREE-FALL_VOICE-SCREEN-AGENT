@@ -164,7 +164,11 @@ pub fn compile(pieces: &[Piece], language: u16, id: u128) -> Vec<u8> {
         let all = all.iter().flat_map(|one| one.encode_utf16().chain([0]));
         all.flat_map(u16::to_le_bytes).collect()
     };
-    let (words, names) = (text(&net.words), text(&[String::new(), "r".into()]));
+    let (mut words, names) = (text(&net.words), text(&[String::new(), "r".into()]));
+    let letters = words.len() / 2;
+    if letters % 2 == 1 {
+        words.extend([0xcc; 2]); // what follows begins at a multiple of four
+    }
     let at_names = HEADER + words.len();
     let at_rules = (at_names + names.len()).next_multiple_of(4);
     let at_arcs = at_rules + 12;
@@ -195,7 +199,7 @@ pub fn compile(pieces: &[Piece], language: u16, id: u128) -> Vec<u8> {
     let largest = largest.unwrap_or(0);
     out.extend(numbers(&[
         largest,
-        words.len() / 2,
+        letters,
         net.words.len(),
         HEADER,
     ]));

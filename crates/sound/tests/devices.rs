@@ -427,8 +427,9 @@ fn the_cleaned_way_is_there_only_when_windows_takes_the_loudspeaker_out() {
         *pc.effects.borrow_mut() = effects.clone();
         let way = open(&pc, Kind::Speech);
         assert_eq!(way.is_ok(), there, "{effects:?}");
-        if let Err(problem) = way {
-            assert_eq!(problem, Problem::new("no echo cancellation"));
+        match way {
+            Ok(way) => drop(way),
+            Err(problem) => assert_eq!(problem, Problem::new("no echo cancellation")),
         }
         assert_eq!(pc.open.get(), 0, "everything is given back");
         open(&pc, Kind::Ordinary).expect("the usual way does not need it");

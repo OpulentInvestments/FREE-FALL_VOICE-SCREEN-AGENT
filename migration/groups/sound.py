@@ -47,7 +47,8 @@ def microphone(notes):
     M.time = type("Time", (), dict(monotonic=staticmethod(lambda: now["at"])))
     dice = random.Random(11)
     for _ in range(60):
-        now.update(at=dice.choice([100.0, 5000.5]), off=False, plays=False)
+        begins = dice.choice([100.0, 5000.5])
+        now.update(at=begins, off=False, plays=False)
         mic = M.Microphone(streams=Way, loud=lambda: now["plays"])
         steps, out, share = [], [], dice.choice([1.0, 1.0, 0.98, 0.3, 2.5, 6.0, 0.05])
         voice = dice.choice([700, 4000, 20000])
@@ -69,7 +70,7 @@ def microphone(notes):
             sound = bytes(mic.read())
             steps.append(step)
             out.append([len(sound), hashlib.sha256(sound).hexdigest()[:16], mic.silent, mic.cleaning, len(mic.sound), len(mic.better), mic.share])
-        notes.add("microphone.run", [steps], out)
+        notes.add("microphone.run", [steps, begins], out)
     M.time = real
 
 

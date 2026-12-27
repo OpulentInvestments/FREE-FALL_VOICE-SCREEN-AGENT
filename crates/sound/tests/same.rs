@@ -63,7 +63,8 @@ impl Way for Pretend {
     }
 }
 
-fn listen(steps: &Value) -> Value {
+/// `begins`: what the clock shows. The seconds after it are rounded a little differently from there.
+fn listen(steps: &Value, begins: &Value) -> Value {
     let room = Rc::<RefCell<Room>>::default();
     let (one, two) = (room.clone(), room.clone());
     let mut mic = Microphone::with(
@@ -72,7 +73,7 @@ fn listen(steps: &Value) -> Value {
         || Err(Problem::new("never")),
     )
     .expect("a microphone");
-    let (mut now, mut out) = (100.0, vec![]);
+    let (mut now, mut out) = (begins.as_f64().expect("a time"), vec![]);
     for step in steps.as_array().expect("steps") {
         now += step["after"].as_f64().expect("seconds");
         {
@@ -157,7 +158,7 @@ fn same_as_python() {
         ))
     });
     all.check("indic.read", |c| read(c.args()));
-    all.check("microphone.run", |c| listen(c.arg(0, "")));
+    all.check("microphone.run", |c| listen(c.arg(0, ""), c.arg(1, "")));
     all.check("windows.rules", |c| compiled(c.text(0)));
     all.over();
 }
