@@ -48,6 +48,17 @@
   `BuddyModel.expandedLog` + `toggleLogRow` 控制展开/收起;
   `LogRowFrameKey` preference 上报各行矩形,step() 用其并集做点击区域(logRect 不落地时的兜底)。
 
+## 7. open 支持普通文件(默认应用打开)
+
+- 根因:`OpenTarget.resolve` 的绝对路径分支只认 plain folder,文件返回 nil →
+  `open_not_found` → killswitch 停任务(用户看到「没反应」)。
+- `OpenTarget.swift`:新增 `case file(path:)`;resolve 增加 `exists` 闭包参数,
+  绝对路径非文件夹但存在时解析为文件。
+- `Executor.swift`:performOpen 对文件走 `NSWorkspace.open` 默认 handler;
+  background 模式下后续按键交给该文件的默认应用(同 link 的逻辑)。
+- `prompt.py`:open 说明与命令行列表注明可开文件;新增「open 回答 Opened <what>
+  即成功,随即 done,不重复 open、不 wait」一条,消掉重复 open 烧重复守卫。
+
 ## macOS 专属注意事项
 
 - **AppleDouble**:`/Volumes` 卷会给每个新文件生成 `._*` sidecar,毁 uv RECORD 与 codesign;

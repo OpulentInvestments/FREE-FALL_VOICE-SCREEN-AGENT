@@ -704,6 +704,7 @@ public final class Executor {
             return fm.fileExists(atPath: p, isDirectory: &dir) && dir.boolValue && !NSWorkspace.shared.isFilePackage(atPath: p)
         }
         if let t = OpenTarget.resolve(name, home: fm.homeDirectoryForCurrentUser.path, isFolder: isFolder,
+                                      exists: { fm.fileExists(atPath: $0) },
                                       list: { (try? fm.contentsOfDirectory(atPath: $0)) ?? [] }) {
             return t
         }
@@ -742,6 +743,12 @@ public final class Executor {
             // Finder, never the folder's default handler: a folder only ever shows in Finder.
             guard let finder = ws.urlForApplication(withBundleIdentifier: "com.apple.finder") else { return "open_failed" }
             ws.open([URL(fileURLWithPath: path, isDirectory: true)], withApplicationAt: finder, configuration: cfg) { _, e in
+                failed = e != nil
+                done.signal()
+            }
+        case .file(let path):
+            // A plain file goes to its default handler (the `open` behaviour).
+            ws.open(URL(fileURLWithPath: path), configuration: cfg) { _, e in
                 failed = e != nil
                 done.signal()
             }
@@ -801,6 +808,8 @@ public final class Executor {
         case .folder:
             kind = "folder"
             if targetApp != nil { return fail("off_target_app") }
+        case .file:
+            kind = "file"
         }
         if mode == .dryRun {
             return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind])
@@ -831,6 +840,10 @@ public final class Executor {
                 // A following key must not go to the app used before the link.
                 lastPID = (browser ?? defaultHandler(url)).flatMap { runningPID($0.path) }
             case .folder: break
+            case .file(let path):
+                // Same reasoning as a link: the file's default handler receives
+                // the keys that follow it in background mode.
+                lastPID = defaultHandler(URL(fileURLWithPath: path)).flatMap { runningPID($0.path) }
             }
         }
         var observed = ["open": kind]

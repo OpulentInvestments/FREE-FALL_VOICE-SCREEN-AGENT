@@ -10,7 +10,7 @@ import Foundation
 ///     task add "..." | task activate ID | task done ID | note "..."
 ///     press #N | click #N    type #N "text"    focus #N   (element N of the
 ///                                                         ax.elements table)
-///     open "Safari" | open "Downloads"   (open an app or a folder, see OpenTarget)
+///     open "Safari" | open "Downloads" | open "/path/x.md"   (open an app, folder or file, see OpenTarget)
 ///     point X Y ["label"] | point #N ["label"]           (show, never act)
 ///     circle X Y R    arrow X1 Y1 X2 Y2    highlight X Y W H    clear
 ///     box, ellipse, line, stroke, step, label, card, text, pen, marker,
