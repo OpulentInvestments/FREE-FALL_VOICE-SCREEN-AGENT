@@ -152,7 +152,8 @@ impl Form for Controls {
 
     fn focus(&self, el: El) -> Seen<()> {
         // SAFETY: a plain call.
-        Ok(unsafe { self.get(el)?.SetFocus()? })
+        unsafe { self.get(el)?.SetFocus()? };
+        Ok(())
     }
 
     fn put(&self, el: El, text: &str) -> Seen<()> {
@@ -163,7 +164,8 @@ impl Form for Controls {
         let way: IUIAutomationValuePattern = way.cast()?;
         let copy = Copy::of(text);
         // SAFETY: the text lives until the call is over.
-        Ok(unsafe { way.SetValue(&copy.0)? })
+        unsafe { way.SetValue(&copy.0)? };
+        Ok(())
     }
 
     fn press(&self, el: El) -> Seen<()> {

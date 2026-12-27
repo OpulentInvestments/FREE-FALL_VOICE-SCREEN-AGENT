@@ -36,7 +36,9 @@ const GONE: &str = "Microphone unavailable. Check Windows microphone access.";
 /// 0 to 1, for the blossom. A few of the samples are enough.
 pub fn loudness(sound: &[u8]) -> f64 {
     let some: Vec<f64> = sound
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .step_by(16)
         .map(|two| f64::from(i16::from_le_bytes([two[0], two[1]])).abs())
         .collect();

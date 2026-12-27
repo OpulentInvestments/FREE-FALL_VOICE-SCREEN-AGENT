@@ -233,15 +233,14 @@ pub fn wish(text: &str, key: &str) -> Option<Wish> {
         ("replace", m[2].to_owned(), m[3].to_owned(), which)
     } else if let Some(m) = re!("select from (.+?) (?:to|until|till) (.+)", "i").full(&line) {
         ("range", m[1].to_owned(), m[2].to_owned(), "")
-    } else if let Some(m) = re!("(select|correct|delete the words?) (.+)", "i").full(&line) {
+    } else {
+        let m = re!("(select|correct|delete the words?) (.+)", "i").full(&line)?;
         let act = match m[1].low().split(' ').next() {
             Some("select") => "select",
             Some("correct") => "correct",
             _ => "delete",
         };
         (act, m[2].to_owned(), String::new(), "")
-    } else {
-        return None;
     };
     let most = match act {
         "replace" => 12,

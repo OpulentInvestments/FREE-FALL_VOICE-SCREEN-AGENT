@@ -419,7 +419,7 @@ impl Desk {
         let (mut said, mut last) = (Zeroizing::new(said.to_owned()), last);
         let goes_with = !begun.is_empty() && now - when < BREATH;
         if goes_with && !other(&said) && !re!(r"\bfree ?fall\b", "i").has(&said) {
-            let whole = Zeroizing::new(format!("{} {}", &*begun, &*said));
+            let whole = Zeroizing::new(format!("{} {}", &*begun, *said));
             let number = spoken::DIGITS.contains(&spoken::begins(&begun));
             if !number || re!(r"\d").has(&spoken::told(&whole).text) {
                 // Whatever they say now is the password, also when it sounds like a request
@@ -624,7 +624,7 @@ impl Desk {
                 "" => String::new(),
                 name => format!(" into “{name}”"),
             };
-            self.private_show(&Zeroizing::new(format!("Written{into}: {}", &*shown)));
+            self.private_show(&Zeroizing::new(format!("Written{into}: {}", *shown)));
             return self.private_next(found, &into);
         }
         if seen != "careful" {

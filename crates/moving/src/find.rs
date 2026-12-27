@@ -169,7 +169,7 @@ pub fn data(local: &Path, name: &str) -> Vec<PathBuf> {
         .chain(aside)
         .filter_map(|one| Some((used(&one)?, one)))
         .collect();
-    all.sort_by(|a, b| b.0.cmp(&a.0));
+    all.sort_by_key(|one| std::cmp::Reverse(one.0));
     all.into_iter().map(|one| one.1).collect()
 }
 

@@ -138,7 +138,8 @@ fn begin(talk: &Value) -> Life {
 
 /// The key of a passphrase. It takes a while, so it is done once.
 fn opened(words: &str, salt: [u8; 16]) -> Vec<u8> {
-    static KNOWN: Mutex<BTreeMap<(String, [u8; 16]), Vec<u8>>> = Mutex::new(BTreeMap::new());
+    type Keys = BTreeMap<(String, [u8; 16]), Vec<u8>>;
+    static KNOWN: Mutex<Keys> = Mutex::new(BTreeMap::new());
     if words.is_empty() {
         return vec![];
     }

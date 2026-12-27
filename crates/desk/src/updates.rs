@@ -49,7 +49,7 @@ fn keep(name: &str, value: Value) {
 fn wish(text: &str, called: &Called) -> bool {
     const APP: &str = r"(?:freefall|yourself|you)";
     let all = [
-        format!(r"update (?:freefall|yourself)(?: now)?"),
+        r"update (?:freefall|yourself)(?: now)?".to_string(),
         format!(r"(?:check|look|search) for (?:an? )?(?:updates?|new versions?) (?:of|for) {APP}"),
         format!(
             r"(?:is there|do you have|are there) (?:an? |any )?(?:updates?|new versions?|newer versions?) (?:of|for) {APP}"
