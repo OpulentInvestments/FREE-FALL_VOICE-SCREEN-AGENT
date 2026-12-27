@@ -130,6 +130,17 @@ pub fn squeezed(text: &str) -> String {
     text.casefold().words().concat()
 }
 
+fn amount(text: &str) -> Option<(&str, String)> {
+    let m = re!(r"([₹$€£])?(\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(\.\d{1,2})?").full(text)?;
+    let digits = m[2].replace(',', "");
+    let fraction = m
+        .get(3)
+        .unwrap_or("")
+        .trim_end_matches('0')
+        .trim_end_matches('.');
+    Some((m.get(1).unwrap_or(""), format!("{digits}{fraction}")))
+}
+
 /// Which of these names is meant: the same one, else the only one that begins with it, as “2:30am (1 hr)” for “2:30am”. ""
 /// when none is.
 pub fn choice(want: &str, offers: &[String]) -> String {
@@ -139,6 +150,22 @@ pub fn choice(want: &str, offers: &[String]) -> String {
     }
     if want.is_empty() {
         return String::new();
+    }
+    if let Some((currency, number)) = amount(&want) {
+        let prices: HashSet<_> = offers
+            .iter()
+            .filter(|offer| {
+                let shown = squeezed(offer);
+                amount(&shown).is_some_and(|(unit, digits)| {
+                    digits == number
+                        && (!unit.is_empty() || !currency.is_empty())
+                        && (currency == unit || currency.is_empty() || unit.is_empty())
+                })
+            })
+            .collect();
+        if prices.len() == 1 {
+            return prices.into_iter().next().cloned().unwrap_or_default();
+        }
     }
     let begins = Re::of(&format!(r"{}(?!\w)(?![.,:]\d)", escape(&want)), "");
     let longer: HashSet<&String> = offers

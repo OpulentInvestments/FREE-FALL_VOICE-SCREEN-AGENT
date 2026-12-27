@@ -2269,6 +2269,15 @@ fn with_places(plain: &str) -> Option<Order> {
             "i",
         )
     });
+    static NAMED_SPOT: LazyLock<Re> = LazyLock::new(|| {
+        Re::new(
+            &format!(
+                r"scroll\s+at\s+{}\s*:\s*([^:]{{1,100}}?)\s+(down|up|left|right)[.!]?",
+                *AT
+            ),
+            "i",
+        )
+    });
     if let Some(m) = re!(r"drag\s+at\s+(.*)", "i").matches(plain) {
         let (path, name) = route(&m[1]);
         if path.len() > 2 {
@@ -2302,6 +2311,13 @@ fn with_places(plain: &str) -> Option<Order> {
                 ..Look::default()
             }),
             ..Order::on("scroll", &m[4], &m[3])
+        });
+    }
+    if let Some(m) = NAMED_SPOT.full(plain) {
+        return Some(Order {
+            name: m[3].to_owned(),
+            text: m[4].low(),
+            ..Order::at("scroll", pixel(&m[1], &m[2]))
         });
     }
     let m = ROLLED.matches(plain)?;
@@ -2476,19 +2492,29 @@ pub fn holds(title: &str, name: &str) -> bool {
 /// The control an answer means, as its place in the list. The name decides, the number only between controls of one name:
 /// models copy names well and miscount.
 pub fn meant(order: &Order, rows: &[Row]) -> Option<usize> {
+    static KIND_FIRST: LazyLock<Re> = LazyLock::new(|| {
+        Re::new(
+            r"^(menu item|checkbox|dropdown|document|button|option|slider|column|field|image|group|table|link|item|text|list|tab)\s+(?=\S)",
+            "i",
+        )
+    });
     let plain = |text: &str| re!(r"[\W_]+").sub("", &text.casefold());
     let numbered = |n: usize| (1..=rows.len()).contains(&n).then(|| n - 1);
     let mut row = numbered(order.n);
+    // A fully masked name still identifies the numbered control by its role.
+    let name = order.name.strip(" \"'");
+    if let Some(role) = name.strip_suffix(HIDDEN).map(str::trim_end)
+        && KIND_FIRST.search(name).is_some_and(|m| &m[1] == role)
+    {
+        return row.filter(|&n| {
+            !rows[n].sealed
+                && kind_name(rows[n].kind).is_some_and(|kind| kind.eq_ignore_ascii_case(role))
+        });
+    }
     let mut given = order.name.partition("•").0.strip(" \"'."); // a code in the name was not shown
     if order.n == 0 && given.is_digit() && !rows.iter().any(|r| plain(&r.title) == plain(given)) {
         (row, given) = (numbered(digits(given)), "");
     }
-    static KIND_FIRST: LazyLock<Re> = LazyLock::new(|| {
-        Re::new(
-            r"^(?:menu item|checkbox|dropdown|document|button|option|slider|column|field|image|group|table|link|item|text|list|tab)\s+(?=\S)",
-            "i",
-        )
-    });
     let short = KIND_FIRST.sub("", given);
     if given.is_empty()
         || row.is_some_and(|n| plain(&rows[n].title).is_empty()) && given.contains("without a name")
@@ -2508,19 +2534,19 @@ pub fn meant(order: &Order, rows: &[Row]) -> Option<usize> {
     let all = |check: &dyn Fn(&str) -> bool| -> Vec<usize> {
         (0..rows.len()).filter(|&n| check(&titles[n])).collect()
     };
-    for name in unique([
+    let names = unique([
         plain(given),
         plain(&short),
         plain(&re!(r"^#?\d+\s+").sub("", &short)),
-    ]) {
-        let mut found = if name.is_empty() {
-            vec![]
-        } else {
-            all(&|title| title == name)
-        };
-        if found.is_empty() {
-            found = all(&|title| fits(title, &name));
+    ]);
+    for name in names.iter().filter(|name| !name.is_empty()) {
+        let found = all(&|title| title == name);
+        if !found.is_empty() {
+            return near(found);
         }
+    }
+    for name in names {
+        let found = all(&|title| fits(title, &name));
         if !found.is_empty() {
             return near(found);
         }

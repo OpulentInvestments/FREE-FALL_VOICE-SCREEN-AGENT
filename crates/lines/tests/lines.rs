@@ -9,6 +9,63 @@ use xenode_lines::{
 };
 use xenode_mind::rows::Row;
 
+#[test]
+fn a_masked_link_keeps_its_number_and_role() {
+    use xenode_mind::rows::{BUTTON, LINK};
+
+    let rows = [
+        Row {
+            title: "Link".into(),
+            kind: BUTTON,
+            ..Row::default()
+        },
+        Row {
+            title: "A product with a hidden label".into(),
+            kind: LINK,
+            ..Row::default()
+        },
+        Row {
+            title: "Another product".into(),
+            kind: LINK,
+            ..Row::default()
+        },
+    ];
+    let meant = |line: &str| listed::meant(&listed::parse(line, true)[0], &rows);
+    assert_eq!(meant("click link •••• #2"), Some(1));
+    assert_eq!(meant("click link •••• #1"), None);
+    assert_eq!(meant("click link •••• #9"), None);
+    assert_eq!(meant("click link Another product #2"), Some(2));
+}
+
+#[test]
+fn scrolls_at_a_point_even_when_the_list_is_described() {
+    for (line, direction) in [
+        ("scroll at 300,400: the city list down", "down"),
+        ("scroll at 300,400 up: the city list", "up"),
+    ] {
+        let order = &listed::parse(line, true)[0];
+        assert_eq!(order.verb, "scroll");
+        assert_eq!(order.at, Some((300.0, 400.0)));
+        assert_eq!(order.text, direction);
+    }
+    assert_eq!(
+        listed::parse("scroll at 300,400: move up or down a bit", true)[0].verb,
+        "odd"
+    );
+}
+
+#[test]
+fn matches_price_choices_without_guessing_the_currency_or_amount() {
+    let choices = |names: &[&str]| names.iter().map(|s| (*s).into()).collect::<Vec<_>>();
+    assert_eq!(
+        proof::choice("₹5000", &choices(&["5,000", "5,500"])),
+        "5,000"
+    );
+    assert_eq!(proof::choice("₹10,000.00", &choices(&["₹10000"])), "₹10000");
+    assert_eq!(proof::choice("₹5000", &choices(&["$5000", "₹5000.50"])), "");
+    assert_eq!(proof::choice("5000", &choices(&["₹5000", "$5000"])), "");
+}
+
 fn text(v: &Value) -> String {
     v.as_str().unwrap_or("").into()
 }

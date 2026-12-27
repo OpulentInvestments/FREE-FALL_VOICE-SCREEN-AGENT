@@ -32,6 +32,10 @@ use xenode_screen::{
 const REACH: f64 = 20.0;
 const ALIKE: f64 = 45.0;
 
+fn search_button(name: &str) -> bool {
+    re!(r"(?:search(?: icon)?|find results|show results)", "i").is(name.bare())
+}
+
 /// What a line of the model means.
 #[derive(Clone, Debug, Default)]
 pub struct Goal {
@@ -498,6 +502,9 @@ impl Eyes {
             return self.refuse(format!("{doing}: that did not work"));
         }
         self.did();
+        self.led |= verb == "click"
+            && BROWSERS.contains(&win.exe.as_str())
+            && row.is_some_and(|row| row.is(&[BUTTON, SPLIT]) && search_button(&row.title));
         // Another chat in the list takes nothing
         let takes = row.is_none_or(|row| row.is(&[BUTTON, SPLIT, MENU]));
         let mut what = self.effect(&before, 1.2, takes)?;
@@ -1000,6 +1007,13 @@ impl Eyes {
         // The yes was for one time
         self.hit(if agreed.is_empty() { text } else { combo })?;
         self.did();
+        self.led |= text == "enter"
+            && agreed.is_empty()
+            && BROWSERS.contains(&before.0.exe.as_str())
+            && before
+                .1
+                .iter()
+                .any(|row| row.focused && row.is(FIELDS) && SEEKS.has(&row.title));
         let mut what = self.effect(&before, 1.2, true)?;
         if text == "ctrl+s" {
             let name = self.saved()?;

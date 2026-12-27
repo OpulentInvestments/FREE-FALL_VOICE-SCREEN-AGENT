@@ -21,7 +21,7 @@ use windows::{
     core::{BSTR, Interface},
 };
 use xenode_mind::{
-    rows::{BUTTON, CELL, DOC, EDIT, LINK, Rect, Row, TEXT, role},
+    rows::{BUTTON, CELL, COMBO, DOC, EDIT, LINK, OPTION, Rect, Row, TEXT, role},
     window::Window,
 };
 use xenode_py::{re, text::Str};
@@ -496,7 +496,23 @@ fn itself(
 
 /// Press a control itself, whatever lies over it and wherever it has moved to. False when it is not there or cannot do that.
 pub fn press(win: &Window, kind: i32, title: &str, rect: Rect) -> Seen<bool> {
-    itself(win, kind, title, rect, invoke)
+    itself(win, kind, title, rect, |el| {
+        if kind == COMBO {
+            let opened = number(el, EXPANDED, false)?.is_some_and(|state| state == 1 || state == 2);
+            // SAFETY: this is the expand/collapse pattern of the same enabled control.
+            if does::<IUIAutomationExpandCollapsePattern>(
+                el,
+                UIA_ExpandCollapsePatternId.0,
+                |one| unsafe { if opened { one.Collapse() } else { one.Expand() } },
+            )? {
+                return Ok(true);
+            }
+        }
+        if kind == OPTION && choose(el)? {
+            return Ok(true);
+        }
+        invoke(el)
+    })
 }
 
 /// Follow a link of a page itself.

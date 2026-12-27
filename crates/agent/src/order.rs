@@ -10,7 +10,7 @@ use xenode_lines::{
 use xenode_memory::Kind;
 use xenode_mind::{
     privacy::{masked, without_codes},
-    rows::{BUTTON, CELL, OPTION, ROW, Rect, Row, TREE, inside, middle},
+    rows::{BUTTON, CELL, COMBO, LIST, OPTION, ROW, Rect, Row, TREE, inside, middle},
     styles,
     window::Window,
     withheld::{PROTECTED_TEXT, valued},
@@ -19,6 +19,27 @@ use xenode_py::{Str, re, re::number};
 use xenode_screen::glance::differs;
 
 const HIDDEN: &str = "[hidden]";
+
+fn scroll_list<'a>(row: &'a Row, rows: &'a [Row]) -> &'a Row {
+    if row.kind != COMBO || row.title.is_empty() || row.expanded == Some(0) {
+        return row;
+    }
+    let [x, y, wide, tall] = row.rect;
+    let mut lists = rows.iter().filter(|list| {
+        let [l, t, w, h] = list.rect;
+        list.kind == LIST
+            && list.title == row.title
+            && w > 0
+            && h > 0
+            && l < x + wide
+            && x < l + w
+            && (t - y - tall).abs().min((y - t - h).abs()) <= tall.max(24)
+    });
+    match (lists.next(), lists.next()) {
+        (Some(list), None) => list,
+        _ => row,
+    }
+}
 
 impl Eyes {
     pub(crate) fn on_now(&mut self, order: &Order) -> Step {
@@ -268,13 +289,25 @@ impl Eyes {
         let point = order
             .at
             .zip(self.t.view.as_deref())
+            .filter(|&((x, y), view)| {
+                0.0 <= x && x < view.size.0 as f64 && 0.0 <= y && y < view.size.1 as f64
+            })
             .map(|(at, view)| crate::ask::on_screen(&win, view, at))
             .filter(|&(x, y)| l <= x && x < r && t <= y && y < b);
-        let row = if !order.name.is_empty() || order.n > 0 {
-            meant(order, &self.t.listing).map(|n| self.t.listing[n].clone())
+        if order.at.is_some() && point.is_none() && !order.name.is_empty() {
+            self.show_it(&win);
+            self.tell("scroll: use a point inside the current picture", false);
+            return Ok(Next::Again);
+        }
+        let row = if order.at.is_none() && (!order.name.is_empty() || order.n > 0) {
+            let Some(row) = self.goal(order)? else {
+                return Ok(Next::Again);
+            };
+            Some(scroll_list(&row, &self.t.rows).clone())
         } else {
             None
         };
+        let win = self.t.win.clone();
         if look.all == Some(true) {
             return self.all_the_way(order, &win, row.as_ref(), point);
         }
@@ -806,4 +839,38 @@ fn lines_of(rows: &[Row]) -> Vec<Rect> {
     }
     lines.sort_by_key(|r| r.rect[1]);
     lines.into_iter().map(|r| r.rect).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scrolls_inside_the_open_list_instead_of_over_its_trigger() {
+        let trigger = Row {
+            kind: COMBO,
+            title: "Destination".into(),
+            rect: [40, 80, 160, 30],
+            expanded: Some(1),
+            ..Row::default()
+        };
+        let list = Row {
+            kind: LIST,
+            rect: [40, 112, 160, 240],
+            ..trigger.clone()
+        };
+        let unrelated = Row {
+            rect: [400, 112, 160, 240],
+            ..list.clone()
+        };
+        assert_eq!(
+            scroll_list(&trigger, &[unrelated, list.clone()]).rect,
+            list.rect
+        );
+        let closed = Row {
+            expanded: Some(0),
+            ..trigger
+        };
+        assert_eq!(scroll_list(&closed, &[list]).rect, closed.rect);
+    }
 }

@@ -382,6 +382,51 @@ fn one_that_is_scrolled_away_is_found() {
 }
 
 #[test]
+fn a_price_filter_accepts_the_same_amount_with_different_formatting() {
+    let came = picked("₹5000", "5,000", &["2,500", "5,000", "5,500"], &[]);
+    assert!(came.seen(1).contains("= \"5,000\""), "{}", came.seen(1));
+}
+
+#[test]
+fn a_numbered_link_can_be_clicked_when_its_label_is_masked() {
+    let product = row("93475611223344556", xenode_mind::rows::LINK, 140);
+    let came = go(
+        "Open the first result",
+        &[product, row("Another result", xenode_mind::rows::LINK, 220)],
+        json!({"opened": {"title": "Result details", "rows": [row("Details", TEXT, 360)]}}),
+        json!([{"when": "click 93475611223344556", "do": [{"page": [11, "opened"]}]}]),
+        json!(["click link •••• #2", "done: Opened the result."]),
+        Value::Null,
+    );
+    assert!(
+        came.first("see").contains("link •••• #2"),
+        "{}",
+        came.first("see")
+    );
+    assert_eq!(came.clicks("93475611223344556"), 1);
+    assert_eq!(came.clicks("Another result"), 0);
+    assert!(came.seen(1).contains("Result details"));
+}
+
+#[test]
+fn waits_for_search_results_before_looking_at_the_page_again() {
+    let came = go(
+        "Show the search results",
+        &[row("Search", BUTTON, 140)],
+        json!({"results": {"title": "Search results", "rows": [row("Three entries found", TEXT, 360)]}}),
+        json!([{"when": "click Search", "do": [{"later": [2.0, [{"page": [11, "results"]}]]}]}]),
+        json!(["click Search", "done: There are three entries."]),
+        Value::Null,
+    );
+    assert_eq!(came.clicks("Search"), 1);
+    assert!(
+        came.seen(1).contains("Three entries found"),
+        "{}",
+        came.seen(1)
+    );
+}
+
+#[test]
 fn one_with_more_words_and_one_that_is_nowhere() {
     let came = picked(
         "2:30am",

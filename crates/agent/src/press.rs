@@ -17,7 +17,7 @@ use xenode_lines::{
     proof::{COMMIT, looks},
 };
 use xenode_mind::{
-    rows::{LINK, Row, middle},
+    rows::{COMBO, LINK, OPTION, Row, middle},
     window::{Area, Window},
 };
 use xenode_py::{Str, re};
@@ -284,6 +284,9 @@ impl Eyes {
                     scrolled = true;
                     if self.bring(&front, &now) {
                         let (win, rows) = self.look()?;
+                        if win.hwnd != front.hwnd {
+                            return Ok(false);
+                        }
                         front = win;
                         self.before_it(&front, Some(now.rect));
                         if let Some(n) = again(&now, &rows) {
@@ -301,10 +304,17 @@ impl Eyes {
             let (ok, stale) = (clicked.ok, clicked.stale);
             self.clicked = Some(clicked);
             self.check()?;
+            if !ok && !stale && plain && now.is(&[COMBO, OPTION]) {
+                self.hands.guard(front.hwnd)?;
+                return Ok(self.press_itself(&front, &now));
+            }
             if ok || !stale {
                 return Ok(ok);
             }
             let (win, rows) = self.look()?; // nothing was clicked. It moved: find it again
+            if win.hwnd != front.hwnd {
+                return Ok(false);
+            }
             front = win;
             let Some(n) = again(&now, &rows) else {
                 return Ok(false);
