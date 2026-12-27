@@ -414,6 +414,14 @@ def test_background_table_change_before_ack_lets_verifier_decide():
     assert any("3 results" in call.get("text", "") for call in decider.calls if call.get("questions") == ["step_done"])
 
 
+def test_background_table_change_with_legacy_jpeg_lets_verifier_decide():
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        meta={},  # arrived after the ack, with no split metadata on this stream
+    )
+    assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
+
+
 def test_background_table_change_does_not_bypass_step_verifier():
     result, planner, _ = click_with_table_change(
         ['click 746 519\ndone "opened"\n', 'done "confirmed"\n'],

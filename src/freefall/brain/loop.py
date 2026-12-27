@@ -4592,7 +4592,7 @@ class Brain:
                 changed is None
                 and not moved
                 and self._last_mutating_cmd is not None
-                and not self._table_changed_since_mutation()
+                and not await self._table_changed_since_mutation()
             ):
                 cmd = self._last_mutating_cmd
                 if cmd.verb == "press" and "return" in cmd.args.get("keys", []):
@@ -4655,7 +4655,7 @@ class Brain:
                 return True
         return False
 
-    def _table_changed_since_mutation(self) -> bool:
+    async def _table_changed_since_mutation(self) -> bool:
         """True when Background mode sees a fresh, full, same-size element table tied
         to a post-action frame with a semantic, task-relevant change while
         pixels stayed still (public #3394). Needs verify_done so a table update
@@ -4677,14 +4677,13 @@ class Brain:
         if f is None or f.seq <= seq0:
             return False
         client_t = self._last_posted_client_t
-        if (
-            client_t is not None
-            and "captured" not in f.meta
-            and not f.meta.get("meta_received")
-            and getattr(self.ring, "saw_frame_metadata", False)
-        ):
-            return False
-        if not shows_after(f, posted_t, client_t):
+        wait_next = getattr(self.ring, "wait_next_after", None)
+        if wait_next is not None:
+            # Recheck without waiting. The ring still rejects pending split metadata.
+            f = await wait_next(seq0, posted_t, 0, client_t, accepted=f)
+            if f is None:
+                return False
+        elif not shows_after(f, posted_t, client_t):
             return False
         after = self.elements.for_frame(f.width, f.height)
         before_els, bw, bh = before
