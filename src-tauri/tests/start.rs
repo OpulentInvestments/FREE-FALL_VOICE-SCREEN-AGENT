@@ -10,7 +10,7 @@ use std::{
 use windows::{
     Win32::{
         Foundation::*,
-        System::{StationsAndDesktops::*, Threading::*},
+        System::{JobObjects::*, StationsAndDesktops::*, Threading::*},
         UI::WindowsAndMessaging::*,
     },
     core::{BOOL, HSTRING, PWSTR},
@@ -23,8 +23,8 @@ struct Unseen {
     folder: PathBuf,
 }
 
-/// A program on it. It is ended when the test is over.
-struct Program(PROCESS_INFORMATION);
+/// A program on it. It is ended when the test is over, with everything that it has started: that is what the job is for.
+struct Program(PROCESS_INFORMATION, HANDLE);
 
 impl Unseen {
     fn new(what: &str) -> Unseen {
@@ -83,7 +83,7 @@ impl Unseen {
                 None,
                 None,
                 false,
-                CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+                CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_SUSPENDED,
                 Some(all.as_ptr().cast::<c_void>()),
                 None,
                 &about,
@@ -91,7 +91,23 @@ impl Unseen {
             )
             .expect("it starts");
         }
-        Program(made)
+        let mut ends = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        ends.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: `ends` has the size that is told. The program begins only when it belongs to the job, which is closed in `drop`.
+        let job = unsafe {
+            let job = CreateJobObjectW(None, None).expect("a job");
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const ends).cast(),
+                size_of_val(&ends) as u32,
+            )
+            .expect("its rules");
+            AssignProcessToJobObject(job, made.hProcess).expect("it belongs to the job");
+            ResumeThread(made.hThread);
+            job
+        };
+        Program(made, job)
     }
 
     /// The titles of all windows that can be seen there, with their handles.
@@ -162,6 +178,7 @@ impl Drop for Program {
         // SAFETY: these are our own handles. A program that has ended already is not touched by this.
         unsafe {
             _ = TerminateProcess(self.0.hProcess, 1);
+            _ = CloseHandle(self.1);
             _ = CloseHandle(self.0.hProcess);
             _ = CloseHandle(self.0.hThread);
         }
