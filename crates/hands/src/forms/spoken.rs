@@ -288,6 +288,7 @@ impl Hands {
             return Ok(blocked("I can't write in this window.").with("seen", "closed"));
         };
         self.expected = win.hwnd;
+        self.keys = true; // the field may be one that Windows does not know, and then only the keyboard gets through
         if blind {
             if told.is_secret() {
                 seal();
