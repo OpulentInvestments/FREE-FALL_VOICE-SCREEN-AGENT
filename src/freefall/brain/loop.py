@@ -2819,7 +2819,9 @@ class Brain:
         seq0 = getattr(self.ring, "seq", None)
         t = getattr(self.elements, "latest", None)
         els = getattr(t, "elements", None)
-        table0 = (dict(els), t.width, t.height) if t is not None and isinstance(els, dict) else None
+        table0 = None
+        if t is not None and isinstance(els, dict) and not getattr(t, "truncated", False):
+            table0 = (dict(els), t.width, t.height)
         kept_open = False  # a Start-key line not pressed: Start is already open
         if refocus_error:
             self._restore_gate(held, typed_state)
@@ -4654,7 +4656,7 @@ class Brain:
         return False
 
     def _table_changed_since_mutation(self) -> bool:
-        """True when Background mode sees a fresh, same-size element table tied
+        """True when Background mode sees a fresh, full, same-size element table tied
         to a post-action frame with a semantic, task-relevant change while
         pixels stayed still (public #3394). Needs verify_done so a table update
         alone never accepts done; ignores rect shifts, clock ticks, and
@@ -4679,14 +4681,14 @@ class Brain:
             client_t is not None
             and "captured" not in f.meta
             and not f.meta.get("meta_received")
-            and getattr(self.ring, "_saw_meta", False)
+            and getattr(self.ring, "saw_frame_metadata", False)
         ):
             return False
         if not shows_after(f, posted_t, client_t):
             return False
         after = self.elements.for_frame(f.width, f.height)
         before_els, bw, bh = before
-        if after is None or after.frame_seq < f.seq or not after.fits(bw, bh):
+        if after is None or after.truncated or after.frame_seq < f.seq or not after.fits(bw, bh):
             return False
         return _relevant_table_change(before_els, after.elements, cmd, getattr(self, "task", "") or "")
 
@@ -5312,7 +5314,11 @@ _TABLE_NOISE_WORDS = frozenset(
     "this that these those my me i you your our there here up down open click press tap hit go "
     "show find look use make set put fill change button field box item link tab window page".split()
 )
-_TIME_VALUE = re.compile(r"^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\s*$", re.I)
+_CLOCK_TEXT = re.compile(
+    r"^\s*((?:(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)"
+    r"\.?,?\s+)?)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\s*$",
+    re.I,
+)
 
 
 def _table_terms(text: str) -> set[str]:
@@ -5325,15 +5331,18 @@ def _relevant_table_change(before_els: dict[int, dict], after_els: dict[int, dic
     """True when `after_els` changes semantically (ignoring rect shifts and
     element numbers), beyond HH:MM clock ticks, on a row tied to `task` or
     the element `cmd` acted on."""
-    old_c = Counter((*table_proof._sig(el), el.get("enabled"), el.get("layer")) for el in before_els.values())
-    new_c = Counter((*table_proof._sig(el), el.get("enabled"), el.get("layer")) for el in after_els.values())
-    added, removed = list(new_c - old_c), list(old_c - new_c)
-    if not added and not removed:
-        return False
-    ticks = {s[:5] + s[6:] for s in removed if _TIME_VALUE.match(str(s[5] or ""))} & {
-        s[:5] + s[6:] for s in added if _TIME_VALUE.match(str(s[5] or ""))
-    }
-    changed = [s for s in added + removed if not (s[:5] + s[6:] in ticks and _TIME_VALUE.match(str(s[5] or "")))]
+
+    def row_key(el: dict) -> tuple:
+        row = {key: el.get(key) for key in table_proof.ROW_KEYS}
+        for key in ("title", "label", "value"):
+            text = row[key]
+            if isinstance(text, str):
+                row[key] = _CLOCK_TEXT.sub(r"\1:", text)
+        return (*row.values(), el.get("enabled"), el.get("layer"))
+
+    old_c = Counter(row_key(el) for el in before_els.values())
+    new_c = Counter(row_key(el) for el in after_els.values())
+    changed = (new_c - old_c).keys() | (old_c - new_c).keys()
     el = cmd.args.get("element")
     terms = _table_terms(task) | (_table_terms(" ".join(element_names(el))) if isinstance(el, dict) else set())
     return bool(terms) and any(_table_terms(" ".join(str(x or "") for x in s[1:6])) & terms for s in changed)

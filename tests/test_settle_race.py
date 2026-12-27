@@ -343,7 +343,9 @@ def click_with_table_change(
     max_turns=6,
     baseline=True,
     before_els=None,
+    before_truncated=False,
     after_els=None,
+    after_truncated=False,
     after_value="3 results",
     after_seq=2,
     after_size=(1280, 831),
@@ -358,7 +360,7 @@ def click_with_table_change(
     """Background `click` whose frame pixels do not change while an element
     table update arrives before the acknowledgement (public #3394)."""
     from test_brain import DISPLAY, _live
-    from test_elements import RESULT, table
+    from test_elements import RESULT, payload
 
     decider = decider or FakeDecider({"risk": 0, "step_done": step_done})
     brain, planner, _, _ = _live(
@@ -372,11 +374,12 @@ def click_with_table_change(
     if failed_followup:
         brain.stops_on_refused_line = False
     if saw_meta:
-        brain.ring._saw_meta = True
+        brain.ring.newest().meta["meta_received"] = True
+        brain.ring.notify()
     brain.elements = ElementStore()
     size = (1280, 831)
     if baseline:
-        brain.elements.put(table(*(before_els or (RESULT,)), seq=1, size=size))
+        brain.elements.receive(dict(payload(*(before_els or (RESULT,)), seq=1, size=size), truncated=before_truncated))
     original = brain.executor.execute
 
     async def execute(cmd, frame):
@@ -389,10 +392,11 @@ def click_with_table_change(
                 fmeta = dict(meta) if meta is not None else ({"captured": captured} if captured is not None else {})
                 ft = t + 0.1 if meta is not None else t
                 brain.ring.push(Frame(frame.jpeg, *size, ft, display=DISPLAY, changed=False, meta=fmeta))
-            if after_els is not None:
-                brain.elements.put(table(*after_els, table="t2", seq=after_seq, size=after_size))
-            elif after_value is not None:
-                brain.elements.put(table(dict(RESULT, value=after_value), table="t2", seq=after_seq, size=after_size))
+            rows = after_els if after_els is not None else (dict(RESULT, value=after_value),)
+            if after_els is not None or after_value is not None:
+                brain.elements.receive(
+                    dict(payload(*rows, table="t2", seq=after_seq, size=after_size), truncated=after_truncated)
+                )
             if extra_frame_after:
                 brain.ring.push(
                     Frame(frame.jpeg, *size, t + 0.01, display=DISPLAY, changed=False, meta={"captured": 1.7})
@@ -471,6 +475,35 @@ def test_background_unproven_table_stays_refused(kwargs):
     assert len(planner.calls) == 2
     assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
     assert result.status == "done" and result.summary == "already open"
+
+
+@pytest.mark.parametrize("before_truncated", [False, True], ids=["truncated-after", "truncated-before"])
+def test_background_truncated_table_stays_refused(before_truncated):
+    from test_elements import FIELD, RESULT
+
+    full, capped = (FIELD, RESULT), (FIELD,)
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        before_els=capped if before_truncated else full,
+        after_els=full if before_truncated else capped,
+        before_truncated=before_truncated,
+        after_truncated=not before_truncated,
+    )
+    assert len(planner.calls) == 2 and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+
+
+@pytest.mark.parametrize("field", ["value", "title", "label"])
+def test_background_weekday_clock_tick_stays_refused(field):
+    clock = dict(n=9, role="AXStaticText", id="clock", x=900, y=6, w=60, h=14)
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        task="check the clock",
+        before_els=(dict(clock, **{field: "Fri 12:04 PM"}),),
+        after_els=(dict(clock, **{field: "Fri 12:05 PM"}),),
+    )
+    assert len(planner.calls) == 2 and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
 
 
 def test_background_rect_shift_and_unrelated_clock_row_stay_refused():

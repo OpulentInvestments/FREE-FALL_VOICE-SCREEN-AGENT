@@ -79,6 +79,12 @@ class FrameRing:
     def seq(self) -> int:
         return self._seq
 
+    @property
+    def saw_frame_metadata(self) -> bool:
+        """Whether the client has sent split frame metadata on this ring."""
+        with self._lock:
+            return self._saw_meta
+
     def changed_after(self, t: float) -> Frame | None:
         """First kept frame marked changed with capture time > t."""
         with self._lock:
