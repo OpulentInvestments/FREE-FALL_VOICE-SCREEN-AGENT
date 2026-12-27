@@ -1356,9 +1356,11 @@ public final class Executor {
         let forward = mode == .drive || (mode == .background && activate && kind != "url" && kind != "draft")
         if let err = performOpen(target, forward) { return fail(err) }
         switch target {
-        case .app(let path): openedApp = URL(fileURLWithPath: path)
+        case .app(let path):
+            openedApp = URL(fileURLWithPath: path)
+            noteOpened(path)
+        case .link(let url, let browser): noteOpened((browser ?? defaultHandler(url))?.path)
         case .folder: openedApp = nil
-        case .link: break
         }
         // Background opens without bringing the app forward, so nothing says
         // where the next keys go: a `press cmd+l` straight after `open
