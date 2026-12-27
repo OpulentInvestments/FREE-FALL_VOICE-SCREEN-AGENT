@@ -32,13 +32,13 @@ pub const PLACE: i32 = 30001;
 const PROCESS: i32 = 30002;
 const KIND: i32 = 30003;
 pub const NAME: i32 = 30005;
-const FOCUSED: i32 = 30008;
+pub const FOCUSED: i32 = 30008;
 const ENABLED: i32 = 30010;
 const ID: i32 = 30011;
 const CLASS: i32 = 30012;
 const HELP: i32 = 30013;
 const SECRET: i32 = 30019;
-const HIDDEN: i32 = 30022;
+pub(crate) const HIDDEN: i32 = 30022;
 const FRAMEWORK: i32 = 30024;
 const CAN_PRESS: i32 = 30031;
 const CAN_COME: i32 = 30035;
@@ -92,7 +92,7 @@ fn engine() -> Seen<IUIAutomation2> {
 }
 
 /// None instead of an error when there simply is nothing.
-fn there<T>(result: windows::core::Result<T>) -> Seen<Option<T>> {
+pub(crate) fn there<T>(result: windows::core::Result<T>) -> Seen<Option<T>> {
     match result {
         Ok(one) => Ok(Some(one)),
         Err(error) if error.code().is_ok() => Ok(None),
@@ -173,6 +173,15 @@ pub fn number(el: &Element, what: i32, cached: bool) -> Seen<Option<i32>> {
     }
 }
 
+pub(crate) fn fraction(el: &Element, what: i32) -> Seen<Option<f64>> {
+    let value = prop(el, what, false)?;
+    // SAFETY: the kind says which part of the union is there.
+    unsafe {
+        let one = &value.Anonymous.Anonymous;
+        Ok((one.vt == VT_R8).then_some(one.Anonymous.dblVal))
+    }
+}
+
 /// left, top, width, height. None when it has no place.
 pub fn place(el: &Element, cached: bool) -> Seen<Option<Rect>> {
     let value = prop(el, PLACE, cached)?;
@@ -204,7 +213,7 @@ pub fn kind(el: &Element) -> Seen<i32> {
 }
 
 /// It says plainly that it is no password field.
-fn open(el: &Element) -> Seen<bool> {
+pub(crate) fn open(el: &Element) -> Seen<bool> {
     Ok(flag(el, SECRET, false)? == Some(false))
 }
 
@@ -312,6 +321,11 @@ impl Session {
         }
     }
 
+    pub(crate) fn walker(&self) -> Seen<IUIAutomationTreeWalker> {
+        // SAFETY: a plain call.
+        Ok(unsafe { self.engine.ControlViewWalker()? })
+    }
+
     fn focused(&self) -> Seen<Option<Element>> {
         // SAFETY: a plain question.
         there(unsafe { self.engine.GetFocusedElement() })
@@ -322,7 +336,7 @@ impl Session {
         let mut all = Vec::new();
         // SAFETY: plain calls.
         unsafe {
-            let walker = self.engine.ControlViewWalker()?;
+            let walker = self.walker()?;
             let mut next = there(walker.GetFirstChildElement(of))?;
             while let Some(one) = next {
                 next = there(walker.GetNextSiblingElement(&one))?;
@@ -744,9 +758,10 @@ pub fn reveal(win: &Window, wanted: &str) -> Seen<String> {
     Ok(String::new())
 }
 
-/// The page or document in a window as plain text, from the app itself. Of a terminal what can be seen of it. "" when it offers none.
-pub fn page_text(win: &Window) -> Seen<String> {
-    let text = page(win, 20000)?;
+/// The page or document in a window as plain text, from the app itself: so many letters of it at most. Of a terminal what can be seen of it.
+/// "" when it offers none.
+pub fn page_text(win: &Window, most: i32) -> Seen<String> {
+    let text = page(win, most)?;
     if !text.is_empty() {
         return Ok(text);
     }
@@ -857,8 +872,8 @@ pub fn into_sealed(win: &Window) -> Seen<bool> {
 /// the one with this title is to go. `guard` is asked before each of them. Gives how many were told to go.
 pub fn close_tabs(
     win: &Window,
-    gone: impl Fn(&str) -> bool,
-    mut guard: impl FnMut() -> Seen<()>,
+    gone: &mut dyn FnMut(&str) -> bool,
+    guard: &mut dyn FnMut() -> bool,
 ) -> Seen<usize> {
     let session = mine_only(win)?;
     let fits = session.condition(KIND, xenode_mind::rows::TAB)?;
@@ -883,7 +898,9 @@ pub fn close_tabs(
     }
     let mut pressed = 0;
     for one in buttons {
-        guard()?;
+        if !guard() {
+            return Err(Unseen::new("stopped"));
+        }
         // One that cannot be pressed is gone already
         pressed += usize::from(invoke(&one).unwrap_or(false));
     }
@@ -1047,8 +1064,7 @@ pub fn inspect(
     visit: &mut dyn FnMut(&mut Entry, &Element) -> Seen<bool>,
 ) -> Seen<(Vec<Entry>, bool)> {
     let session = session(win.hwnd)?;
-    // SAFETY: a plain call.
-    let walker = unsafe { session.engine.ControlViewWalker()? };
+    let walker = session.walker()?;
     let mut way = Way {
         how,
         end: Instant::now() + Duration::from_secs_f64(how.seconds),

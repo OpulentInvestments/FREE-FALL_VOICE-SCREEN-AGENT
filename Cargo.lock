@@ -1226,6 +1226,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-hands"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "windows",
+ "windows-future",
+ "xenode-mind",
+ "xenode-py",
+ "xenode-screen",
+ "xenode-theatre",
+]
+
+[[package]]
 name = "xenode-home"
 version = "0.1.0"
 dependencies = [
@@ -1297,6 +1310,18 @@ dependencies = [
  "xenode-lines",
  "xenode-mind",
  "xenode-py",
+]
+
+[[package]]
+name = "xenode-theatre"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "xenode-hands",
+ "xenode-mind",
+ "xenode-py",
+ "xenode-screen",
 ]
 
 [[package]]

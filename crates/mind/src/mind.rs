@@ -15,9 +15,6 @@ use crate::{
     tongues, window_actions as WA,
 };
 
-/// What the model is told. The text is measured: it is taken from Python by script and never edited here.
-pub const GUIDE: &str = include_str!("../guides/mind-guide.txt");
-
 pub const TALK: &[&str] = &["say", "ask"];
 
 pub const FLOW: &[&str] = &["drop", "first", "wait", "none"];

@@ -540,7 +540,6 @@ fn the_guides() {
         ("lines/digest", guides::DIGEST),
         ("lines/compose", guides::COMPOSE),
         ("lines/chess-read", guides::CHESS_READ),
-        ("mind/mind-guide", xenode_mind::mind::GUIDE),
     ];
     for (name, text) in guides {
         assert_eq!(

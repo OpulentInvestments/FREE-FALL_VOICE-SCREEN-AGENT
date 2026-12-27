@@ -8,7 +8,7 @@ use crate::{
     windows::{self as wins, height, width},
 };
 use windows::Win32::Graphics::Gdi::*;
-use xenode_mind::rows::Rect;
+use xenode_mind::{rows::Rect, window::Window};
 
 /// A copy of a part of the screen, in another size when that is wanted. `quick`: Windows leaves dots out instead of mixing them.
 fn copied(part: Box4, (to_wide, to_high): (i32, i32), quick: bool) -> Seen<Vec<u8>> {
@@ -149,6 +149,51 @@ pub struct Capture {
     pub covered: Vec<Rect>,
 }
 
+/// What a picture has to know about the screen. Windows tells it, and in a test somebody else does.
+pub trait Scene {
+    /// Windows itself asks for something, and nobody may look.
+    fn shut_out(&self) -> bool;
+    fn dots(&self, part: Box4) -> Seen<Picture>;
+    /// Every window that is to be seen, the one in front first.
+    fn windows(&self) -> Vec<Window>;
+    /// It guards passwords or the safety of this PC.
+    fn guarded(&self, win: &Window) -> bool;
+    /// Where its password fields are.
+    fn masks(&self, win: &Window) -> Seen<Vec<Rect>>;
+}
+
+/// The screen of this PC.
+pub struct Real;
+
+impl Scene for Real {
+    fn shut_out(&self) -> bool {
+        wins::shut_out()
+    }
+
+    fn dots(&self, part: Box4) -> Seen<Picture> {
+        bare(part)
+    }
+
+    fn windows(&self) -> Vec<Window> {
+        let mut all = wins::top_windows();
+        if let Some(front) = wins::foreground()
+            && all.iter().all(|one| one.hwnd != front.hwnd)
+        {
+            all.insert(0, front);
+        }
+        all.retain(|one| !wins::minimised(one.hwnd));
+        all
+    }
+
+    fn guarded(&self, win: &Window) -> bool {
+        wins::protected_reason(Some(win)).is_some()
+    }
+
+    fn masks(&self, win: &Window) -> Seen<Vec<Rect>> {
+        tree::masks(win)
+    }
+}
+
 impl Capture {
     pub fn new(own: u32) -> Capture {
         Capture {
@@ -158,35 +203,41 @@ impl Capture {
     }
 
     pub fn image(&mut self, region: Box4) -> Seen<Picture> {
-        if wins::shut_out() {
+        self.image_of(&Real, region)
+    }
+
+    /// The picture, with everything in black that nobody may see. No picture at all when that cannot be told.
+    pub fn image_of(&mut self, scene: &dyn Scene, region: Box4) -> Seen<Picture> {
+        if scene.shut_out() {
             return Err(Unseen::new("Secure desktop"));
         }
-        let mut image = bare(region)?;
-        let mut all = wins::top_windows();
-        if let Some(front) = wins::foreground()
-            && all.iter().all(|one| one.hwnd != front.hwnd)
-        {
-            all.insert(0, front);
+        let mut image = scene.dots(region)?;
+        self.covered = self.covers(scene, region);
+        let [left, top, ..] = region;
+        for [x, y, w, h] in &self.covered {
+            let part = [x - left - 4, y - top - 4, x - left + w + 4, y - top + h + 4];
+            image.fill(part, [0; 3]);
         }
+        Ok(image)
+    }
+
+    /// The places that have to be black.
+    fn covers(&self, scene: &dyn Scene, region: Box4) -> Vec<Rect> {
         let (mut fields, mut over): (Vec<Rect>, Vec<Box4>) = (Vec::new(), Vec::new());
-        for one in all {
+        for one in scene.windows() {
             let [x, y, r, b] = one.rect;
+            let hidden = |o: &Box4| o[0] <= x && o[1] <= y && o[2] >= r && o[3] >= b;
             if !meet(region, one.rect)
-                || wins::minimised(one.hwnd)
                 || self.own != 0 && one.pid == self.own
-                || over
-                    .iter()
-                    .any(|o| o[0] <= x && o[1] <= y && o[2] >= r && o[3] >= b)
+                || over.iter().any(hidden)
             {
                 continue;
             }
-            if wins::asks_to_sign_in(&one.title) && !self.sign_in
-                || wins::protected_reason(Some(&one)).is_some()
-            {
+            if wins::asks_to_sign_in(&one.title) && !self.sign_in || scene.guarded(&one) {
                 fields.extend(visible_parts(one.rect, &over));
                 continue;
             }
-            match tree::masks(&one) {
+            match scene.masks(&one) {
                 Ok(some) => {
                     fields.extend(some);
                     // Our own windows are mostly clear, and what lies under them is in the picture
@@ -198,13 +249,7 @@ impl Capture {
                 Err(_) => fields.extend(visible_parts(one.rect, &over)),
             }
         }
-        let [left, top, ..] = region;
-        for [x, y, w, h] in &fields {
-            let part = [x - left - 4, y - top - 4, x - left + w + 4, y - top + h + 4];
-            image.fill(part, [0; 3]);
-        }
-        self.covered = fields;
-        Ok(image)
+        fields
     }
 
     /// Nothing there was black in the last picture.

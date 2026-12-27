@@ -26,6 +26,14 @@ opt-level = 3
 [profile.dev.package.xenode-fixtures]
 opt-level = 3
 
+# Draws an invented screen thousands of times in a test.
+[profile.dev.package.xenode-theatre]
+opt-level = 3
+
+# Compares pictures of the screen dot by dot.
+[profile.dev.package.xenode-screen]
+opt-level = 3
+
 # Everything from others: it is compiled once, and used in every test.
 [profile.dev.package."*"]
 opt-level = 2

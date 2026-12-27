@@ -33,6 +33,8 @@ One program without a web view. It paints its windows itself, dot by dot, and Wi
 | `crates/mind` | What the user's words mean. Text rules only, and `product`: the one place with the name of the app | `mind intent router(parse) names window_actions(parse) onpage(find) launcher(names) tongues tamil called numerals spelling spoken likeness styles`, the privacy rules of `cloud` and `cloud_drive` |
 | `crates/lines` | What the model is shown and what it may answer: the list of the screen, the guides, the parser | `listed`, and the text parts of `agent`, `eyes`, `research` |
 | `crates/screen` | What is on the screen: windows, the controls in them through UI Automation, pictures with the dots of Pillow. It only looks | `uia a11y parity`, the questions of `winutil`, the small pictures of `eyes` |
+| `crates/hands` | What a person does with mouse and keyboard, with a look before each move: click, type, notes, drag, windows, tabs, starting apps, and the watch that stops everything. `World` is the door to Windows | `ground steps pointer strokes switching`, the doing half of `names router window_actions launcher winutil` |
+| `crates/theatre` | An invented Windows for tests: windows, pages, a browser with tabs, Notepad, keys, a clock. Python plays the same pieces on it | |
 | `crates/home` | The folder with the things of the user, notes such as `.env.local`, safe writing | |
 | `crates/memory` | What the user has told it, and moves that worked | `memory habits` |
 | `crates/cloud` | Lines to the AI: 47 providers, keys, answers word by word, the plan | `cloud openline foundry office cloud_worker` |
@@ -59,8 +61,8 @@ Decisions
 | 1 | `lines` and `mind` | Done |
 | 2 | Floating UI, Settings and Welcome | Done |
 | 3 | `screen`: windows, UI Automation, capture | Done |
-| 4 | `hands`, stop and take-over | Next |
-| 5 | `cloud`, Codex and the agent loop | Open |
+| 4 | `hands`, stop and take-over | Done |
+| 5 | `cloud`, Codex and the agent loop | Next |
 | 6 | `ear` with Sarvam, always listening | Open |
 | 7 | Tabs, messages, dictation, research, reading, calendar | Open |
 | 8 | Passwords and codes, memory, styles, languages, name, local speech model | Open |
@@ -78,7 +80,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `a11y.py` | 144 | `screen::access` | done |
 | `agent.py` | 2064 | `lines::proof` | part: `worded`, `proof_of`, `looks`, `choice`. The agent itself is stage 5 |
 | `bench.py` | 178 | | not ported: a switch for benchmark runs of the Python app |
-| `browser_actions.py` | 300 | `mind::browser_actions` | part: `intent`, `host_in`. Tabs are stage 7 |
+| `browser_actions.py` | 300 | `mind::browser_actions`, `screen::browser` | done, without the older commands for tabs, which the app does not reach |
 | `called.py` | 259 | `mind::called` | done |
 | `chess.py` | 861 | | open, stage 9 |
 | `chessboard.py` | 488 | | open, stage 9 |
@@ -90,53 +92,53 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `dictate.py` | 886 | | open, stage 7 |
 | `documents.py` | 175 | | open, stage 7 |
 | `downloads.py` | 162 | | open, stage 7 |
-| `evidence.py` | 190 | | open, check the callers in `host.py` |
+| `evidence.py` | 190 | | not ported: a second proof of the old planner loop. For the wheel the picture tells it |
 | `eyes.py` | 5311 | `lines::proof` | part: `told_of`, `pressable`, `wrong_length`. The rest is stages 5, 7 and 9 |
 | `far_ear.py` | 401 | | open, stage 6 |
 | `foundry.py` | 112 | `cloud::foundry` | done, never tried against Azure |
-| `ground.py` | 122 | | open, stage 4 |
+| `ground.py` | 122 | `hands::ground` | done |
 | `habits.py` | 176 | `memory::habits` | done |
 | `host.py` | 2655 | | open, stage 5 |
 | `indic_ear.py` | 241 | | open, stage 8 |
 | `intent.py` | 359 | `mind::intent` | done, without `State`, `Operation` and `Goal` of the planner without eyes |
-| `launcher.py` | 346 | `mind::launcher` | part: names and addresses. Starting apps is stage 4 |
-| `leftovers.py` | 26 | | open, stage 5 |
+| `launcher.py` | 346 | `mind::launcher`, `hands::launching`, `hands::startmenu` | done. The Start menu is asked directly and not through PowerShell: a third of a second instead of two, and new apps are known at once |
+| `leftovers.py` | 26 | | not ported: the store it tidies up belongs to the old planner loop, and is never made |
 | `likeness.py` | 230 | `mind::likeness` | done |
 | `listed.py` | 1918 | `lines::listed`, `lines::guides` | done |
 | `local_ear.py` | 636 | | open, stage 6 |
 | `media.py` | 244 | | open, stage 7 |
 | `memory.py` | 282 | `memory` | done |
 | `mind.py` | 1041 | `mind::mind` | done |
-| `names.py` | 607 | `mind::names` | part: finding by name. `click` is stage 4 |
-| `nowplaying.py` | 151 | | open, stage 7 |
+| `names.py` | 607 | `mind::names`, `hands::named` | done |
+| `nowplaying.py` | 151 | `hands::sound` | done, never tried on the player of the user |
 | `numerals.py` | 223 | `mind::numerals` | done |
 | `office.py` | 218 | `cloud::office` | done, tested against an invented office only |
 | `onpage.py` | 1279 | `mind::onpage` | part: what is meant on a page. Pressing it is stage 7 |
 | `openline.py` | 329 | `cloud::exchange`, `cloud::socket` | done |
 | `parity.py` | 341 | `screen::capture` | done. `FrameGate`, `Tables`, `enable_layout` and the numbered snapshots belong to the old planner loop, which the app does not reach any more |
-| `pointer.py` | 186 | | open, stage 9 |
+| `pointer.py` | 186 | `hands::pointer` | done, never tried on the real screen |
 | `program.py` | 383 | | open, stage 9 |
 | `reading.py` | 182 | | open, stage 9 |
 | `reflex.py` | 1410 | | open, stage 9 |
 | `research.py` | 220 | `lines::research` | part: texts. Fetching is stage 7 |
-| `router.py` | 1152 | `mind::router` | part: `parse`. Carrying it out is stage 4 |
+| `router.py` | 1152 | `mind::router`, `hands::launching` | done: `parse`, and starting apps. The other routes belong to the mode without eyes, which nobody can choose |
 | `sarvam_ear.py` | 265 | | open, stage 6 |
 | `selfmail.py` | 159 | | open, stage 7 |
-| `sequence.py` | 92 | | open, check the callers in `host.py` |
+| `sequence.py` | 92 | | not ported: only for the mode without eyes |
 | `spelling.py` | 205 | `mind::spelling` | done |
 | `spoken.py` | 321 | `mind::spoken` | done |
-| `steps.py` | 480 | | open, stage 4 |
+| `steps.py` | 480 | `hands::steps`, `hands::sound` | done, without `do_type`, which only the planner without eyes asked for |
 | `stockfish.py` | 166 | | open, stage 9 |
-| `strokes.py` | 143 | | open, stage 9 |
+| `strokes.py` | 143 | `hands::strokes` | done |
 | `styles.py` | 274 | `mind::styles` | done |
-| `switching.py` | 286 | | open, stage 4 |
+| `switching.py` | 286 | `hands::switching` | done |
 | `tamil.py` | 292 | `mind::tamil` | done |
 | `tongues.py` | 401 | `mind::tongues` | done |
 | `uia.py` | 1059 | `screen::tree`, `mind::rows` | done, without what only the old planner loop used (`numbered`, the detailed walk, most verbs of `perform`) |
 | `vault.py` | 950 | | open, stage 8 |
-| `window_actions.py` | 2239 | `mind::window_actions` | part: what is asked for. Doing it is stage 4 |
+| `window_actions.py` | 2239 | `mind::window_actions`, `hands::runner`, `hands::windows` | done, without `move`, `snap`, `settings`, `full` and `select_tab`: fixed commands never lead there with eyes on, the agent does these things itself |
 | `windows_ear.py`, `.ps1` | 196 | | open, stage 8 |
-| `winutil.py` | 1028 | `screen::windows`, `mind::window` | part: all questions. Mouse, keys and moving windows are stage 4 |
+| `winutil.py` | 1028 | `screen::windows`, `hands::body`, `hands::real`, `hands::watch` | done. Real keys and the real pointer were never tried |
 
 ### `ffdesk`
 
@@ -191,7 +193,7 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | What stays on the PC, names of apps and sites | 23 | 26,572 | 26,572 | 0 |
 | Steps, commands, names on the screen, what is played, styles, what is read out | 104 | 82,319 | 82,319 | 0 |
 | The list, the parser, who is meant, what is told | 56 | 29,246 | 29,246 | 0 |
-| Guides, byte by byte | 18 texts | 18 | 18 | 0 |
+| Guides, byte by byte | 17 texts | 17 | 17 | 0 |
 | Memory and moves | 11 | 2,844 | 2,844 | 0 |
 | What the voice says and does not say | 6 | 7,509 | 7,509 | 0 |
 | What the log keeps back | 5 | 3,524 | 3,524 | 0 |
@@ -200,11 +202,24 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | Widths of texts | | 1,096 | 1,096 | 0 |
 | Kinds of windows, the taskbar, who gets a click | | 7 moments | 7 | 0 |
 | Pictures: grey, five ways to resize, cut, difference, mean | 9 | 16 pictures, 272 results of Pillow 13 | 272 | 0 |
+| Pieces on the invented screen, played by both: every key, every step of the pointer, every word and every result | | 181 pieces | 181 | 0 |
+| What is handed to `SendInput`, byte for byte | 7 | 50 | 50 | 0 |
+| Tabs, the address and scrolling in a real Edge on a desktop that nobody sees | 5 | 34 steps | 34 | 0 |
 | One window read by both at the same time: a page in Edge (113 controls) and a classic window (54) | 18 | 2 windows | 2 | 0 |
+
+Pieces: `migration/play.py` gives the live Python app an invented Windows (`crates/theatre`, as a library) and writes down what it does with the pieces of `migration/plays`. The Rust tests play the same pieces in the same process and compare every line. A stop is measured in `crates/hands/tests/stop.rs` with a real clock.
 
 `migration/screens.py` and `crates/screen/examples/look.rs` read the windows of a desktop that nobody sees; `examples/sample.rs` makes that desktop.
 
 Pictures: `XENODE_PICTURES` and `XENODE_SHOW_IN` in `crates/fixtures/src/pictures.rs`. The 32 pictures of `port-reference` are drawn by `crates/desk/tests/reference.rs` and laid beside the others by `migration/beside.py`.
+
+## What only the user can try
+
+On the real screen nothing has been pressed, typed or photographed yet.
+
+1. **Black boxes over passwords.** `cargo run --release -p xenode-screen --example boxes`: a small window with an invented password opens for a second, one picture is taken of it, and the dots are looked at. It touches neither mouse nor keyboard.
+2. Typing into Notepad, WhatsApp and the calculator; dragging; Escape and a click while a task runs.
+3. Whether the pointer glides as it does now.
 
 ## From the first Rust slices
 

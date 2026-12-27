@@ -48,9 +48,12 @@ for win in wu.top_windows():
         continue
     tried(lambda: uia.on_screen(win, states=True))  # a browser lists its parts only from the first question on
     time.sleep(0.4)
-    began = time.perf_counter()
-    rows = tried(lambda: [slim(row) for row in uia.on_screen(win, states=True)])
-    took = time.perf_counter() - began
+    times = []
+    for _ in range(7):
+        began = time.perf_counter()
+        rows = tried(lambda: uia.on_screen(win, states=True))
+        times.append(time.perf_counter() - began)
+    took, rows = sorted(times)[3], [slim(row) for row in rows]
     out.append(
         dict(
             title=win.title,
@@ -78,5 +81,5 @@ for win in wu.top_windows():
             whole=tried(lambda: listed_as(win, True)),
         )
     )
-    print(f"{win.title[:50]}: {len(rows)} rows in {took * 1000:.0f} ms", file=sys.stderr)
+    print(f"{win.title[:50]}: {len(rows)} rows in {took * 1000:.0f} ms, the median of seven", file=sys.stderr)
 open(sys.argv[3], "w", encoding="utf-8", newline="\n").write(json.dumps(out, ensure_ascii=False, indent=1))

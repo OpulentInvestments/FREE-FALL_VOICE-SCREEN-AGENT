@@ -4,7 +4,6 @@ use std::{
     collections::{BTreeSet, HashMap},
     ffi::c_void,
     sync::{Mutex, PoisonError},
-    time::{Duration, Instant},
 };
 use windows::{
     Win32::{
@@ -279,14 +278,6 @@ pub fn foreground() -> Option<Window> {
     info(if root != 0 { root } else { hwnd })
 }
 
-pub fn windows_of(exe: &str) -> Vec<Window> {
-    let mut exe = exe.to_lowercase();
-    if !exe.ends_with(".exe") {
-        exe += ".exe";
-    }
-    top_windows().into_iter().filter(|w| w.exe == exe).collect()
-}
-
 /// A title that asks for a password or a payment.
 pub fn asks_to_sign_in(title: &str) -> bool {
     re!(
@@ -294,19 +285,6 @@ pub fn asks_to_sign_in(title: &str) -> bool {
         "i"
     )
     .has(title)
-}
-
-/// The window that a person means by the name of an app: the one in front, else the one that was used last. `all`: the one in front first.
-/// Minimised windows and those for signing in are the last choice.
-pub fn last_used(all: &[Window]) -> Option<&Window> {
-    let front = front();
-    all.iter().min_by_key(|w| {
-        (
-            w.hwnd != front,
-            asks_to_sign_in(&w.title),
-            minimised(w.hwnd),
-        )
-    })
 }
 
 pub fn monitor_rect_for(hwnd: isize) -> Area {
@@ -319,15 +297,6 @@ pub fn monitor_rect_for(hwnd: isize) -> Area {
         };
         _ = GetMonitorInfoW(monitor, &mut about);
         area(about.rcMonitor)
-    }
-}
-
-/// Whether both lie on the same screen.
-pub fn same_monitor(a: isize, b: isize) -> bool {
-    // SAFETY: plain questions.
-    unsafe {
-        MonitorFromWindow(handle(a), MONITOR_DEFAULTTONEAREST)
-            == MonitorFromWindow(handle(b), MONITOR_DEFAULTTONEAREST)
     }
 }
 
@@ -804,9 +773,6 @@ pub fn protected_reason(w: Option<&Window>) -> Option<String> {
 
 // ---- apps that do not answer
 
-/// Seconds that an app may be silent, as while it saves something big.
-const HANGS: f64 = 30.0;
-
 /// Whether the app reacts at all. Windows itself calls it “not responding” only after five seconds.
 pub fn answers(hwnd: isize) -> bool {
     let mut out = 0;
@@ -833,25 +799,4 @@ pub fn answers(hwnd: isize) -> bool {
 pub fn hangs(hwnd: isize) -> bool {
     // SAFETY: a plain question.
     unsafe { IsHungAppWindow(handle(hwnd)) }.as_bool()
-}
-
-/// False when it still does not answer after half a minute. `told` is called once, when there is something to wait for.
-pub fn wait_for_app(hwnd: isize, stopped: &dyn Fn() -> bool, told: &mut dyn FnMut()) -> bool {
-    let mut since: Option<Instant> = None;
-    while !answers(hwnd) {
-        let began = *since.get_or_insert_with(|| {
-            told();
-            Instant::now()
-        });
-        if stopped() || began.elapsed().as_secs_f64() > HANGS {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    // Windows shows a picture of a silent app in a window of its own, and takes a moment to give the real one back
-    let end = Instant::now() + Duration::from_secs(4);
-    while since.is_some() && Instant::now() < end && !stopped() && class(front()) == "Ghost" {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    true
 }

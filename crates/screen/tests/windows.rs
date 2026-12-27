@@ -151,7 +151,7 @@ fn a_window_is_read_like_python_reads_it() {
             wins::window_text_deep(hwnd, 20000),
             theirs["fields"].as_str().unwrap_or("")
         );
-        assert_eq!(tree::page_text(&win).expect("no page"), "");
+        assert_eq!(tree::page_text(&win, 20000).expect("no page"), "");
         assert_eq!(tree::console(&win).expect("no terminal"), None);
         // The password: where it stands, and nothing of what is in it
         let masks = tree::masks(&win).expect("places");

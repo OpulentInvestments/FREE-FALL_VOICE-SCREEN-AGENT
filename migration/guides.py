@@ -11,11 +11,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(sys.argv[1]).resolve()))
 
-from ffdrive import chessboard, eyes, listed, mind, research  # noqa: E402
+from ffdrive import chessboard, eyes, listed, research  # noqa: E402
 
 # crate, file: the text in Python
 GUIDES = {
-    "mind": {"mind-guide": mind.GUIDE},
     "lines": {
         "guide": listed.GUIDE,
         "see": listed.SEE,

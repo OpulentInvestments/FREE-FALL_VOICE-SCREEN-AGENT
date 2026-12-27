@@ -123,9 +123,15 @@ fn main() {
         }
         _ = tree::on_screen(&win, true); // a browser lists its parts only from the first question on
         std::thread::sleep(Duration::from_millis(400));
-        let began = Instant::now();
-        let states = tree::on_screen(&win, true);
-        let took = began.elapsed().as_secs_f64() * 1000.0;
+        let mut times = Vec::new();
+        let mut states = Ok(Vec::new());
+        for _ in 0..7 {
+            let began = Instant::now();
+            states = tree::on_screen(&win, true);
+            times.push(began.elapsed().as_secs_f64() * 1000.0);
+        }
+        times.sort_by(f64::total_cmp);
+        let took = times[3];
         let many = states.as_ref().map_or(0, Vec::len);
         out.push(json!({
             "title": win.title,
@@ -140,7 +146,7 @@ fn main() {
             "plain": told(tree::on_screen(&win, false).map(rows)),
             "links": told(tree::links(&win).map(|all| json!(all))),
             "tabs": told(tree::names(&win, 50019).map(Value::from)),
-            "text": told(tree::page_text(&win).map(Value::from)),
+            "text": told(tree::page_text(&win, 20000).map(Value::from)),
             "console": told(tree::console(&win).map(|one| json!(one))),
             "masks": told(tree::masks(&win).map(|all| json!(all))),
             "sealed": told(tree::sealed(&win).map(rows)),
@@ -153,7 +159,7 @@ fn main() {
             "whole": listed_as(&win, true),
         }));
         let title: String = win.title.chars().take(50).collect();
-        eprintln!("{title}: {many} rows in {took:.0} ms");
+        eprintln!("{title}: {many} rows in {took:.0} ms, the median of seven");
     }
     let text = serde_json::to_string_pretty(&out).expect("JSON");
     std::fs::write(&args[2], text).expect("written");

@@ -1,0 +1,15 @@
+//! An invented Windows. Windows, pages with fields and buttons, a browser with tabs, Notepad, keys, a pointer, and a clock that only goes on when
+//! somebody waits. A task works on it as on a real screen, and everything that it does is written down.
+//!
+//! A piece is told in JSON: the windows, the pages, and what happens when something is pressed. The Python app plays the same pieces on the same
+//! stage (`door`), so that both can be compared line by line.
+#![cfg(windows)]
+
+pub mod door;
+mod paint;
+pub mod play;
+mod stage;
+mod world;
+
+pub use stage::{Effect, Page, Piece, Rule, Site, TabTold, WindowTold};
+pub use world::Theatre;

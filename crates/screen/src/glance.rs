@@ -42,7 +42,7 @@ pub fn differs(a: Option<&Grey>, b: Option<&Grey>, skip: &[Box4]) -> bool {
     for part in skip {
         gap.fill(*part, 0);
     }
-    gap.above(12) > 6
+    gap.above(11) > 6
 }
 
 /// Nothing is drawn yet below the bars of a browser.
@@ -68,8 +68,10 @@ mod tests {
         assert!(!differs(None, Some(&new), &[]));
         assert!(!differs(Some(&old), Some(&Grey::new(3, 3)), &[]));
         let mut faint = old.clone();
-        faint.fill([0, 0, 80, 80], 12);
+        faint.fill([0, 0, 80, 80], 11);
         assert!(!differs(Some(&old), Some(&faint), &[]));
+        faint.fill([0, 0, 80, 80], 12);
+        assert!(differs(Some(&old), Some(&faint), &[]));
     }
 
     #[test]

@@ -6,9 +6,13 @@ pub mod picture;
 #[cfg(windows)]
 pub mod access;
 #[cfg(windows)]
+pub mod browser;
+#[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
 pub mod glance;
+#[cfg(windows)]
+pub mod roll;
 #[cfg(windows)]
 pub mod tree;
 #[cfg(windows)]
