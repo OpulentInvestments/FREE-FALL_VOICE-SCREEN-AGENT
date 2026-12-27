@@ -1,7 +1,7 @@
 //! The real Linux backends against Xvfb, at-spi2-core, two GTK windows
 //! (one the target, one stacked over it) and an optional Qt entry. Run by
 //! `clients/linux/scripts/e2e.sh`, which starts all of that on a Linux
-//! machine. Skipped unless FREEFALL_LINUX_E2E=1, and
+//! machine (CI: ubuntu-latest). Skipped unless FREEFALL_LINUX_E2E=1, and
 //! compiled only on Linux.
 //!
 //! Everything happens on the virtual X server: nothing on a real screen is
