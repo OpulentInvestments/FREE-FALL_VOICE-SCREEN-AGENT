@@ -66,6 +66,13 @@ pub struct Job {
     silence: f64,
 }
 
+impl Job {
+    /// The number that Windows gives the process.
+    pub fn pid(&self) -> Option<u32> {
+        self.worker.as_ref().map(|one| one.pid())
+    }
+}
+
 #[derive(Default)]
 pub struct Tasks {
     pub job: Option<Job>,

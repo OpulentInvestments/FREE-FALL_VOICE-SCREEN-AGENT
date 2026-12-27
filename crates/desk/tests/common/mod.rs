@@ -15,6 +15,7 @@ use xenode_cloud::keys;
 use xenode_desk::{
     Desk,
     store::Settings,
+    system::System,
     world::{Ask, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
 };
 use xenode_float::memory::Memory;
@@ -59,6 +60,8 @@ pub struct Outside {
     holds: bool,
     /// Starts real task processes, on an invented screen.
     pub workers: Option<Workers>,
+    /// Task processes and whoever thinks are the real ones. Everything else stays invented.
+    pub real: Option<System>,
 }
 
 pub type Workers = Rc<dyn Fn(u64) -> io::Result<Box<dyn Worker>>>;
@@ -166,6 +169,7 @@ impl Default for Invented {
             answer: Arc::default(),
             holds: false,
             workers: None,
+            real: None,
         })))
     }
 }
@@ -189,6 +193,9 @@ impl World for Invented {
         if let Some(start) = workers {
             return start(number);
         }
+        if let Some(real) = &mut self.0.borrow_mut().real {
+            return real.worker(number);
+        }
         let events = self.0.borrow().events.clone();
         Ok(Box::new(Pretend {
             number,
@@ -207,18 +214,37 @@ impl World for Invented {
         let e = &question.event;
         let told = json!(["ask", {"use": e["use"], "text": e["text"]}]);
         world.events.borrow_mut().push(told);
-        world.thoughts.push_back(question);
+        match &mut world.real {
+            Some(real) => real.think(question),
+            None => world.thoughts.push_back(question),
+        }
     }
 
     fn thinks(&mut self, set: Set, veil: &Veil) {
-        self.0.borrow_mut().set = Some((set, veil.clone()));
+        let mut world = self.0.borrow_mut();
+        if let Some(real) = &mut world.real {
+            real.thinks(set.clone(), veil);
+        }
+        world.set = Some((set, veil.clone()));
     }
 
-    fn warm(&mut self, _: bool) {}
+    fn warm(&mut self, agent: bool) {
+        if let Some(real) = &mut self.0.borrow_mut().real {
+            real.warm(agent);
+        }
+    }
 
-    fn rest(&mut self) {}
+    fn rest(&mut self) {
+        if let Some(real) = &mut self.0.borrow_mut().real {
+            real.rest();
+        }
+    }
 
-    fn task_over(&mut self, _: &Value) {}
+    fn task_over(&mut self, outcome: &Value) {
+        if let Some(real) = &mut self.0.borrow_mut().real {
+            real.task_over(outcome);
+        }
+    }
 
     fn whereabouts(&self) -> String {
         "Friday 25 December 2026, 10:00 where the user is (Z), in the country IN".into()

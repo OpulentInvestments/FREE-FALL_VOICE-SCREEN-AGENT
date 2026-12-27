@@ -41,7 +41,12 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[[test]]
+name = "whole"
+harness = false
+
 [dev-dependencies]
+base64 = "0.22"
 xenode-memory = { path = "../memory" }
 serde_json = { workspace = true }
 xenode-cloud = { path = "../cloud" }
