@@ -7,7 +7,11 @@ mod common;
 use common::Life;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use xenode_desk::{Desk, plan::Step, world::Heard};
+use xenode_desk::{
+    Desk,
+    plan::{Ended, Step},
+    world::Heard,
+};
 use xenode_float::{Act, Input, entry::Key, field::Shape, stage::Piece};
 use xenode_glass::look::Mood;
 use xenode_mind::mind::State;
@@ -36,10 +40,16 @@ fn begin(talk: &Value) -> Life {
     } else {
         json!([])
     };
-    let mut piece = json!({"pages": {"all": {"rows": rows}}, "playing": playing});
+    let mut front = json!({
+        "hwnd": 42, "title": "Notes", "exe": "notes.exe", "cls": "Notes", "pid": 420, "rect": [0, 0, 1000, 700], "page": "all",
+    });
     if talk["exe"].is_string() {
-        piece["windows"] = json!([{"hwnd": 42, "title": "Notes", "exe": talk["exe"], "cls": "Notes", "pid": 420, "rect": [0, 0, 1000, 700], "page": "all"}]);
+        front["exe"] = talk["exe"].clone();
     }
+    for (name, value) in talk["front"].as_object().into_iter().flatten() {
+        front[name] = value.clone();
+    }
+    let piece = json!({"windows": [front], "pages": {"all": {"rows": rows}}, "playing": playing});
     let hears = talk["ear"] == true;
     let mut life = Life::with(settings(talk), 1920, 1080, 1.0, |world| {
         (world.hears, world.model) = (hears, talk["model"] == true);
@@ -295,14 +305,18 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool, told: &Value) {
                 events.borrow_mut().push(json!(["then", outcome["status"]]));
             };
             let order = step[3].as_object().cloned().unwrap_or_default();
-            desk.local(
-                text(step, 1),
-                text(step, 2),
-                order,
-                true,
-                Some(Box::new(then)),
-            );
+            let how = |word: &str| step[4] == word || step[5] == word;
+            let then: Option<Ended> = (!how("alone")).then_some(Box::new(then));
+            desk.local(text(step, 1), text(step, 2), order, !how("later"), then);
         }
+        "asks" => {
+            let events = life.world.0.borrow().events.clone();
+            desk.question(text(step, 1), text(step, 2), move |_, yes| {
+                events.borrow_mut().push(json!(["then", yes]));
+            });
+        }
+        "tells" => desk.say(text(step, 1)),
+        "note" => desk.note(text(step, 1), text(step, 2), step[3] != false),
         other => panic!("nobody knows {other}"),
     }
     // Windows tells the field whether it has the keyboard

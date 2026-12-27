@@ -44,6 +44,9 @@ pub struct Outside {
     /// What was said aloud, whether it still is, and how it sounds.
     pub spoken: Vec<String>,
     pub speaks: bool,
+    /// There is no loudspeaker, and no task process can be started without a crash inside.
+    pub mute: bool,
+    pub breaks: bool,
     pub sound: (i32, i32),
     pub trays: Vec<(String, String)>,
     pub shortcuts: Vec<(usize, u32)>,
@@ -257,6 +260,8 @@ impl Default for Invented {
             file: None,
             spoken: Vec::new(),
             speaks: false,
+            mute: false,
+            breaks: false,
             sound: (0, 0),
             trays: Vec::new(),
             shortcuts: Vec::new(),
@@ -322,6 +327,7 @@ impl World for Invented {
         if let Some(real) = &mut self.0.borrow_mut().real {
             return real.worker(number);
         }
+        assert!(!self.0.borrow().breaks, "private words");
         let events = self.0.borrow().events.clone();
         Ok(Box::new(Pretend {
             number,
@@ -513,6 +519,9 @@ impl World for Invented {
     }
 
     fn speak(&mut self, text: &str) -> bool {
+        if self.0.borrow().mute {
+            return false;
+        }
         let mut world = self.0.borrow_mut();
         world.spoken.push(text.to_owned());
         if world.hears {

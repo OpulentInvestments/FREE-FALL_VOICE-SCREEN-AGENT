@@ -133,9 +133,9 @@ assert "nobody" in str(memory.FOLDER), "the memory of the user is not for tests"
 launcher.known_apps = launcher.start_apps = lambda *a, **k: {}  # never those of the user
 launcher.resolve_app = lambda name, real=launcher.resolve_app: real(name)
 switching.clear = switching.away = lambda *a: None
-window = winutil.Window(42, "Notes", "Notes", 420, "notes.exe", (0, 0, 1000, 700))
-winutil.foreground = winutil.info = lambda *a: dataclasses.replace(window, exe=now.exe)
-winutil.protected_reason, winutil.input_desktop = lambda w: None, lambda: "Winlogon" if now.locks else "Default"
+now = NS(events=[], playing=[], rows=[], volume=40, spoken="", window=None, elevated=False, locks=False, talk={}, order=None, words=[], told=[], editor=None)
+winutil.foreground = winutil.info = lambda *a: now.window
+winutil.is_elevated = lambda pid: now.elevated
 real32 = runtime.user32
 runtime.user32 = NS(
     IsWindow=lambda h: 1, IsIconic=lambda h: 0, GetForegroundWindow=lambda: 42, SetForegroundWindow=lambda h: 1, GetWindowThreadProcessId=lambda *a: 1, RegisterHotKey=lambda *a: 1,
@@ -143,8 +143,7 @@ runtime.user32 = NS(
 )  # fmt: skip
 desk.user32 = runtime.user32
 runtime.record_lost_result = lambda *a, **k: None
-now = NS(events=[], playing=[], rows=[], volume=40, spoken="", exe=window.exe, talk={}, order=None, words=[], told=[], editor=None)
-plan.front_window = lambda own: window
+plan.front_window = lambda own: now.window
 plan.zone, plan.country = lambda: "Z", lambda: "IN"
 plan.reading.able = lambda: True
 real_strftime = time.strftime
@@ -201,7 +200,7 @@ Editor, moment = editor(), NS(at=0.0)
 dictate.time = NS(monotonic=lambda: moment.at, sleep=lambda seconds: setattr(moment, "at", moment.at + max(seconds, 0.01)))
 dictate.place = lambda win, **how: now.editor.place(win, **how)
 dictate.choose = lambda *args: now.editor.choose(*args)
-dictate.Hands.front, dictate.Hands.put = lambda hands: window, lambda hands, *args: now.editor.put(*args)
+dictate.Hands.front, dictate.Hands.put = lambda hands: now.window, lambda hands, *args: now.editor.put(*args)
 dictate.Hands.tap = lambda hands, *args, **how: now.editor.tap(*args, **how)
 dictate.Hands.word = lambda hands, name: now.words.pop(0) if now.words else None
 winutil._send, winutil.release_modifiers = no_keys, lambda: None
@@ -573,7 +572,11 @@ def begin(talk):
     clock.now, clock.timers, clock.count = 1000.0, [], 0
     remember(talk.get("memory"))
     called.use("Ada")
-    now.volume, now.exe, now.starts = 40, talk.get("exe", window.exe), False
+    front = dict(title="Notes", cls="Notes", exe=talk.get("exe", "notes.exe"), elevated=False) | talk.get("front", {})
+    now.window = winutil.Window(42, front["title"], front["cls"], 420, front["exe"], (0, 0, 1000, 700))
+    now.elevated = front["elevated"]
+    winutil.PERMITTED.clear()
+    now.volume, now.starts = 40, False
     now.talk, now.order, now.words, now.told, now.editor = talk, None, [], [], Editor(**talk.get("editor", {}))
     if "words" in talk:
         memory.WORDS.parent.mkdir(parents=True, exist_ok=True)
@@ -793,8 +796,14 @@ def do(d, step):
     elif what == "editor":  # somebody else has changed something in it
         vars(now.editor).update(args[0])
     elif what == "local":
-        kind, label, order = args
-        p.local(kind, label, lambda outcome: now.events.append(["then", outcome.get("status")]), **order)
+        kind, label, order, *how = args  # `how`: "later" goes behind everything that waits, "alone" has nobody who wants to know its end
+        p.local(kind, label, None if "alone" in how else lambda outcome: now.events.append(["then", outcome.get("status")]), first="later" not in how, **order)
+    elif what == "asks":  # the app itself asks something
+        d.question(args[0], lambda yes: now.events.append(["then", yes]), *args[1:])
+    elif what == "tells":
+        d.say(args[0])
+    elif what == "note":
+        d.note(*args)
     else:
         raise ValueError(what)
 

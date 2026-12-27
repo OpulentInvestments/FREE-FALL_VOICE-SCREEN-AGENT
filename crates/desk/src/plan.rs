@@ -8,6 +8,7 @@ use crate::{Desk, tasks::Way, world::Thought};
 use serde_json::{Map, Value, json};
 use std::{collections::VecDeque, sync::LazyLock};
 use xenode_glass::look::Mood;
+use xenode_hands::fault::caught;
 use xenode_lines::listed::numbers;
 use xenode_mind::{
     intent::{self, read_only},
@@ -984,8 +985,19 @@ impl Desk {
             step.free.clear();
         }
         self.remark("");
-        match &*kind {
-            _ if local => self.do_local(id),
+        // Whatever breaks inside: it is never stuck on a step, and never without a word
+        if caught(|| self.carry_out(id, &kind)).is_err() {
+            self.fail_step(
+                id,
+                "That did not work. Something went wrong inside of me.",
+                true,
+            );
+        }
+    }
+
+    fn carry_out(&mut self, id: u64, kind: &str) {
+        match kind {
+            _ if is_local(kind) => self.do_local(id),
             "run" | "do" => {
                 let arg = self
                     .plan
@@ -1156,7 +1168,7 @@ impl Desk {
         }
         self.remark("");
         if let Some(then) = then {
-            then(self, outcome);
+            _ = caught(|| then(self, outcome)); // the plan goes on, whatever breaks there
         }
         if !done {
             for later in &mut self.plan.steps {
