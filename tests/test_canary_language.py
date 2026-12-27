@@ -46,21 +46,6 @@ def test_canary_uses_supported_language_or_system_default(runtime, code, expecte
     assert runtime.load_model.return_value.recognize.call_args.kwargs["language"] == expected
 
 
-def test_preloaded_model_does_not_keep_another_requests_language(runtime):
-    local_speech._run(CANARY, None)
-    for code in ("fr", "es", "", "fr"):
-        recognize(CANARY, code)
-    assert runtime.load_model.call_count == 1
-    calls = runtime.load_model.return_value.recognize.call_args_list
-    assert [call.kwargs["language"] for call in calls] == ["fr", "es", "en", "fr"]
-
-
-@pytest.mark.parametrize("spec", ["parakeet:v3", "whisper:small", "whisper:turbo"])
-def test_auto_detecting_models_keep_their_own_language_detection(runtime, spec):
-    recognize(spec, "fr")
-    assert "language" not in runtime.load_model.return_value.recognize.call_args.kwargs
-
-
 @pytest.mark.parametrize(
     "hint,requested,preference,actual",
     [
@@ -175,3 +160,18 @@ def test_voice_run_warns_before_starting_without_switching_models(runtime, monke
     monkeypatch.setattr(cli, "_run_async", start)
     assert cli.main(["run", "--provider", "fake:demo", "--stt", CANARY, "--stt-language", "zh-CN", *source]) == 0
     runtime.load_model.assert_not_called()
+
+
+def test_preloaded_model_does_not_keep_another_requests_language(runtime):
+    local_speech._run(CANARY, None)
+    for code in ("fr", "es", "", "fr"):
+        recognize(CANARY, code)
+    assert runtime.load_model.call_count == 1
+    calls = runtime.load_model.return_value.recognize.call_args_list
+    assert [call.kwargs["language"] for call in calls] == ["fr", "es", "en", "fr"]
+
+
+@pytest.mark.parametrize("spec", ["parakeet:v3", "whisper:small", "whisper:turbo"])
+def test_auto_detecting_models_keep_their_own_language_detection(runtime, spec):
+    recognize(spec, "fr")
+    assert "language" not in runtime.load_model.return_value.recognize.call_args.kwargs
