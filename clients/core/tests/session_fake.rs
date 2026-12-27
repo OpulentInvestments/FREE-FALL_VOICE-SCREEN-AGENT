@@ -1718,3 +1718,198 @@ fn a_target_hidden_from_the_first_capture_is_reported_too() {
         "the window is minimized or on another desktop"
     );
 }
+
+#[test]
+fn background_select_all_then_type_replaces_the_field_text() {
+    // Background mode on Linux (no keys) and Windows (no modifiers): `press
+    // ctrl+a` is remembered and the next `type #N` replaces the field's text
+    // through accessibility. Anything else in between drops it; macOS and
+    // other keys are unchanged.
+    for platform in ["linux", "windows", "macos"] {
+        let (client_end, brain_end) = mem_pair();
+        let (backends, h) = fakes::backends(Some(APP));
+        let mut cfg = ClientConfig::new("freefall-test/0.1");
+        cfg.mode = Mode::Background;
+        cfg.platform = Some(platform.into());
+        cfg.scope = CaptureScope::Private {
+            display: 1,
+            binding: APP,
+            name: "FixtureApp".into(),
+        };
+        let mut brain = Brain(brain_end);
+        brain.say("session.created", json!({"session": "s_1", "brain": "freefall/0.2"}));
+        let mut c = Client::new(cfg, client_end, backends);
+        c.start(Duration::from_secs(1)).unwrap();
+        brain.expect("session.create");
+        let field = AxNode {
+            role: "field".into(),
+            title: Some("Doc".into()),
+            enabled: true,
+            owner: Some(APP),
+            rect: [300, 400, 200, 30],
+            ..Default::default()
+        };
+        h.tree
+            .borrow_mut()
+            .extend([button("Go", [600, 300, 80, 30], true), field]);
+        assert!(c.capture_once().unwrap());
+        while !brain.idle() {}
+
+        let el = |n| json!({"table": "t1", "n": n});
+        let r = command(
+            &mut brain,
+            &mut c,
+            json!([
+                {"cmd_id": "c1", "line": "type #2 \"hello w1\"", "frame_seq": 1, "mode": "background", "element": el(2)},
+                {"cmd_id": "c2", "line": "press ctrl+a", "frame_seq": 1, "mode": "background"},
+                {"cmd_id": "c3", "line": "type #2 \"hello brave w1\"", "frame_seq": 1, "mode": "background", "element": el(2)},
+                {"cmd_id": "c4", "line": "type #2 \"!\"", "frame_seq": 1, "mode": "background", "element": el(2)},
+                {"cmd_id": "c5", "line": "press control+a", "frame_seq": 1, "mode": "background"},
+                {"cmd_id": "c6", "line": "press #1", "frame_seq": 1, "mode": "background", "element": el(1)},
+                {"cmd_id": "c7", "line": "type #2 \"x\"", "frame_seq": 1, "mode": "background", "element": el(2)},
+                {"cmd_id": "c8", "line": "press ctrl+b", "frame_seq": 1, "mode": "background"},
+            ]),
+        );
+        assert_eq!(r.len(), 8, "{r:?}");
+        let acted: Vec<AxAction> = h.acted.borrow().iter().map(|(_, a)| a.clone()).collect();
+        if platform != "macos" {
+            assert_eq!(r[1]["observed"]["via"], json!("ax-select-all"), "{}", r[1]);
+            assert_eq!(r[2]["observed"]["via"], json!("ax-value"), "{}", r[2]);
+            assert_eq!(r[4]["observed"]["via"], json!("ax-select-all"), "{}", r[4]);
+            assert_eq!(
+                acted,
+                [
+                    AxAction::Insert("hello w1".into()),
+                    AxAction::Replace("hello brave w1".into()),
+                    AxAction::Insert("!".into()),
+                    AxAction::Press,
+                    AxAction::Insert("x".into()),
+                ],
+                "a select-all holds for the next line only"
+            );
+        } else {
+            // macOS posts the real shortcut: no replace by element.
+            assert!(acted.iter().all(|a| !matches!(a, AxAction::Replace(_))), "{acted:?}");
+            assert_ne!(r[1]["observed"]["via"], json!("ax-select-all"), "{}", r[1]);
+        }
+        // Other keys are never taken for a select-all.
+        assert_ne!(r[7]["observed"]["via"], json!("ax-select-all"), "{}", r[7]);
+        assert!(
+            h.posted
+                .borrow()
+                .iter()
+                .all(|(_, e)| !matches!(e, PlannedEvent::Unicode { .. })),
+            "nothing typed by keys"
+        );
+    }
+}
+
+/// Background on `platform` with a held `press ctrl+a`; then `lost` happens to
+/// the `type` that should have come next. Returns what a later `type #2` does.
+fn type_after_a_held_select_all(platform: &str, lost: impl FnOnce(&mut Brain, &mut Client<MemTransport>)) -> AxAction {
+    let (mut c, mut brain, h) = session_with(Mode::Background, true, |cfg| cfg.platform = Some(platform.into()));
+    let field = AxNode {
+        role: "field".into(),
+        title: Some("Doc".into()),
+        enabled: true,
+        owner: Some(APP),
+        rect: [300, 400, 200, 30],
+        ..Default::default()
+    };
+    h.tree
+        .borrow_mut()
+        .extend([button("Go", [600, 300, 80, 30], true), field]);
+    assert!(c.capture_once().unwrap());
+    while !brain.idle() {}
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "c1", "line": "press ctrl+a", "frame_seq": 1, "mode": "background"}]),
+    );
+    assert_eq!(r[0]["observed"]["via"], json!("ax-select-all"), "{r:?}");
+    lost(&mut brain, &mut c);
+    while !brain.idle() {}
+    let el = json!({"table": "t1", "n": 2});
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "c9", "line": "type #2 \"later\"", "frame_seq": 1, "mode": "background", "element": el}]),
+    );
+    assert_eq!(r[0]["ok"], json!(true), "{r:?}");
+    let acted = h.acted.borrow();
+    assert_eq!(acted.len(), 1, "{acted:?}");
+    acted[0].1.clone()
+}
+
+#[test]
+fn a_held_select_all_ends_when_the_gate_denies_its_type() {
+    // What the brain sends for a denied line, up to the label that ends the task.
+    for platform in ["linux", "windows"] {
+        let later = type_after_a_held_select_all(platform, |brain, c| {
+            for data in [
+                json!({"cmd_id": "c2", "outcome": "block", "risk": 1.0, "reason": "payment"}),
+                json!({"cmd_id": "c1", "withdrawn": true}),
+            ] {
+                brain.say("computer.safety.finished", data);
+                c.pump(T).unwrap();
+            }
+        });
+        assert_eq!(later, AxAction::Insert("later".into()), "{platform}");
+    }
+}
+
+#[test]
+fn a_held_select_all_ends_when_the_user_stops_the_task() {
+    for platform in ["linux", "windows"] {
+        let later = type_after_a_held_select_all(platform, |brain, c| {
+            brain.say("computer.label.updated", json!({"label": "Paused"}));
+            c.pump(T).unwrap();
+        });
+        assert_eq!(later, AxAction::Insert("later".into()), "{platform}");
+    }
+}
+
+#[test]
+fn a_held_select_all_ends_with_its_task() {
+    for platform in ["linux", "windows"] {
+        let later = type_after_a_held_select_all(platform, |brain, c| {
+            brain.say("computer.label.updated", json!({"label": "Listening"}));
+            c.pump(T).unwrap();
+            brain.say("computer.label.updated", json!({"label": "Thinking"}));
+            c.pump(T).unwrap();
+        });
+        assert_eq!(later, AxAction::Insert("later".into()), "{platform}");
+    }
+}
+
+#[test]
+fn a_held_select_all_ends_with_a_line_the_client_refuses() {
+    for platform in ["linux", "windows"] {
+        let later = type_after_a_held_select_all(platform, |brain, c| {
+            let r = command(
+                brain,
+                c,
+                json!([{"cmd_id": "c2", "line": "press end", "frame_seq": 1, "mode": "drive"}]),
+            );
+            assert_eq!(r[0]["ok"], json!(false), "{r:?}");
+        });
+        assert_eq!(later, AxAction::Insert("later".into()), "{platform}");
+    }
+}
+
+#[test]
+fn a_held_select_all_outlives_labels_and_verdicts_of_a_running_task() {
+    // The brain says these between a select-all and its type: still a replace.
+    for platform in ["linux", "windows"] {
+        let later = type_after_a_held_select_all(platform, |brain, c| {
+            brain.say(
+                "computer.safety.finished",
+                json!({"cmd_id": "c2", "outcome": "allow", "risk": 0.0, "reason": ""}),
+            );
+            c.pump(T).unwrap();
+            brain.say("computer.label.updated", json!({"label": "Working"}));
+            c.pump(T).unwrap();
+        });
+        assert_eq!(later, AxAction::Replace("later".into()), "{platform}");
+    }
+}

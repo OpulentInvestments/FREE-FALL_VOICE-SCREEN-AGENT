@@ -19,7 +19,7 @@ from ..app_notes import AppNotes
 from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
-from ..brain.prompt import BACKGROUND_HINT
+from ..brain.prompt import BACKGROUND_HINT, LINUX_BACKGROUND_HINT, NO_REPLACE_HINTS, WINDOWS_BACKGROUND_HINT
 from ..commands import PIXELS
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
@@ -524,6 +524,8 @@ class Session:
         self.drive_by = {}
         self.drive_serial = 0
         self.task_deadline = None
+        self.replaces_text = True  # False once the client refused press ctrl+a (an earlier release)
+        self.select_all = None  # the cmd_id of a press ctrl+a the client holds for the next line
         # (t, verb, line) per acknowledged mutating command, newest ACTION_TIMES_KEPT
         # only: the lines hold typed text, and benches read just their own run.
         self.acted: deque[tuple] = deque(maxlen=ACTION_TIMES_KEPT)
@@ -598,6 +600,7 @@ class Session:
     async def label(self, value):
         if value in ("Paused", "Listening"):
             self.held.clear()
+            self.select_all = None  # the client drops it on these labels too
         if value != self.status:
             self.status = value
             await self.emit("computer.label.updated", label=value)
@@ -1423,6 +1426,12 @@ class Session:
         )
         if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "macos":
             b.hints.append(BACKGROUND_HINT)
+        if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "linux":
+            b.hints.append(LINUX_BACKGROUND_HINT)
+        if planning and not self.local and self.mode == "background" and resolve_platform(self.platform) == "windows":
+            b.hints.append(WINDOWS_BACKGROUND_HINT)
+        if not self.replaces_text:
+            b.hints[:] = [NO_REPLACE_HINTS.get(h, h) for h in b.hints]
         if planning and self.draw_notes:
             b.hints.extend(self.draw_notes)
             self.draw_notes = []
@@ -1888,6 +1897,7 @@ class Session:
                             b.carry_sends(replayed)
                             b.carry_not_found(replayed)  # its one recovery turn holds here
                             b.carry_drive(replayed)  # one Drive ask per task; a yes holds
+                            b.refused_for_good = replayed.refused_for_good  # the same task: still never sent again
                             b.hints.append(hint)
                             b.private_hints.append(hint)
                             result = await b.run(routine.request)
