@@ -132,6 +132,35 @@ const STEPS: [Steps; 5] = [
     },
 ];
 
+/// “Set up hands-free”, or the welcome once more.
+fn begins() -> &'static Re {
+    re!(
+        r"(?:show |open )?(?:me )?(?:the )?welcome(?: page| again)?|(?:(?:start|run|begin|do) )?(?:the )?(?:hands ?free )?set ?up(?: (?:for )?hands ?free)?(?: mode)?|(?:turn on )?hands ?free(?: mode)?|turn on automatic drive"
+    )
+}
+
+fn with_windows() -> &'static Re {
+    re!(
+        r"(?:start|open)(?: yourself| by yourself| automatically)? (?:with windows|with the (?:pc|computer)|when i sign in|at (?:login|sign ?in)|when windows starts)|start (?:by yourself|automatically)"
+    )
+}
+
+fn signs_in() -> &'static Re {
+    re!(
+        r"check (?:my |the )?(?:sign ?in|login|log in)|can i (?:sign|log) in (?:by voice|without (?:my )?hands)"
+    )
+}
+
+/// Whether one of these phrases is meant, so that nobody else gets it.
+pub(crate) fn takes(key: &str) -> bool {
+    KEEP.contains(&key)
+        || ALL.contains(&key)
+        || begins().is(key)
+        || with_windows().is(key)
+        || signs_in().is(key)
+        || tune(key).is_some()
+}
+
 /// What is wanted of the voice, the ear or the captions: the setting, and a step or a place.
 fn tune(key: &str) -> Option<(&'static str, &'static str)> {
     const SAY: &str = r"(?:speak|talk)s?(?: to me)?(?: a (?:bit|little))?";
@@ -421,14 +450,11 @@ impl Desk {
         if self.tuned(key) {
             return true;
         }
-        if re!(r"(?:show |open )?(?:me )?(?:the )?welcome(?: page| again)?|(?:(?:start|run|begin|do) )?(?:the )?(?:hands ?free )?set ?up(?: (?:for )?hands ?free)?(?: mode)?|(?:turn on )?hands ?free(?: mode)?|turn on automatic drive").is(key) {
+        if begins().is(key) {
             self.setup_opens(Desk::begin_setup);
             return true;
         }
-        let with = re!(
-            r"(?:start|open)(?: yourself| by yourself| automatically)? (?:with windows|with the (?:pc|computer)|when i sign in|at (?:login|sign ?in)|when windows starts)|start (?:by yourself|automatically)"
-        );
-        if with.is(key) {
+        if with_windows().is(key) {
             self.question(
                 "I would start by myself each time you sign in to Windows, and listen. Shall I?",
                 "",
@@ -443,7 +469,7 @@ impl Desk {
             return true;
         }
         let rest = re!(r"^(?:dont|do not|stop|never) ").sub("", key);
-        if rest != key && with.is(&rest.replace("starting", "start")) {
+        if rest != key && with_windows().is(&rest.replace("starting", "start")) {
             self.question(
                 "After a restart of the PC somebody then has to start me by hand. Shall I stay away until then?",
                 "",
@@ -460,7 +486,7 @@ impl Desk {
         if SETTINGS.contains(&exact(text, &self.called).as_str()) {
             // “open settings” alone is about those of Windows
             self.setup_opens(|desk| desk.open_settings(""));
-        } else if re!(r"check (?:my |the )?(?:sign ?in|login|log in)|can i (?:sign|log) in (?:by voice|without (?:my )?hands)").is(key) {
+        } else if signs_in().is(key) {
             self.sign_in();
         } else if has(ALL) {
             self.tell("Here is the whole list. It stays for a minute.", 700);
@@ -610,13 +636,15 @@ impl Desk {
         self.float.present_list(&list, now);
     }
 
-    /// At most five examples that fit what is in front, and the whole list to read. `exe`: the program in front.
-    pub(crate) fn help(&mut self, exe: &str) {
+    /// At most five examples that fit what is in front, and the whole list to read.
+    pub(crate) fn help(&mut self) {
         if self.welcome_is_open() {
             let intro = self.window_intro();
             return self.tell(&intro, 600);
         }
-        let examples = match exe.to_lowercase().as_str() {
+        let front = self.world.screen().info(self.float.front);
+        let exe = front.map_or(String::new(), |win| win.exe.low());
+        let examples = match exe.as_str() {
             "msedge.exe" | "chrome.exe" | "firefox.exe" | "brave.exe" => {
                 "Search the web for train times. Read this page. Scroll down. Go back. Open a new tab"
             }

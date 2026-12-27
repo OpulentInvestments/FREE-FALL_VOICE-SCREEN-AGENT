@@ -11,11 +11,13 @@ pub const PRODUCT: &str = env!("PRODUCT");
 
 /// The mark in the texts.
 const MARK: &str = "Freefall";
+/// The same word when the user has said it. It gets its shape back when it is shown.
+const KEPT: &str = "Free\u{2060}fall";
 
 /// A text with the name of the product. What is said to wake it up stays: “Hey Freefall”, and the name alone in quotation marks.
 pub fn own(text: &str) -> Cow<'_, str> {
     if !text.contains(MARK) {
-        return Cow::Borrowed(text);
+        return plain(text);
     }
     let mut out = String::with_capacity(text.len() + 8);
     let mut rest = text;
@@ -27,7 +29,27 @@ pub fn own(text: &str) -> Cow<'_, str> {
         rest = after;
     }
     out.push_str(rest);
-    Cow::Owned(out)
+    Cow::Owned(plain(&out).into_owned())
+}
+
+/// The same text, with the mark instead of the name.
+pub fn plain(text: &str) -> Cow<'_, str> {
+    if text.contains(KEPT) {
+        Cow::Owned(text.replace(KEPT, MARK))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// Words of the user, inside of a text that is shown: a “Freefall” in them is their own, such as a film, and stays.
+pub fn theirs(text: &str) -> String {
+    text.replace(MARK, KEPT)
+}
+
+/// Its name as a pattern.
+pub fn pattern() -> String {
+    let name: Vec<String> = PRODUCT.split_whitespace().map(re::escape).collect();
+    name.join(r"\s+")
 }
 
 /// What was said, with the product called by the name that the fixed commands know: “close Xenode Ease” is “close Freefall”. None when its whole
@@ -35,8 +57,7 @@ pub fn own(text: &str) -> Cow<'_, str> {
 ///
 /// Only commands for the app itself may use this. The log, tasks, messages, notes and the AI get the words that were said.
 pub fn heard(text: &str) -> Option<String> {
-    let name: Vec<String> = PRODUCT.split_whitespace().map(re::escape).collect();
-    let name = re::Re::of(&format!(r"(?<!\w){}(?!\w)", name.join(r"\s+")), "i");
+    let name = re::Re::of(&format!(r"(?<!\w){}(?!\w)", pattern()), "i");
     (PRODUCT != MARK && name.has(text)).then(|| name.sub(MARK, text))
 }
 
@@ -56,6 +77,23 @@ mod tests {
             format!("Quit {PRODUCT}, please")
         );
         assert_eq!(own("nothing"), "nothing");
+    }
+
+    #[test]
+    fn a_word_of_the_user_stays() {
+        let told = format!(
+            "Okay: {}. Quit Freefall?",
+            theirs("I like the film Freefall")
+        );
+        assert_eq!(
+            own(&told),
+            format!("Okay: I like the film Freefall. Quit {PRODUCT}?")
+        );
+        assert_eq!(
+            plain(&told),
+            "Okay: I like the film Freefall. Quit Freefall?"
+        );
+        assert_eq!(own(&theirs("Freefall")), "Freefall");
     }
 
     #[test]

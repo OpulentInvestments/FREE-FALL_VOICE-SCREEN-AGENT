@@ -425,11 +425,12 @@ impl Desk {
 
     /// A text with the name of the product in it.
     pub(crate) fn named(&self, text: &str) -> String {
-        if self.plain {
-            text.to_owned()
+        let text = if self.plain {
+            product::plain(text)
         } else {
-            product::own(text).into_owned()
-        }
+            product::own(text)
+        };
+        text.into_owned()
     }
 
     /// Show it, and say it when the voice is on.
@@ -815,7 +816,6 @@ impl Desk {
         use own::Wish;
         let key = xenode_mind::mind::bare(text);
         if self.own.question.is_some() && self.question_hears(&key) {
-            self.arrange();
             return true;
         }
         match own::wish(text, &self.called) {
@@ -858,7 +858,7 @@ impl Desk {
                 let told = self.state_told();
                 self.show(&told, 300);
             }
-            Some(Wish::Help) => self.help(""),
+            Some(Wish::Help) => self.help(),
             Some(Wish::Heard) => {
                 let told = match self.own.before.as_str() {
                     "" => "Nothing yet.".to_owned(),

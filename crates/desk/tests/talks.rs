@@ -35,12 +35,31 @@ fn begin(talk: &Value) -> Life {
     } else {
         json!([])
     };
+    let mut piece = json!({"pages": {"all": {"rows": rows}}, "playing": playing});
+    if talk["exe"].is_string() {
+        piece["windows"] = json!([{"hwnd": 42, "title": "Notes", "exe": talk["exe"], "cls": "Notes", "pid": 420, "rect": [0, 0, 1000, 700], "page": "all"}]);
+    }
     let mut life = Life::with(settings(talk), 1920, 1080, 1.0, |world| {
-        world.screen =
-            common::screen(json!({"pages": {"all": {"rows": rows}}, "playing": playing}));
+        world.screen = common::screen(piece);
     });
+    if let Some(some) = talk["memory"].as_object() {
+        let mut data = json!({"facts": [], "commands": {}, "learned": []});
+        for (name, value) in some.iter().filter(|one| one.0 != "words") {
+            data[name] = value.clone();
+        }
+        life.write("memory.json", &data.to_string());
+        let words = some.get("words").and_then(Value::as_array);
+        let words: Vec<&str> = words
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        life.write("words.txt", &words.join("\n"));
+    }
     let voice = talk["voice"] == true;
+    life.stage.0.borrow_mut().front.window = 42;
     let desk = &mut life.desk;
+    desk.float.front = 42;
     (desk.listener.active, desk.listener.wanted) = (voice, voice);
     desk.lives();
     if talk["spare"] == true {
@@ -210,6 +229,33 @@ fn state(desk: &Desk) -> Value {
     })
 }
 
+/// What only some conversations look at.
+fn more(life: &Life, now: &mut Value, then: &Value) {
+    if then["memory"].is_array() {
+        let data = xenode_memory::load();
+        let commands: serde_json::Map<String, Value> = data
+            .commands
+            .into_iter()
+            .map(|one| (one.0, one.1.into()))
+            .collect();
+        now["memory"] = json!([
+            {"facts": data.facts, "commands": commands, "learned": data.learned},
+            xenode_memory::words()
+        ]);
+    }
+    for name in then["set"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|one| one.0)
+    {
+        now["set"][name] = life.desk.s.get(name).clone();
+    }
+    if then["said"].is_array() {
+        now["said"] = std::mem::take(&mut life.world.0.borrow_mut().spoken).into();
+    }
+}
+
 /// Without what the clock writes.
 fn plain(event: &Value) -> Value {
     let line = event[1].as_str().unwrap_or("");
@@ -268,7 +314,8 @@ fn a_conversation_goes_like_in_python() {
                 .filter(|line| sound(line))
                 .cloned()
                 .collect();
-            let (now, then) = (state(&life.desk), &one["log"][n]);
+            let (mut now, then) = (state(&life.desk), &one["log"][n]);
+            more(&life, &mut now, &then["state"]);
             let theirs = then["events"].as_array().expect("events");
             let (their_sounds, theirs): (Vec<_>, Vec<_>) = theirs.iter().cloned().partition(sound);
             let mut differ = vec![];

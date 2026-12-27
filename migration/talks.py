@@ -7,6 +7,7 @@ ROOT is the folder of the Python app, PACKAGES that of its packages, and `plan` 
 process is started, and nobody is asked anything. The Rust desk has the same conversations and has to end in the same state after each step.
 """
 
+import dataclasses
 import importlib
 import json
 import os
@@ -103,7 +104,7 @@ def wait(seconds):
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 
 app = QApplication([])
-from ffdesk import account, caption, codex, common, continuous, desk, field, journal, overlay, own, plan, runtime, settings, setup, status  # noqa: E402, F401
+from ffdesk import account, caption, codex, common, continuous, desk, field, journal, overlay, own, plan, runtime, settings, setup, spoken, status  # noqa: E402, F401
 from ffdesk import theme as themes  # noqa: E402
 from ffdrive import called, launcher, media, memory, names, nowplaying, steps, switching, winutil  # noqa: E402
 import talking  # noqa: E402
@@ -114,12 +115,12 @@ for module in list(sys.modules.values()):
 themes.preferences = lambda: (False, False, True, False)
 caption.protect = overlay.protect = status.protect = lambda window: None
 runtime.load_settings = lambda: dict(runtime.DEFAULTS, **dict(cloud_provider="local", cloud_models=dict(local="model-1"), cloud_endpoints=dict(local="http://127.0.0.1:9/v1"), local_direct_tasks=True, onboarded=True, called="Ada", ear_server="sarvam"))
-memory.known = lambda *a, **k: []
-launcher.known_apps = lambda *a, **k: {}
+assert "nobody" in str(memory.FOLDER), "the memory of the user is not for tests"
+launcher.known_apps = launcher.start_apps = lambda *a, **k: {}  # never those of the user
 launcher.resolve_app = lambda name, real=launcher.resolve_app: real(name)
 switching.clear = switching.away = lambda *a: None
 window = winutil.Window(42, "Notes", "Notes", 420, "notes.exe", (0, 0, 1000, 700))
-winutil.foreground = winutil.info = lambda *a: window
+winutil.foreground = winutil.info = lambda *a: dataclasses.replace(window, exe=now.exe)
 winutil.protected_reason, winutil.input_desktop = lambda w: None, lambda: "Default"
 real32 = runtime.user32
 runtime.user32 = NS(
@@ -128,7 +129,7 @@ runtime.user32 = NS(
 )  # fmt: skip
 desk.user32 = runtime.user32
 runtime.record_lost_result = lambda *a, **k: None
-now = NS(events=[], playing=[], rows=[], volume=40, spoken="")
+now = NS(events=[], playing=[], rows=[], volume=40, spoken="", exe=window.exe)
 plan.front_window = lambda own: window
 plan.zone, plan.country = lambda: "Z", lambda: "IN"
 plan.reading.able = lambda: True
@@ -161,7 +162,12 @@ def volume(change):
     return f"Volume {now.volume} percent."
 
 
+def startup(on):
+    raise AssertionError("nothing is changed in the Windows of the user")
+
+
 media.control, steps.volume, steps.loud = control, volume, lambda: False
+settings.startup = startup
 runtime.release_input = lambda: now.events.append(["let go"])
 
 
@@ -232,10 +238,31 @@ class Host:
         self.over = True
 
 
+def remember(some):
+    """What lies in the files at the beginning."""
+    for file in (memory.FILE, memory.WORDS):
+        for one in (file, file.with_suffix(".bak")):
+            one.unlink(missing_ok=True)
+    if some:
+        memory._write(memory.FILE, json.dumps(dict(facts=[], commands={}, learned=[]) | {k: v for k, v in some.items() if k != "words"}))
+        memory._write(memory.WORDS, "\n".join(some.get("words", ())))
+
+
+def speaker(d):
+    """The real one, that only writes down what it would say."""
+    one = spoken.Spoken()
+    one.voice, one.on, one.stop = 1, bool(d.s.get("voice_replies")), one.hush
+    one._call = lambda place, types, *values: now.said.append(values[0]) if place == spoken.SPEAK and values[0] else 0
+    real = one._call
+    one._call = lambda *a: real(*a) or 0
+    return one
+
+
 def begin(talk):
     clock.now, clock.timers, clock.count = 1000.0, [], 0
+    remember(talk.get("memory"))
     called.use("Ada")
-    now.volume = 40
+    now.volume, now.exe = 40, talk.get("exe", window.exe)
     now.events, now.playing, now.rows = [], [dict(one) for one in talk.get("playing", ())], [dict(one) for one in talk.get("rows", ())]
     t = themes.Theme(False)
     t.reduce = True
@@ -249,8 +276,8 @@ def begin(talk):
     p, v = d.plan, d.listener
     p.agent.warm = p.agent.over = lambda *a: None
     p.model.warm = lambda *a, **k: None
-    v.voice, v.active = Voice(), talk.get("voice", False)
-    v.wanted = v.active
+    v.voice, v.active = speaker(d) if talk.get("speaks") else Voice(), talk.get("voice", False)
+    v.wanted, v.again = v.active, lambda: None  # no ear is started
     d.keep_spare, d.spare = False, Host() if talk.get("spare") else None
     d.journal.live = True
     d.journal.write = lambda kind, text="", about="", d=d: now.events.append(["log", f"{kind:<7} {about}{journal.safe(text)}"]) if d.journal.on else None
@@ -403,6 +430,18 @@ def state(d):
     )  # fmt: skip
 
 
+def more(talk, d):
+    """What only some conversations look at."""
+    out = {}
+    if "memory" in talk:
+        out["memory"] = [memory.load(), memory.words()]
+    if "watch" in talk:
+        out["set"] = {name: d.s.get(name) for name in talk["watch"]}
+    if "speaks" in talk:
+        out["said"] = now.said
+    return out
+
+
 def main():
     out = []
     importlib.import_module("talking." + NAME).talks()
@@ -410,9 +449,9 @@ def main():
         d = begin(talk)
         log = []
         for step in talk["steps"]:
-            now.events = []
+            now.events, now.said = [], []
             do(d, step)
-            log.append(dict(events=now.events, state=state(d)))
+            log.append(dict(events=now.events, state=state(d) | more(talk, d)))
         out.append(dict(talk=talk, log=log))
         last = log[-1]["state"]
         print(talk["title"], "->", json.dumps([last["steps"], last["told"], last["shows"], last["pill"]], ensure_ascii=False)[:230], file=sys.stderr)

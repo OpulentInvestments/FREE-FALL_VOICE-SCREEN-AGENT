@@ -2,6 +2,7 @@
 //! about itself.
 
 use crate::Desk;
+use xenode_float::field::Shape;
 use xenode_mind::{
     called::Called,
     intent::{differs, only_names},
@@ -29,7 +30,7 @@ pub struct Own {
     pub(crate) before: String,
 }
 
-const SLEEP: &[&str] = &[
+pub(crate) const SLEEP: &[&str] = &[
     "sleep",
     "stop listening",
     "stop listening to me",
@@ -67,7 +68,7 @@ pub const WAKE: &[&str] = &[
     "freefall",
     "free fall",
 ];
-const REPEAT: &[&str] = &[
+pub(crate) const REPEAT: &[&str] = &[
     "say that again",
     "say it again",
     "what did you say",
@@ -81,7 +82,7 @@ const REPEAT: &[&str] = &[
     "read it again",
     "read that again",
 ];
-const MORE: &[&str] = &[
+pub(crate) const MORE: &[&str] = &[
     "read on",
     "read more",
     "tell me more",
@@ -90,7 +91,7 @@ const MORE: &[&str] = &[
     "whats the rest",
     "the rest",
 ];
-const HELP: &[&str] = &[
+pub(crate) const HELP: &[&str] = &[
     "help",
     "help me",
     "what can i say",
@@ -102,7 +103,7 @@ const HELP: &[&str] = &[
     "how do you work",
     "options",
 ];
-const STATE: &[&str] = &[
+pub(crate) const STATE: &[&str] = &[
     "what are you doing",
     "how far are you",
     "whats happening",
@@ -122,7 +123,7 @@ const SCREEN: &[&str] = &[
     "whats going on",
     "what is going on",
 ];
-const DID: &[&str] = &[
+pub(crate) const DID: &[&str] = &[
     "what did you do",
     "what have you done",
     "what did you just do",
@@ -130,10 +131,19 @@ const DID: &[&str] = &[
     "what happened",
     "did it work",
 ];
-const HEARD: &[&str] = &[
+pub(crate) const HEARD: &[&str] = &[
     "what did you hear",
     "what did i say",
     "what did you understand",
+];
+
+pub(crate) const MODES: &[(&str, &str)] = &[
+    ("drive mode", "drive"),
+    ("switch to drive mode", "drive"),
+    ("use drive mode", "drive"),
+    ("view mode", "view"),
+    ("switch to view mode", "view"),
+    ("use view mode", "view"),
 ];
 
 /// Asleep, it listens for its name and for “wake up”. The request that came with it, "" for none, or None when it was not called.
@@ -191,8 +201,7 @@ pub(crate) fn wish(text: &str, name: &Called) -> Option<Wish> {
         "close freefall" | "quit freefall" | "exit freefall" | "end freefall"
         | "turn off freefall" | "shut down freefall" => Wish::Close,
         _ => match key {
-            "drive mode" | "switch to drive mode" | "use drive mode" => Wish::Mode("drive"),
-            "view mode" | "switch to view mode" | "use view mode" => Wish::Mode("view"),
+            _ if let Some(mode) = MODES.iter().find(|one| one.0 == key) => Wish::Mode(mode.1),
             _ if has(SLEEP) || ends => Wish::Sleep,
             _ if has(REPEAT) => Wish::Repeat,
             _ if has(MORE) => Wish::More,
@@ -270,6 +279,7 @@ impl Desk {
         then: impl FnOnce(&mut Desk, bool) + 'static,
     ) {
         self.ask_own(text, act, true, then);
+        self.arrange();
     }
 
     /// The same, when a no needs nobody: it is only acknowledged.
@@ -288,8 +298,18 @@ impl Desk {
         });
         (self.own.since, self.own.repeated) = (self.now, false);
         self.every("own.question", 5.0, Desk::question_waits);
+        self.every("own.buttons", 0.5, Desk::buttons_go);
         self.tell(text, 400);
-        self.arrange();
+    }
+
+    /// It was answered by voice, or is too old: the two buttons go away.
+    fn buttons_go(&mut self) {
+        if self.own.question.is_none() {
+            self.calm("own.buttons");
+            if self.tasks.confirmation.is_none() && self.float.field.shape == Shape::Ask {
+                self.arrange();
+            }
+        }
     }
 
     /// Without an answer it is asked once more after a minute, and after five the answer is no.
