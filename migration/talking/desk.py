@@ -44,6 +44,8 @@ def talks():
     # ---- how long it may take
     alive = [step for n in range(62) for step in (tell("progress", now=f"part {n}", story=[f"line {n}"]), ("wait", 59.9))]  # not at the very moment in which it looks
     talk("nothing runs for ever", ("type", "Watch the auction"), NOW, *alive, ("end", 1), NOW)
+    for loud in (True, False):
+        talk(f"a task that says nothing any more is ended, aloud: {loud}", ("say", "Watch the auction"), NOW, tell("progress", now="I look", story=["it looked"]), ("wait", 127.3), ("end", 1), NOW, voice=True, set=dict(voice_replies=loud))
     talk("a plain command has its own limit", ("type", "Scroll down"), *[step for n in range(6) for step in (tell("route", kind="desktop"), ("wait", 45.0))])
 
     # ---- music
