@@ -37,3 +37,7 @@ opt-level = 3
 # Everything from others: it is compiled once, and used in every test.
 [profile.dev.package."*"]
 opt-level = 2
+
+# A passphrase is turned into a key by hard work, which takes seconds without this.
+[profile.dev.package.xenode-secrets]
+opt-level = 3

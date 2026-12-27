@@ -52,7 +52,8 @@ pub fn plain(value: &Value) -> String {
     dumps(value, PLAIN)
 }
 
-fn quoted(text: &str, ascii: bool, out: &mut String) {
+/// One text in its signs, as `json.dumps` writes it.
+pub fn quoted(text: &str, ascii: bool, out: &mut String) {
     out.push('"');
     for c in text.chars() {
         match c {
