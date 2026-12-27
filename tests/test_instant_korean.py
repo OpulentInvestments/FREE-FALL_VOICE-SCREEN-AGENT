@@ -8,7 +8,7 @@ import asyncio
 import pytest
 
 from brain_host import as_brain_host
-from test_instant import NoNetwork, ack, client, send, until
+from test_instant import NoNetwork, ack, client, page_moved, send, until
 
 from freefall import instant
 from freefall.commands import parse_line
@@ -398,6 +398,8 @@ def test_korean_scroll_runs_with_no_model_and_through_the_gate(monkeypatch):
             c = (await until(ws, "computer.commands"))["cmds"][0]
             assert c["line"] == "scroll 64 48 0 360" and c["mode"] == "background"
             await ack(ws, c)
+            # Instant scroll waits for the screen to move before the task is done.
+            await page_moved(ws, s, "gray")
             assert (await until(ws, "task.updated", state="done"))["title"] == "스크롤 아래로"
             await asyncio.wait_for(s.job, 1)
 
