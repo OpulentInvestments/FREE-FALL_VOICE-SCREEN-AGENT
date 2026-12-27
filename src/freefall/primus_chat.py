@@ -128,7 +128,7 @@ async def response_events(
         )
         provider = make(model, key)
         produced = False
-        async for delta in provider.stream(messages, images=images, max_tokens=2048):
+        async for delta in provider.stream(messages, images=images, max_tokens=8192):
             if not isinstance(delta, str):
                 continue
             if delta:
@@ -137,6 +137,8 @@ async def response_events(
         if not produced:
             yield {"type": "error", "message": "Gemini returned no text content.", "status": None}
             return
+        if getattr(getattr(provider, "timing", None), "truncated", False):
+            yield {"type": "delta", "text": "\n\n(The reply hit its length limit. Ask me to continue.)"}
         yield {"type": "complete"}
     except ProviderError as exc:
         yield {

@@ -415,3 +415,5 @@ expenses" or "undo the last file change".
 - Apps you open yourself are not watched.
 
 Check on a real Windows PC: open Word through Primus with a pop-up due; "open Word and write a short letter"; a task with several dialogs; "play me a video file" with a Videos folder added.
+
+"Use computer" is no longer needed for requests that name an app ("write a short letter in Word") or point at the screen ("click Save"). The approvals are unchanged, and the button stays for anything Primus does not recognise.

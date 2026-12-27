@@ -33,6 +33,20 @@ const LEAVE: &[&str] = &[
     "discard",
 ];
 
+/// "Cancel" would stop these, so it is not pressed on them.
+const BUSY: &[&str] = &[
+    "download",
+    "upload",
+    "copying",
+    "moving",
+    "installing",
+    "printing",
+    "exporting",
+    "syncing",
+    "remaining",
+    "progress",
+];
+
 fn label(e: &AxElement) -> String {
     let text = e.title.as_deref().or(e.label.as_deref()).unwrap_or_default();
     text.to_lowercase()
@@ -51,6 +65,9 @@ fn rank(e: &AxElement) -> Option<usize> {
         return None;
     }
     let label = label(e);
+    if label == "cancel" && BUSY.iter().any(|word| dialog.contains(word)) {
+        return None;
+    }
     DISMISS.iter().position(|d| *d == label)
 }
 
@@ -103,6 +120,8 @@ mod tests {
         assert!(find(&[button("Accept", licence), button("OK", licence)]).is_none());
         let save = Some("Do you want to save your changes?");
         assert!(find(&[button("Don't Save", save), button("Cancel", save)]).is_none());
+        let busy = Some("Copying 40 files, 2 minutes remaining");
+        assert!(find(&[button("Cancel", busy)]).is_none());
         // The window's own close button is not a pop-up.
         assert!(find(&[button("Close", None)]).is_none());
     }

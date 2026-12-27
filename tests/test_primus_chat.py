@@ -95,7 +95,7 @@ def test_streamed_deltas_and_empty_reply_completion():
     class Provider:
         async def stream(self, messages, **kwargs):
             assert messages[-1].content == "Hello"
-            assert kwargs["max_tokens"] == 2048
+            assert kwargs["max_tokens"] == 8192
             yield "Hi "
             yield "there."
 

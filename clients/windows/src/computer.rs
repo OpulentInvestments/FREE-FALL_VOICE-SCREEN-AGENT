@@ -6,7 +6,8 @@ use serde_json::Value;
 const MAX_STEPS: usize = 6;
 /// How many plans one request may go through, each approved by the user.
 pub const MAX_ROUNDS: usize = 8;
-const MAX_TYPE_CHARS: usize = 1000;
+/// Room for a few pages: 200 words is already about 1,200 characters.
+const MAX_TYPE_CHARS: usize = 12_000;
 /// How many open apps one request may look inside to find the right one.
 pub const MAX_CANDIDATES: usize = 3;
 
@@ -306,6 +307,12 @@ fn text(v: &Value, key: &str, max: usize) -> Result<String, String> {
     Ok(s.into())
 }
 
+/// A description that runs long is cut, not a reason to reject the plan.
+fn label_text(v: &Value, key: &str, max: usize) -> Result<String, String> {
+    let s = text(v, key, usize::MAX)?;
+    Ok(s.chars().take(max).collect())
+}
+
 fn element(id: u32, elements: &[AxElement]) -> Result<&AxElement, String> {
     let matches: Vec<_> = elements.iter().filter(|e| e.n == Some(id)).collect();
     match matches.as_slice() {
@@ -442,7 +449,7 @@ pub fn parse_plan_prefix(raw: &str, elements: &[AxElement]) -> Result<Plan, Stri
 
 fn parse(raw: &str, elements: &[AxElement], prefix: bool) -> Result<Plan, String> {
     let value = json(raw).ok_or("Gemini returned an invalid computer plan.")?;
-    let summary = text(&value, "summary", 240)?;
+    let summary = label_text(&value, "summary", 240)?;
     let rows = value["steps"].as_array().ok_or("computer plan has no steps")?;
     // No steps means "cannot do it here"; the summary says why.
     if rows.len() > MAX_STEPS && !prefix {
@@ -550,7 +557,7 @@ fn parse_step(row: &Value, elements: &[AxElement], steps: &[Step]) -> Result<Ste
     Ok(Step {
         element: id,
         action,
-        reason: text(row, "reason", 160)?,
+        reason: label_text(row, "reason", 160)?,
     })
 }
 
@@ -796,6 +803,17 @@ mod tests {
         assert!(
             find_revalidated_element(&original, &[el(2, "button", "Continue"), el(3, "button", "Continue")]).is_err()
         );
+    }
+    #[test]
+    fn a_long_piece_of_writing_is_accepted_and_checked_in_full() {
+        let elements = [el(1, "document", "Page 1")];
+        let essay = "A sentence about the school project.\n".repeat(200);
+        let raw = serde_json::json!({"summary":"s".repeat(900),"steps":[
+            {"element":1,"action":"type","text":essay,"reason":"r".repeat(900)}]});
+        let plan = parse_plan(&raw.to_string(), &elements).unwrap();
+        assert_eq!(plan.steps[0].action, StepAction::Type(essay.trim().into()));
+        assert!(holds_typed(&essay.replace('\n', "\r"), essay.trim()));
+        assert!(!holds_typed(&essay[..200], essay.trim()));
     }
     #[test]
     fn a_document_that_grew_is_still_the_same_document() {

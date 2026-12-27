@@ -858,7 +858,7 @@ fn computer_prompt(instruction: &str, title: &str, elements: &[freefall_client_c
     let table = serde_json::to_string(elements).unwrap_or_else(|_| "[]".into());
     format!(
         "You are Primus, preparing a Windows computer task. User instruction: {instruction}\nTarget application: {title}\nAccessible controls, numbered exactly as shown: {table}\n\
-Return ONLY one JSON object with this schema: {{\"summary\":string,\"steps\":[{{\"element\":integer,\"action\":\"press\"|\"focus\"|\"type\"|\"select\"|\"scroll\"|\"key\"|\"shortcut\",\"reason\":string, optional \"text\":string, optional \"direction\":\"up\"|\"down\", optional \"notches\":1..3, optional \"keys\":\"ctrl+a\"|\"ctrl+c\"|\"ctrl+x\"|\"ctrl+v\"|\"ctrl+z\"|\"ctrl+y\"|\"ctrl+f\"|\"ctrl+t\"|\"ctrl+n\"|\"ctrl+l\"|\"ctrl+s\"|\"ctrl+w\"|\"shift+tab\", optional \"key\":\"tab\"|\"escape\"|\"enter\"|\"up\"|\"down\"|\"left\"|\"right\"|\"home\"|\"end\"|\"pageup\"|\"pagedown\"}}],\"more\":boolean}}. \"select\" highlights the exact \"text\" inside a control. \"type\" works on fields, comboboxes and documents, always appends and never replaces a selection. When asked to write something, compose it yourself and put all of it in one type step of at most 900 characters. Shortcuts apply only to fields, comboboxes and documents. \"press\" works only on button, link, menuitem, tab, checkbox, radio and combobox roles. Never type into any other role. If there is no field or document to type into yet, only press the control that creates or opens one (such as Blank document or New) and set \"more\" to true. Set \"more\" to false only if the whole instruction is finished once these steps have run; otherwise true, and you will be shown the app again. If a pop-up or dialog that the instruction did not ask for is in the way, first press its Close, Not now or Cancel button; never accept, agree, buy, sign in or install to get past it. Use at most six steps. Keep the target in the background: never use focus; type into fields with the type action. Use only element numbers present in the table. Never invent coordinates, controls, element IDs, or executable commands. If the target is ambiguous or the request cannot be performed with these controls, return {{\"summary\":\"Cannot safely identify the requested control\",\"steps\":[]}}. Do not plan sending/submitting/purchasing/deleting/installing/overwriting or other consequential actions unless the user explicitly requested that exact action."
+Return ONLY one JSON object with this schema: {{\"summary\":string,\"steps\":[{{\"element\":integer,\"action\":\"press\"|\"focus\"|\"type\"|\"select\"|\"scroll\"|\"key\"|\"shortcut\",\"reason\":string, optional \"text\":string, optional \"direction\":\"up\"|\"down\", optional \"notches\":1..3, optional \"keys\":\"ctrl+a\"|\"ctrl+c\"|\"ctrl+x\"|\"ctrl+v\"|\"ctrl+z\"|\"ctrl+y\"|\"ctrl+f\"|\"ctrl+t\"|\"ctrl+n\"|\"ctrl+l\"|\"ctrl+s\"|\"ctrl+w\"|\"shift+tab\", optional \"key\":\"tab\"|\"escape\"|\"enter\"|\"up\"|\"down\"|\"left\"|\"right\"|\"home\"|\"end\"|\"pageup\"|\"pagedown\"}}],\"more\":boolean}}. \"select\" highlights the exact \"text\" inside a control. \"type\" works on fields, comboboxes and documents, always appends and never replaces a selection. When asked to write something, compose it yourself and write it at the full length asked for and put all of it in one type step of at most 10000 characters. Shortcuts apply only to fields, comboboxes and documents. \"press\" works only on button, link, menuitem, tab, checkbox, radio and combobox roles. Never type into any other role. If there is no field or document to type into yet, only press the control that creates or opens one (such as Blank document or New) and set \"more\" to true. Set \"more\" to false only if the whole instruction is finished once these steps have run; otherwise true, and you will be shown the app again. If a pop-up or dialog that the instruction did not ask for is in the way, first press its Close, Not now or Cancel button; never accept, agree, buy, sign in or install to get past it. Use at most six steps. Keep the target in the background: never use focus; type into fields with the type action. Use only element numbers present in the table. Never invent coordinates, controls, element IDs, or executable commands. If the target is ambiguous or the request cannot be performed with these controls, return {{\"summary\":\"Cannot safely identify the requested control\",\"steps\":[]}}. Do not plan sending/submitting/purchasing/deleting/installing/overwriting or other consequential actions unless the user explicitly requested that exact action."
     )
 }
 
@@ -2125,8 +2125,8 @@ fn with_chat_busy() -> bool {
 }
 
 fn shorten(text: &str) -> String {
-    match text.char_indices().nth(160) {
-        Some((end, _)) => format!("{}…", &text[..end]),
+    match text.char_indices().nth(600) {
+        Some((end, _)) => format!("{}… ({} characters in all)", &text[..end], text.chars().count()),
         None => text.into(),
     }
 }
@@ -2724,7 +2724,12 @@ fn watch_popups(app_name: &str) -> Vec<String> {
     };
     let started = Instant::now();
     // Office shows its pop-ups a few seconds after the window itself.
-    while started.elapsed() < Duration::from_secs(8) && closed.len() < 4 {
+    let lower = app_name.to_lowercase();
+    let office = ["word", "excel", "powerpoint", "outlook", "onenote"]
+        .iter()
+        .any(|a| lower.split(' ').any(|w| w == *a));
+    let patience = Duration::from_secs(if office { 8 } else { 3 });
+    while started.elapsed() < patience && closed.len() < 4 {
         let mut seen = Vec::new();
         for window in app_windows(app_name) {
             let owner = crate::win::probe::owner_of(crate::win::probe::hwnd(window)).0;
@@ -3055,7 +3060,13 @@ fn continue_route(hwnd: HWND) {
             let text = request["text"].as_str().unwrap_or_default();
             open_then(hwnd, text, one, task, blank, from_prompt);
         }
-        None => page_message(hwnd, &request.to_string(), from_prompt),
+        None => {
+            let mut request = request;
+            if launcher::route_here(&raw) {
+                request["type"] = "computer".into();
+            }
+            page_message(hwnd, &request.to_string(), from_prompt)
+        }
     }
 }
 
@@ -3101,6 +3112,83 @@ fn launched(hwnd: HWND, text: &str, from_prompt: bool) -> bool {
     true
 }
 
+/// The topmost open window of an app, by the name people use for it.
+fn window_of(name: &str) -> Option<isize> {
+    let programs: &[&str] = match name {
+        "word" => &["winword"],
+        "powerpoint" => &["powerpnt"],
+        "edge" => &["msedge"],
+        "vscode" => &["code"],
+        "browser" => &["chrome", "msedge", "firefox", "brave"],
+        "calculator" => &["calculatorapp"],
+        _ => &[],
+    };
+    open_apps()
+        .into_iter()
+        .find(|app| {
+            let image = app.image.rsplit(['\\', '/']).next().unwrap_or_default().to_lowercase();
+            let stem = image.trim_end_matches(".exe");
+            stem == name || programs.contains(&stem) || app.title.to_lowercase() == name
+        })
+        .map(|app| app.window)
+}
+
+/// A message that is plainly for an app goes to computer control by itself,
+/// opening the app first if need be. The approvals are the same as for the
+/// button. False when it is not such a message.
+fn acted(hwnd: HWND, text: &str, from_prompt: bool) -> bool {
+    let Some(act) = launcher::acts_in(text) else {
+        return false;
+    };
+    let mut ready = false;
+    with_app(|app| {
+        ready = !app.chat.is_busy() && !app.capturing && !app.paused && app.host.api_key().is_some();
+    });
+    if !ready || CHAIN.lock().is_ok_and(|c| c.is_some()) {
+        return false;
+    }
+    let name = match act {
+        launcher::Act::In(name) => name,
+        launcher::Act::Here => {
+            // What the prompt was opened over, or the app in the request.
+            let mut previous = 0;
+            with_app(|app| previous = app.previous);
+            let target = find_computer_target(text)
+                .ok()
+                .or_else(|| (from_prompt && open_apps().iter().any(|a| a.window == previous)).then_some(previous));
+            let target = target.map(|w| w.to_string()).unwrap_or_default();
+            ask_computer(hwnd, text, &target, from_prompt);
+            return true;
+        }
+    };
+    if let Some(window) = window_of(&name) {
+        ask_computer(hwnd, text, &window.to_string(), from_prompt);
+        return true;
+    }
+    let apps = start_apps();
+    let names: Vec<String> = apps.iter().map(|a| a.0.clone()).collect();
+    let wanted: &[&str] = match name.as_str() {
+        "browser" => &["microsoft edge", "google chrome"],
+        _ => &[],
+    };
+    let found = wanted
+        .iter()
+        .copied()
+        .chain([name.as_str()])
+        .find_map(|n| match launcher::matches(n, &names)[..] {
+            [one] => Some(one),
+            _ => None,
+        });
+    let Some(one) = found else { return false };
+    let lower = text.to_lowercase();
+    let blank = name == "word"
+        && ["write", "create", "draft", "compose"]
+            .iter()
+            .any(|v| lower.contains(v));
+    open_then(hwnd, text, one, text.to_string(), blank, from_prompt);
+    true
+}
+
 fn page_message(hwnd: HWND, message: &str, from_prompt: bool) {
     let Ok(request) = serde_json::from_str::<serde_json::Value>(message) else {
         return;
@@ -3118,6 +3206,9 @@ fn page_message(hwnd: HWND, message: &str, from_prompt: bool) {
         return;
     }
     if matches!(kind, "send" | "computer") && launched(hwnd, text, from_prompt) {
+        return;
+    }
+    if kind == "send" && acted(hwnd, text, from_prompt) {
         return;
     }
     // The floating prompt starts a new conversation each time.
