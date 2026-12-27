@@ -29,6 +29,17 @@ pub fn sum(all: impl IntoIterator<Item = f64>) -> f64 {
     if lost.is_finite() { sum + lost } else { sum }
 }
 
+/// Of two shortest numbers that are equally near Python takes the one with the even last digit, and Rust the larger one. Writing with a number of
+/// places does take the even one: `written` is that way of writing.
+fn even(x: f64, shown: String, written: impl Fn(usize) -> String) -> String {
+    let digits = shown.split('e').next().unwrap_or("");
+    let Some((_, places)) = digits.split_once('.') else {
+        return shown;
+    };
+    let other = written(places.len());
+    if other.parse() == Ok(x) { other } else { shown }
+}
+
 /// `repr(x)`: the shortest digits that give the same number again, always with a point or an exponent.
 pub fn repr(x: f64) -> String {
     if x.is_nan() {
@@ -37,11 +48,11 @@ pub fn repr(x: f64) -> String {
     if x.is_infinite() {
         return if x > 0.0 { "inf".into() } else { "-inf".into() };
     }
-    let shown = format!("{x:e}");
+    let shown = even(x, format!("{x:e}"), |many| format!("{x:.many$e}"));
     let (digits, power) = shown.split_once('e').unwrap_or((&shown, "0"));
     let power: i32 = power.parse().unwrap_or(0);
     if (-4..16).contains(&power) {
-        let plain = format!("{x}");
+        let plain = even(x, format!("{x}"), |many| format!("{x:.many$}"));
         if plain.contains('.') {
             plain
         } else {

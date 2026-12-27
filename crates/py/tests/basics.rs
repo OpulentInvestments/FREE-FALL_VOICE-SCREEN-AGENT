@@ -210,3 +210,21 @@ fn json_texts() {
     }
     check.over();
 }
+
+/// Of two shortest numbers that are equally near Python takes the even one. 399,592 numbers were compared once, these are the kinds of them.
+#[test]
+fn the_shortest_digits_of_a_half_end_even() {
+    let known = [
+        (160.861_114_501_953_125, "160.86111450195312"),
+        (
+            f64::from_bits(4494592428115755008),
+            "2.9802322387695312e-08",
+        ),
+        (f64::from_bits(13852068964747706368), "-28.434890747070312"),
+        (f64::from_bits(4651319521905213440), "921.8076782226562"),
+        (f64::from_bits(4649874443651252224), "757.5213012695312"),
+    ];
+    for (x, shown) in known {
+        assert_eq!(number::repr(x), shown);
+    }
+}
