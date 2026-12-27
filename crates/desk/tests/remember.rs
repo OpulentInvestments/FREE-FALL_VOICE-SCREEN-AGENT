@@ -8,7 +8,7 @@ use common::Life;
 use serde_json::{Value, json};
 use xenode_cloud::keys;
 use xenode_desk::{
-    private,
+    private::words as private,
     remember::{self, Wish},
 };
 use xenode_fixtures::Fixtures;
