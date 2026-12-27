@@ -27,6 +27,9 @@ use xenode_theatre::{Piece, Theatre};
 
 /// The PC of the user: a browser in front, and Notepad in the Start menu, which takes half a second to open.
 fn piece() -> Piece {
+    if env::var_os(SIGNS_IN).is_some() {
+        return sign_in();
+    }
     let button = |title: &str, y: i32| json!({"title": title, "kind": 50000, "rect": [40, y, 200, 40], "enabled": true});
     let note = json!({
         "hwnd": 21, "title": "Untitled - Notepad", "exe": "notepad.exe", "cls": "Notepad", "pid": 210, "rect": [80, 60, 900, 660], "page": "paper",
@@ -43,6 +46,34 @@ fn piece() -> Piece {
         },
         "rules": [{"when": "open notepad.exe", "do": [{"later": [0.5, [{"add": note}]]}]}],
         "apps": [["notepad", "notepad.exe"], ["paint", "mspaint.exe"]],
+    }))
+    .expect("a piece")
+}
+
+/// Set for the task processes, when the user signs in.
+const SIGNS_IN: &str = "XENODE_WHOLE_SIGNS_IN";
+const SITE: &str = "https://shop.example";
+const PASSWORD: &str = "s3cret-Marker";
+
+/// A page to sign in. The one behind it shows the password to everybody.
+fn sign_in() -> Piece {
+    let row = |title: &str, kind: i32, y: i32| json!({"title": title, "kind": kind, "rect": [40, y, 300, 40], "enabled": true, "value": ""});
+    let mut hidden = row("Password", 50004, 200);
+    hidden["sealed"] = true.into();
+    let shows = json!({"title": "Your password", "kind": 50004, "rect": [40, 200, 300, 40], "enabled": true, "value": PASSWORD});
+    let told = format!("Welcome. You signed in with {PASSWORD}");
+    serde_json::from_value(json!({
+        "windows": [{
+            "hwnd": 11, "exe": "msedge.exe", "cls": "Chrome_WidgetWin_1", "pid": 110, "rect": [0, 0, 1000, 700],
+            "tabs": [{"title": "Sign in", "url": format!("{SITE}/login"), "page": "form", "active": true}],
+        }],
+        "front": 11, "cursor": [640, 400], "screen": [0, 0, 1280, 800], "volume": 40,
+        "pages": {
+            "form": {"rows": [row("Email", 50004, 140), hidden, row("Sign in", 50000, 260)]},
+            "in": {"rows": [row(&told, 50020, 140), shows, row("Log out", 50000, 260)]},
+        },
+        "rules": [{"when": "click Sign in", "do": [{"page": [11, "in"]}]}, {"when": "press enter", "do": [{"page": [11, "in"]}]}],
+        "apps": [],
     }))
     .expect("a piece")
 }
@@ -474,6 +505,88 @@ fn the_ai_does_not_answer() {
     assert!(!whole.did("click"));
 }
 
+/// The user signs in with a saved login, and asks something about a page that shows the password. Nobody outside of this PC gets to know it: no
+/// question to the AI, no log line, no file, no text on the screen.
+fn nobody_is_told_a_password() {
+    // SAFETY: the task processes of the test before have ended, and no other thread asks for it now.
+    unsafe { env::set_var(SIGNS_IN, "1") };
+    let mut whole = Whole::new(&[
+        json!("click Sign in #4"),
+        json!("done: You are signed in, and it says welcome."),
+        json!("done: You are signed in, and it says welcome."),
+    ]);
+    let mut login = xenode_secrets::Login::new(SITE, "asha@example.com", "aaaa0001".into());
+    login.password = PASSWORD.into();
+    xenode_secrets::save(
+        &xenode_secrets::file(),
+        &[login],
+        &[],
+        &xenode_secrets::OPEN,
+    )
+    .expect("saved");
+    whole.life.world.0.borrow_mut().look = Some(xenode_secrets::Look {
+        place: SITE.into(),
+        passwords: 1,
+        user: true,
+        buttons: vec!["Sign in".into()],
+        ..Default::default()
+    });
+    whole.write("Log me in");
+    whole.until("an answer", |all| all.idle() && !all.told().is_empty());
+    let story = whole.story();
+    println!("  it says: {}", whole.told());
+    whole.goes_on(0.6);
+    // It was really typed, and only into its field
+    let typed = whole
+        .screens()
+        .iter()
+        .any(|one| one["windows"][0]["texts"].to_string().contains(PASSWORD));
+    assert!(
+        typed,
+        "it was not filled in: {:?}\n{story}",
+        whole.screens()
+    );
+    assert!(whole.server.asked().is_empty(), "the AI has no part in it");
+
+    // Each task process has a screen of its own here, so this one comes to the page behind the form by a click
+    whole.write("Press sign in and tell me what the page says");
+    whole.until("a question about the page behind it", |all| {
+        all.asked().iter().any(|one| one.contains("Your password"))
+    });
+    whole.until("the end", Whole::idle);
+    whole.goes_on(0.3);
+    let asked = json!(whole.server.asked()).to_string();
+    assert!(asked.contains("Welcome. You signed in with"), "{asked}");
+    for (what, text) in [
+        ("a question to the AI", asked),
+        ("the log, or a line to a process", whole.story()),
+        ("the screen", whole.told()),
+    ] {
+        let orders: Vec<&str> = text
+            .lines()
+            .filter(|line| line.contains(PASSWORD))
+            .collect();
+        assert!(orders.is_empty(), "{what} has it: {orders:?}");
+    }
+    let mut folders = vec![whole.life.folder.clone()];
+    while let Some(folder) = folders.pop() {
+        for file in fs::read_dir(folder).expect("a folder").flatten() {
+            if file.path().is_dir() {
+                folders.push(file.path());
+                continue;
+            }
+            let bytes = fs::read(file.path()).unwrap_or_default();
+            let wide: Vec<u8> = PASSWORD.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            for some in [PASSWORD.as_bytes(), &wide] {
+                let lies = bytes.windows(some.len()).any(|part| part == some);
+                assert!(!lies, "it lies in {}", file.path().display());
+            }
+        }
+    }
+    // SAFETY: as above.
+    unsafe { env::remove_var(SIGNS_IN) };
+}
+
 /// End a process of this test, as a crash would do it.
 fn end(pid: u32) {
     use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
@@ -491,8 +604,12 @@ fn main() {
     }
     _ = fs::create_dir_all(folder());
     // SAFETY: nothing else runs yet.
-    unsafe { env::set_var("XENODE_HARMLESS", "1") };
-    let all: [(&str, fn()); 6] = [
+    unsafe {
+        env::set_var("XENODE_HARMLESS", "1");
+        // The task processes find the things of this test, and never those of the user
+        env::set_var("XENODE_HOME", common::folder());
+    }
+    let all: [(&str, fn()); 7] = [
         ("open Notepad and write", open_notepad_and_write),
         ("stop at any moment", stop_at_any_moment),
         ("words in between", words_in_between),
@@ -502,6 +619,7 @@ fn main() {
             a_task_process_that_is_killed,
         ),
         ("the AI does not answer", the_ai_does_not_answer),
+        ("nobody is told a password", nobody_is_told_a_password),
     ];
     let only = env::args().nth(1).unwrap_or_default();
     let mut many = 0;

@@ -630,6 +630,11 @@ pub struct Life {
     _alone: MutexGuard<'static, ()>,
 }
 
+/// Where the things of the invented user lie.
+pub fn folder() -> PathBuf {
+    std::env::temp_dir().join(format!("xenode-desk-{}", std::process::id()))
+}
+
 impl Life {
     pub fn new(s: Value) -> Life {
         Life::on(s, 1920, 1080, 1.0)
@@ -648,7 +653,7 @@ impl Life {
         first: impl FnOnce(&mut Outside),
     ) -> Life {
         let alone = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-        let folder = std::env::temp_dir().join(format!("xenode-desk-{}", std::process::id()));
+        let folder = folder();
         _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).expect("a folder");
         xenode_home::live_in(&folder);

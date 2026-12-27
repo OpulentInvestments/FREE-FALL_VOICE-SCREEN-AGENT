@@ -821,6 +821,24 @@ impl Desk {
         for (name, value) in more {
             put(name, value);
         }
+        if what != "submit" {
+            // The task process covers it while it fills it in. Later tasks have to know it as well, for a page may show it
+            let talk = &self.private.talk;
+            let login = talk.login.and_then(|n| talk.logins.get(n));
+            let mut secrets: Vec<Secret> = more
+                .iter()
+                .filter(|(name, _)| *name == "text")
+                .map(|(_, text)| (*text).into())
+                .collect();
+            secrets.extend(
+                login
+                    .into_iter()
+                    .flat_map(|one| [one.password.clone(), one.old.clone()]),
+            );
+            for secret in secrets {
+                self.private_hide(&secret);
+            }
+        }
         let (turn, paused) = (self.private.turn, self.plan.hold.clone());
         let over = move |desk: &mut Desk, outcome: &Value| {
             if !paused.is_empty() && desk.plan.next_todo().is_some() {

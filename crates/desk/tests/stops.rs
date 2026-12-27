@@ -408,6 +408,8 @@ fn main() {
         std::process::exit(child());
     }
     fs::create_dir_all(folder()).expect("a folder");
+    // SAFETY: nothing else runs yet. The task processes find the things of this test, and never those of the user.
+    unsafe { env::set_var("XENODE_HOME", common::folder()) };
     let tests: [(&str, fn()); 3] = [
         ("a stop works everywhere", a_stop_works_everywhere),
         ("it dies in the middle", it_dies_in_the_middle),
