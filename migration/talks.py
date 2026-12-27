@@ -174,13 +174,10 @@ def volume(change):
     return f"Volume {now.volume} percent."
 
 
-def startup(on):
-    raise AssertionError("nothing is changed in the Windows of the user")
-
-
 media.control, steps.volume = control, volume
 steps.loud = lambda: any(one["state"] == "Playing" for one in now.playing)
-settings.startup = startup
+settings.startup = lambda on: setattr(now, "starts", on)  # nothing is changed in the Windows of the user
+setup.signin.start = lambda: "on" if now.starts else "off"
 
 
 # ---- the writing half of dictation works for real, in the small editor of the Python tests
@@ -513,7 +510,7 @@ def begin(talk):
     clock.now, clock.timers, clock.count = 1000.0, [], 0
     remember(talk.get("memory"))
     called.use("Ada")
-    now.volume, now.exe = 40, talk.get("exe", window.exe)
+    now.volume, now.exe, now.starts = 40, talk.get("exe", window.exe), False
     now.talk, now.order, now.words, now.told, now.editor = talk, None, [], [], Editor(**talk.get("editor", {}))
     if "words" in talk:
         memory.WORDS.parent.mkdir(parents=True, exist_ok=True)

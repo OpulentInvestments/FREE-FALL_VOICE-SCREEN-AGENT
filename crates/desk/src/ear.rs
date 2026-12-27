@@ -91,7 +91,10 @@ impl Desk {
         }
         self.listener.keep = true;
         self.after(0.6, Desk::prepare_ear);
-        if self.may_listen() && (self.s.on("gemini_live_start") || again) {
+        if self.may_listen()
+            && self.is_alone() // else both apps listen, and everything is done twice
+            && (self.s.on("gemini_live_start") || again)
+        {
             self.after(0.25, |desk| {
                 let on = desk.listener.active || desk.listener.wanted;
                 if !on && desk.may_listen() {

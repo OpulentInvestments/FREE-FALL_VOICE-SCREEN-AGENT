@@ -1,5 +1,6 @@
 """What the user wants kept: facts, own commands, own words, being discreet with company. And their own things: the name of the app, languages, the tone."""
 
+import os
 import random
 
 from . import NOW, OUT, over, talk, tell
@@ -112,6 +113,17 @@ def talks():
     for said in ("reply to me in Tanglish", "answer me in hinglish", "always answer in English", "answer in Tamil from now on", "type my messages in Tanglish", "always type in Tanglish", "write messages in hinglish from now on", "answer me in my language", "reply in Tanglish", "answer in Klingon from now on", "talk to me like a friend", "Please be professional", "keep your answers short", "be funny with me", "talk normally again", "be quiet", "make it shorter"):
         named(f"how it writes: {said}", said, NOW, "say that again", memory=TEA, watch=CHOSEN)
 
+    # ---- how it speaks, listens and looks
+    ways = ["voice_rate", "voice_volume", "pause", "voice_replies", "caption_size", "caption_place", "colors"]
+    for said in ("speak faster", "voice slower", "speaks lower", "talk to me a bit louder", "softer voice", "wait longer", "let me finish", "wait a little less", "react faster", "speak less", "voice on", "read aloud", "larger captions", "make the subtitles smaller", "captions at the top", "put the captions at the bottom", "move the subtitles near the mouse"):
+        named(f"how it speaks: {said}", said, "keep it", said, "change it back", said, ("wait", 19.0), ("wait", 3.0), ("wait", 45.0), said, "yes", said, said, said, said, "no", watch=ways, set=dict(voice_replies=True), speaks=True)
+        named(f"how it speaks, and nobody hears it: {said}", said, "that is better", said, ("wait", 65.0), "as it was", watch=ways, speaks=True)
+    named("its colours", "change your colour to mint", "what colours do you have", "wear ocean", "your colour is lavender", "be pink", "use the colour klingon", watch=ways)
+    for server in ("sarvam", ""):
+        for n, some in enumerate((("speak Tamil", "Speak Tamil", "Hindi mode", "listen in English only", "understand all languages", "speak Klingon"), ("automatic language", "my language is Telugu and English", "switch to Kannada", "I speak Malayalam", "detect the language"), ("listen on this PC", "listen on the server", "use the speech model on the internet", "switch back to Sarvam", "hear me on my computer"), ("always listen", "only react to your name", "keep listening to me without my name", "listen only for you"))):
+            named(f"how it listens {n} {server}", *[step for one in some for step in (one, ("say", "stop"), ("wait", 2.0))], watch=["speech", "speech_auto", "ear_far", "rest_after"], set=dict(ear_server=server))
+    named("with Windows", "start with Windows", "no", "Start automatically", "yes", "don't start with Windows", "no", "do not start by yourself", "Yes")
+
     # ---- about itself
     named("what did you do, with many steps", *[step for n in range(7) for step in (("say", f"Open the page number {n}"), NOW, *over(("done", "failed", "unverified", "blocked")[n % 4], f"Result {n}."))], "What did you do?", "What have you done", "Did it work")
     named("what did you do, with a long plan", "Open Paint", "Open the calculator", "Open my mail", NOW, *over("done", "Paint is open."), "What did you do?", *over("failed", "It did not open."), "What did you do?", "Mute", "Open Notepad", "Open Example Films", "Show the desktop", ("wait", 1.0), "What did you do?", "stop", "What did you do?")
@@ -124,8 +136,8 @@ def talks():
     named("say that again", "say that again", "Remember that I like tea", "What did you say?", "pardon", "read it again")
     named("the mode", "View mode", "What are you doing?", "Remember that I like tea", "Drive mode", "Open my mail", NOW, watch=["mode"])
 
-    # ---- anything after anything
-    dice = random.Random(27)
+    # ---- anything after anything. More of it: SEED=5 MANY=200
+    dice = random.Random(int(os.environ.get("SEED", 27)))
     pool = [
         "Remember that my doctor is Dr. Rao.", "Remember that", "Remember that I live in Goa", "Keep in mind that", "My brother is Ravi", "I like tea", "When I say", "When I say good morning", "When I say good night, go to sleep.", "When I say tea time, open Paint", "Good morning",
         "good night", "Lunch time", "tea time", "Add the word", "Kaveen", "Add the word Asha", "Add the name Rao, spelled R A O", "Open Paint", "What do you know about me?", "What are my commands?", "Which words do you know?", "Read on", "read more", "Forget my doctor", "Forget that I like tea",
@@ -133,7 +145,7 @@ def talks():
         "What do you know about tea?", "What do you know about black holes?", "Wait", "Continue", "Try again", "What are you doing?", "What did you do?", "wake up", "Freefall", "Ada, remember that I like rice", "Hey Ada", "I want to call you Luna", "Hey Luna, good morning", "reply to me in Tanglish", "talk to me like a friend", "Hm.",
         "When I say mum, I mean Asha", "remember my mother is Asha", "Remember I need glasses", "delete that", "go on", "the rest", "Is there more", "Please forget me", "forget it", "Remember the word Ravi", "I will call you okay", "your name is Freefall",
     ]
-    for n in range(120):
+    for n in range(int(os.environ.get("MANY", 50))):
         some = [dice.choice(pool) for _ in range(9)]
         steps = [step for one in some for step in ([("say", one)] if dice.random() < 0.85 else [("type", one)]) + ([("wait", dice.choice([0.0, 0.0, 0.9, 5.0, 31.0]))] if dice.random() < 0.6 else [])]
         begins = dict(

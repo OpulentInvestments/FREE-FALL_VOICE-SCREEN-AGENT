@@ -7,6 +7,7 @@ use xenode_mind::{
     called::Called,
     intent::{differs, only_names},
     mind::{State, agreed, bare, refused},
+    product,
 };
 use xenode_py::{re, text::Str};
 
@@ -242,7 +243,10 @@ impl Desk {
             .collect();
         let told: Vec<String> = steps[steps.len().saturating_sub(5)..]
             .iter()
-            .map(|one| format!("{}: {}.", one.what.label(), how(one.state())))
+            .map(|one| {
+                let label = product::theirs(&one.what.label());
+                format!("{label}: {}.", how(one.state()))
+            })
             .collect();
         if told.is_empty() {
             "I have not done anything yet.".into()
@@ -258,7 +262,8 @@ impl Desk {
                 "" => String::new(),
                 note => format!(" Right now: {note}."),
             };
-            return format!("I am working on this: {}.{now}", step.what.label());
+            let label = product::theirs(&step.what.label());
+            return format!("I am working on this: {label}.{now}");
         }
         if plan.thinking {
             return "I am thinking about what you said.".into();

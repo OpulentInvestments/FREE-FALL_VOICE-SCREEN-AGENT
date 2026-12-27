@@ -579,6 +579,7 @@ impl Desk {
         };
         let as_value = |number: f64| match name {
             "voice_replies" => json!(number != 0.0),
+            "pause" if number != 0.0 => json!(number),
             _ if number.fract() == 0.0 => json!(number as i64),
             _ => json!(number),
         };

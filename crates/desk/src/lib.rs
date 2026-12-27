@@ -769,10 +769,15 @@ impl Desk {
         }
         // Whoever calls the app by the name of the product means it as well. Only its own commands may know that: everybody else gets the words
         // that were said
-        if self.commands(text)
-            || product::heard(text).is_some_and(|with_name| self.commands(&with_name))
-        {
+        if self.commands(text) {
             return true;
+        }
+        if let Some(with_name) = product::heard(text) {
+            let before = self.own.before.clone();
+            if self.commands(&with_name) {
+                return true;
+            }
+            self.own.before = before; // what was said, and not how the commands know it
         }
         if welcome && !confirms {
             self.window_answer(text);
@@ -842,13 +847,13 @@ impl Desk {
             Some(Wish::Repeat) => {
                 let last = match self.voice.last.as_str() {
                     "" => "I have not said anything yet.".to_owned(),
-                    last => last.to_owned(),
+                    last => product::theirs(last), // it has its names already
                 };
                 self.show(&last, 600);
             }
             Some(Wish::More) if !(self.voice.rest.is_empty() && self.float.caption.left.is_empty()) => {
                 let rest = if self.voice.rest.is_empty() { &self.float.caption.left } else { &self.voice.rest };
-                let rest = rest.clone();
+                let rest = product::theirs(rest);
                 self.show(&rest, 600);
             }
             Some(Wish::Did) => {
@@ -865,7 +870,7 @@ impl Desk {
             Some(Wish::Heard) => {
                 let told = match self.own.before.as_str() {
                     "" => "Nothing yet.".to_owned(),
-                    before => format!("I heard: {before}"),
+                    before => format!("I heard: {}", product::theirs(before)),
                 };
                 self.show(&told, 300);
             }
