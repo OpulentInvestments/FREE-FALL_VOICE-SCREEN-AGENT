@@ -3,9 +3,15 @@
 #![cfg(windows)]
 
 use serde_json::{Value, json};
-use xenode_ear::{away::spelled, line::small, names::names_of, phrase::*, sarvam::language};
+use xenode_ear::{
+    away::spelled,
+    line::small,
+    names::{names_of, names_on},
+    phrase::*,
+    sarvam::language,
+};
 use xenode_fixtures::{Call, Fixtures};
-use xenode_mind::launcher::Apps;
+use xenode_mind::{launcher::Apps, rows::Row, window::Area};
 
 fn apps() -> Apps {
     let all = [
@@ -76,5 +82,17 @@ fn the_rules_are_the_same() {
     });
     all.check("far_ear.spelled", |c| spelled(c.text(0)).into());
     all.check("sarvam_ear.language", |c| language(c.text(0)).into());
+    all.over();
+}
+
+/// Songs on a page come first, under their own names. See migration/groups/names_on.py.
+#[test]
+fn the_names_in_a_window_are_the_same() {
+    let all = Fixtures::read("names_on");
+    all.check("local_ear.names_on", |c| {
+        let rows: Vec<Row> = serde_json::from_value(c.args()[0].clone()).expect("rows");
+        let area: Area = serde_json::from_value(c.args()[1].clone()).expect("an area");
+        names_on(&rows, area).into()
+    });
     all.over();
 }
