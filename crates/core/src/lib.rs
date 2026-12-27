@@ -1,4 +1,5 @@
 //! Logic shared by the desktop shell and contract tests.
+pub mod history;
 pub mod notes;
 pub mod preview;
 

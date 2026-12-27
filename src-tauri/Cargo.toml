@@ -7,8 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-tauri = "2"
+tauri = { version = "2", features = [] }
 xenode-desktop-core = { path = "../crates/core" }
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }

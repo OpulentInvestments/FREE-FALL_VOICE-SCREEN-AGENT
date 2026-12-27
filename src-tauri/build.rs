@@ -4,6 +4,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "preview_commands",
             "list_notes",
             "change_notes",
+            "list_tasks",
+            "task_detail",
         ]);
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))?;
     }

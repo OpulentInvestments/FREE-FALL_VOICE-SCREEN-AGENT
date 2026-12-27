@@ -79,3 +79,9 @@
   .brand { padding-bottom: 8px; }
   .sidebar nav { display: flex; flex-wrap: wrap; }
 }
+
+.history-list { display: grid; gap: 5px; margin: 0; list-style: none; }
+.history-list button { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 12px; border-radius: 7px; padding: 8px; text-align: left; overflow-wrap: anywhere; }
+.history-list button:hover, .history-list button[aria-pressed="true"] { background: var(--hover); }
+.history-list button[aria-pressed="true"] { box-shadow: inset 3px 0 var(--accent); }
+.task-status { color: var(--muted); text-transform: capitalize; flex-shrink: 0; }

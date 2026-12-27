@@ -1,14 +1,15 @@
-import { ArrowRight, Braces, FileText, NotebookPen } from 'lucide-react';
+import { ArrowRight, Braces, FileText, History as HistoryIcon, NotebookPen } from 'lucide-react';
 import { StrictMode, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { changeNotes, errorMessage, listNotes, previewCommands } from './bridge';
 import type { AppNotes, NotesChange, PreviewRow } from './generated/contracts';
 import mark from './mark.png';
+import { TaskHistory } from './history';
 import { Button } from './ui/button';
 import './styles.css';
 
-type Screen = 'preview' | 'notes';
+type Screen = 'preview' | 'notes' | 'history';
 
 function App() {
   const [screen, setScreen] = useState<Screen>('preview');
@@ -22,11 +23,13 @@ function App() {
         <nav aria-label="Workspace">
           <button type="button" aria-current={screen === 'preview' ? 'page' : undefined} onClick={() => setScreen('preview')}><Braces size={17} aria-hidden />Command preview</button>
           <button type="button" aria-current={screen === 'notes' ? 'page' : undefined} onClick={() => { setNotesVisited(true); setScreen('notes'); }}><NotebookPen size={17} aria-hidden />App notes</button>
+          <button type="button" aria-current={screen === 'history' ? 'page' : undefined} onClick={() => setScreen('history')}><HistoryIcon size={17} aria-hidden />Task history</button>
         </nav>
       </aside>
       <main id="workspace" className="workspace" tabIndex={-1}>
         <div hidden={screen !== 'preview'}><Preview /></div>
         {notesVisited && <div hidden={screen !== 'notes'}><Notes changed={notesChanged} onChange={() => setNotesChanged(true)} /></div>}
+        {screen === 'history' && <TaskHistory />}
       </main>
     </div>
   );

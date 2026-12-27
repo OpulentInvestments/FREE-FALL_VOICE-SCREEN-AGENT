@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { changeNotes, errorMessage, listNotes, previewCommands } from './bridge';
+import { changeNotes, errorMessage, listNotes, listTasks, previewCommands, taskDetail } from './bridge';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 
@@ -10,10 +10,14 @@ describe('desktop command bridge', () => {
     invokeMock.mockResolvedValue([]);
     await previewCommands('press ctrl+t');
     await listNotes();
+    await listTasks();
+    await taskDetail({ id: '9007199254740993' });
     await changeNotes({ action: 'add', app: 'Mail', text: 'Use plain text.' });
     expect(invokeMock.mock.calls).toEqual([
       ['preview_commands', { request: { source: 'press ctrl+t' } }],
       ['list_notes', undefined],
+      ['list_tasks', undefined],
+      ['task_detail', { request: { id: '9007199254740993' } }],
       ['change_notes', { change: { action: 'add', app: 'Mail', text: 'Use plain text.' } }],
     ]);
   });

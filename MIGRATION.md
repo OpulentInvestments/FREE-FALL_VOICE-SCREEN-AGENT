@@ -61,7 +61,7 @@ These are candidates for the ports, with build and platform-only packages mapped
 | Local per-app notes CRUD, limits, matching and v1 file format | Rust core and notes screen | Verified storage against 15 captured operations; Windows screen pending |
 | Legacy per-app notes import without overwriting the source | Rust core and app-data setup | Verified portable import, preserving source bytes and existing destination; native Windows path pending |
 | Notes CLI and scoped prompt integration | Rust CLI and planner | Not started |
-| Windows installer, build workflow, resizing, system themes and navigation | Tauri/React, NSIS | Done for the initial two surfaces; Windows build and native UI verification pending |
+| Windows installer, build workflow, resizing, system themes and navigation | Tauri/React, NSIS | Done for the initial three surfaces; Windows build and native UI verification pending |
 | First-run checks, walkthrough, provider choice and consent | Onboarding screen and Rust permission state | Not started |
 | Text command entry, task plan, results, stop and resume | Task screen, commands and progress events | Not started |
 | Tray, shortcuts, hidden status pill, target companion and captions | Tauri and Windows native surfaces | Not started |
@@ -83,7 +83,8 @@ These are candidates for the ports, with build and platform-only packages mapped
 | On-device model install, selection and removal | Model store and Voice settings | Not started |
 | Visual pointing, drawing, labels and accessibility readout | Overlay and native canvas | Not started |
 | Research, documents, messages, handoff and chess | Rust workflows and task UI | Not started |
-| Active/queued/history tasks and SQLite persistence | Rust state, storage, and history screen | Not started |
+| Read legacy SQLite task history, notes and activity | Rust query layer and read-only history screen | Verified against captured tasks, notes, event ordering and timestamps, without changing the database; Windows screen pending |
+| Active/queued task mutation and six-clock history | Rust state, storage, protocol and history detail | Not started |
 | Diagnostics, individual clocks, replay, local benchmarks and logs | Diagnostics and compatible CLI | Not started |
 | Automatic updates, signature checks, staging, restart and recovery | Rust updater and About screen | Not started |
 | Loopback brain WebSocket, owner control and media framing | Rust service and protocol layer | Not started |
@@ -93,6 +94,12 @@ These are candidates for the ports, with build and platform-only packages mapped
 
 ## Baseline and fixtures
 
-The baseline suite ran on Linux with temporary test data. It reported 5,206 passed, 49 skipped and one failure. The portable Windows benchmark subset reported 23 passed and 67 subtests passed. Windows-native GUI, WASAPI, Credential Manager, registry and real installer checks require Windows. The first captured fixtures use synthetic inputs and the actual pre-rewrite command parser and notes store. No provider keys or paid inference were used. See [fixtures](migration/fixtures).
+The baseline suite ran on Linux with temporary test data. It reported 5,206 passed, 49 skipped and one failure. The portable Windows benchmark subset reported 23 passed and 67 subtests passed. Windows-native GUI, WASAPI, Credential Manager, registry and real installer checks require Windows. The first captured fixtures use synthetic inputs and the actual pre-rewrite command parser and notes store, plus the task store and its SQLite schema. No provider keys or paid inference were used. See [fixtures](migration/fixtures).
 
 Baseline bug: the existing speech stop test rejects “XenodeEase, stop.” in the shared voice path. Preserve the failing test and address the stop grammar in the voice migration. Linux has no Windows GUI or native NSIS runtime in this workspace. Existing background-worker and service integrations need verified Windows replacements before deleting their launch paths. No external behavior bug was changed during the audit.
+
+## Verification and Windows handoff
+
+- Portable rewrite checks run from the repository root. The Windows desktop workflow runs the requested commands in order and uploads the NSIS installer before attempting a startup smoke check.
+- Manual Windows checks for the current slices: launch the installed app, resize to the minimum window size, toggle system light and dark, and navigate by keyboard. Exercise accepted, rejected, and unrecognized command lines. Import synthetic app notes once, add and remove notes, clear notes, and confirm the original file stays intact. Open a synthetic task database, search and inspect a task, and verify that the database remains byte-for-byte unchanged. Exercise the missing/corrupt data and loading states.
+- Remaining Python is the baseline implementation. It is retained pending parity, with no packaged Python sidecar. The requested `git ls-files` pattern lists 549 tracked paths. All still-unverified features remain open in the checklist.

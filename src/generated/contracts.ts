@@ -17,3 +17,13 @@ export type LineOutcome = ParsedLine | InvalidLine;
 export type PreviewRequest = { source: string, };
 
 export type PreviewRow = { line: number, input: string, result: LineOutcome | null, };
+
+export type TaskStatus = "active" | "queued" | "done";
+
+export type TaskSummary = { id: string, title: string, status: TaskStatus, };
+
+export type TaskRequest = { id: string, };
+
+export type TaskActivity = { kind: string, text: string, created: number, };
+
+export type TaskDetail = { task: TaskSummary, notes: Array<string>, events: Array<TaskActivity>, };

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The local desktop window can preview commands and edit per-app notes.",
+  "description": "The local desktop window can preview commands, edit per-app notes, and read task history.",
   "windows": ["main"],
-  "permissions": ["allow-preview-commands", "allow-list-notes", "allow-change-notes"]
+  "permissions": ["allow-preview-commands", "allow-list-notes", "allow-change-notes", "allow-list-tasks", "allow-task-detail"]
 }

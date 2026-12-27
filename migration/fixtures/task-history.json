@@ -1,0 +1,125 @@
+{
+  "schema": "\nCREATE TABLE IF NOT EXISTS tasks (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  title TEXT NOT NULL,\n  status TEXT NOT NULL CHECK (status IN ('active','queued','done')),\n  created REAL NOT NULL,\n  updated REAL NOT NULL\n);\nCREATE TABLE IF NOT EXISTS notes (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  task_id INTEGER,\n  text TEXT NOT NULL,\n  created REAL NOT NULL\n);\nCREATE TABLE IF NOT EXISTS history (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  task_id INTEGER,\n  session TEXT,\n  kind TEXT NOT NULL,\n  text TEXT NOT NULL,\n  created REAL NOT NULL\n);\n",
+  "rows": {
+    "tasks": [
+      [
+        1,
+        "Review the public sample",
+        "done",
+        1798310400.125,
+        1798310400.125
+      ],
+      [
+        2,
+        "Draft a local note",
+        "active",
+        1798310400.125,
+        1798310400.125
+      ],
+      [
+        3,
+        "Read the test checklist",
+        "queued",
+        1798310400.125,
+        1798310400.125
+      ]
+    ],
+    "notes": [
+      [
+        1,
+        1,
+        "Local sample only",
+        1798310400.125
+      ],
+      [
+        2,
+        1,
+        "No changes sent",
+        1798310400.125
+      ],
+      [
+        3,
+        null,
+        "A general note",
+        1798310400.125
+      ]
+    ],
+    "history": [
+      [
+        1,
+        1,
+        "fixture",
+        "task_add",
+        "Review the public sample",
+        1798310400.125
+      ],
+      [
+        2,
+        2,
+        "fixture",
+        "task_add",
+        "Draft a local note",
+        1798310400.125
+      ],
+      [
+        3,
+        3,
+        "fixture",
+        "task_add",
+        "Read the test checklist",
+        1798310400.125
+      ],
+      [
+        4,
+        1,
+        "fixture",
+        "task_done",
+        "",
+        1798310400.125
+      ],
+      [
+        5,
+        2,
+        "fixture",
+        "task_activate",
+        "",
+        1798310400.125
+      ]
+    ]
+  },
+  "recent_two": [
+    {
+      "id": 2,
+      "title": "Draft a local note",
+      "status": "active"
+    },
+    {
+      "id": 3,
+      "title": "Read the test checklist",
+      "status": "queued"
+    }
+  ],
+  "detail": {
+    "task": {
+      "id": 1,
+      "title": "Review the public sample",
+      "status": "done"
+    },
+    "notes": [
+      "Local sample only",
+      "No changes sent"
+    ],
+    "events": [
+      {
+        "kind": "task_add",
+        "text": "Review the public sample",
+        "created": 1798310400.125
+      },
+      {
+        "kind": "task_done",
+        "text": "",
+        "created": 1798310400.125
+      }
+    ]
+  }
+}
