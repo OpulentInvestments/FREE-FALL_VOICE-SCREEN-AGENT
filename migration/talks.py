@@ -257,6 +257,9 @@ class Voice(spoken.Spoken):
 
 # ---- the ear, for conversations with `ear=True`: the real listener, with an invented microphone, ear process and voice
 
+from ffdesk import signin, spoken  # noqa: E402
+from ffdrive import indic_ear  # noqa: E402
+
 
 class Talker(spoken.Spoken):
     """The voice of the Python app. Nothing is heard: `speaks` stands until a step says that it has finished."""
@@ -324,9 +327,10 @@ class Process:
         return self.lines.pop(0)
 
     def bytesToWrite(self):
-        return 0
+        return continuous.KEEP + 1 if now.full else 0
 
     def write(self, sound):
+        now.sent += len(sound)
         return len(sound)
 
     def kill(self):
@@ -422,9 +426,14 @@ def tell_ear(d, step):
     return True
 
 
+def with_ear(state):
+    return lambda d: {**state(d), **({f"ear.{name}": value for name, value in ear_state(d).items()} if now.hears else {})}
+
+
 def ear_state(d):
     v = d.listener
     return dict(
+        kept=len(v.sound), sent=now.sent,
         active=v.active, wanted=v.wanted, asleep=v.asleep, resting=v.resting, muted=v.muted, up=v.up, state=v.state, slow=v.slow, lost=bool(v.lost), away=bool(v.away),
         failures=getattr(v, "failures", 0), strangers=v.strangers, echoes=v.echoes, clean=v.clean, late=v.late, unheard=len(v.unheard), told=bool(v.unheard_told),
         talks=v.talking, writes=v.writing, tip=d.tray.toolTip(), mic=now.mic.open, filters=v.mic.clean if v.mic else None, waits=bool(v.spare), took=v.took,
@@ -572,7 +581,8 @@ def begin(talk):
     keep(talk)
     now.events, now.playing, now.rows = [], [dict(one) for one in talk.get("playing", ())], [dict(one) for one in talk.get("rows", ())]
     now.hears, now.deaf, now.desktop, now.prompted, now.model = bool(talk.get("ear")), False, "Default", False, bool(talk.get("model"))
-    now.mic = NS(broken=False, level=0, silent=0.0, cleaning=False, open=False)
+    now.full = False
+    now.mic, now.sent = NS(broken=False, level=0, silent=0.0, cleaning=False, open=False), 0
     t = themes.Theme(False)
     t.reduce = True
     d = desk.Desk(t, QSystemTrayIcon(), True)
@@ -789,6 +799,7 @@ def do(d, step):
         raise ValueError(what)
 
 
+@with_ear
 def state(d):
     p, panel = d.plan, d.handsfree.panel
     return dict(
@@ -804,7 +815,6 @@ def state(d):
         question=d.own.question[0] if d.own.question else None,
         works=bool(d.task),
         last=d.listener.voice.last if d.listener.active else "",
-        **(dict(ear=ear_state(d)) if now.hears else {}),
         **(dict(writer=writer(d.writer), words=memory.words()) if now.talk.get("writer") else {}),
     )  # fmt: skip
 
@@ -889,7 +899,7 @@ def main():
                 talk["steps"].pop()  # the talk ends before that
                 break
             before, whole = whole, state(d) | more(talk, d)
-            news = {k: v for k, v in whole.items() if k not in before or before[k] != v} if talk.get("writer") else whole  # of dictation only what is new
+            news = {k: v for k, v in whole.items() if k not in before or before[k] != v}  # only what is new
             one = dict(events=now.events, state=news)
             log.append(dict(one, told=now.told, stands=now.editor.text) if now.told else one)
         if not log:

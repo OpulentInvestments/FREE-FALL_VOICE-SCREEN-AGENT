@@ -118,6 +118,7 @@ fn ear(life: &mut Life, step: &Value) -> bool {
                         drop(mic);
                         match other {
                             "deaf" => world.deaf = on,
+                            "full" => world.full.set(on),
                             "prompted" => world.prompted = on,
                             "model" => world.model = on,
                             "desktop" => world.screen.stage().shut = value != "Default",
@@ -144,6 +145,7 @@ fn ear_state(life: &Life) -> Value {
     let (l, s, mic) = (&desk.listener, &desk.s, world.mic.borrow());
     let tip = world.trays.last().map_or("Freefall", |one| one.0.as_str());
     json!({
+        "kept": l.sound.len(), "sent": world.sent.get(),
         "active": l.active, "wanted": l.wanted, "asleep": l.asleep, "resting": l.resting, "muted": l.muted, "up": l.up, "state": l.state, "slow": l.slow,
         "lost": l.lost > 0.0, "away": l.away > 0.0, "failures": l.failures, "strangers": l.strangers, "echoes": l.echoes, "clean": l.clean, "late": l.late,
         "unheard": l.unheard.len(), "told": l.unheard_told > 0.0, "talks": desk.talking(), "writes": desk.writing(), "tip": tip, "mic": mic.open,
@@ -374,7 +376,7 @@ fn state(desk: &Desk) -> Value {
 }
 
 /// What only some conversations look at.
-fn more(life: &Life, now: &mut Value, then: &Value) {
+fn more(life: &Life, now: &mut Value, then: &serde_json::Map<String, Value>) {
     if then["memory"].is_array() {
         let data = xenode_memory::load();
         let commands: serde_json::Map<String, Value> = data
@@ -462,9 +464,13 @@ fn a_conversation_goes_like_in_python() {
                 .cloned()
                 .collect();
             let (mut now, then) = (state(&life.desk), &one["log"][n]);
-            more(&life, &mut now, &then["state"]);
+            // Only what is new was written down
+            stands.extend(then["state"].as_object().expect("a state").clone());
+            more(&life, &mut now, &stands);
             if talk["ear"] == true {
-                now["ear"] = ear_state(&life);
+                for (name, value) in ear_state(&life).as_object().expect("an ear") {
+                    now[format!("ear.{name}")] = value.clone();
+                }
             }
             let theirs = then["events"].as_array().expect("events");
             let (their_sounds, theirs): (Vec<_>, Vec<_>) = theirs.iter().cloned().partition(sound);
@@ -493,22 +499,13 @@ fn a_conversation_goes_like_in_python() {
                     ));
                 }
             }
-            // Only what is new was written down
-            stands.extend(then["state"].as_object().expect("a state").clone());
             for (name, value) in &stands {
                 // The buttons for yes and no go away with the answer. In Python that takes up to half a second
                 let answered = name == "field" && value == "ask" && now[name] != "ask";
                 if answered && stands["question"].is_null() && stands["confirms"].is_null() {
                     continue;
                 }
-                if name == "ear" {
-                    for (name, value) in value.as_object().expect("an ear") {
-                        if now["ear"][name] != *value {
-                            let mine = &now["ear"][name];
-                            differ.push(format!("    ear, {name}: Python {value}, Rust {mine}"));
-                        }
-                    }
-                } else if now[name] != *value {
+                if now[name] != *value {
                     differ.push(format!("    {name}: Python {value}, Rust {}", now[name]));
                 }
             }

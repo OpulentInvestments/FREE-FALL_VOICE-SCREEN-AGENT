@@ -69,6 +69,7 @@ def talks():
     ear("the ear fails without a word", *ON, ("ear", dict(event="error")), ("wait", 4.0), READY, set=SARVAM)
     ear("lines that nobody can read", *ON, ("garbled", 20), *say("Scroll down"), NOW, *over("done", "Scrolled down."), ("garbled", 1), ("wait", 1.0), READY, ("garbled", 1))
     ear("the ear wants to begin anew", *ON, ("ear", dict(event="retry")), ("wait", 1.0), READY)
+    ear("an ear that takes nothing any more", *ON, ("wait", 0.1), world(full=True), ("wait", 0.1), world(full=False), ("wait", 1.0), READY, ("wait", 0.1))
     ear("what the ear says about itself", *ON, ("ear", dict(event="state", text="Reconnecting…")), ("ear", dict(event="state", text="Listening")), *say("Open my mail"), NOW, ("ear", dict(event="state", text="Reconnecting…")), ("ear", dict(event="something")), *over("done", "Your mail is open."))
     ear("another language", *ON, ("again",), ("wait", 0.1), READY, ("keep",), ("again",), READY, ("wait", 1.0))
     ear("a longer pause", ("keep",), *ON, ("wait", 0.1), ("set", "pause", 1.5), ("wait", 0.1), READY, ("wait", 1.0))
@@ -83,7 +84,7 @@ def talks():
     ear("a sound and no words", *ON, HEARING, QUIET, ("wait", 1.0), NOTHING, ("wait", 5.0), HEARING, QUIET, NOTHING, HEARING, QUIET, NOTHING, *say("Scroll down"), NOW, *over("done", "Scrolled down."), HEARING, QUIET, NOTHING, HEARING, QUIET, NOTHING, ("wait", 61.0), *say("Scroll down"), NOW, *over("done", "Scrolled down."), HEARING, QUIET, NOTHING, HEARING, QUIET, NOTHING)
     ear("sounds far apart", *ON, *[step for n in range(3) for step in (HEARING, QUIET, NOTHING, ("wait", 16.0))])
     ear("the ear has said why already", *ON, *[step for n in range(3) for step in (HEARING, QUIET, ("ear", dict(event="nothing", told=True)))])
-    ear("too long ago", *ON, ("ear", dict(event="notice", text="That was too long ago. Please say it again.")), ("ear", dict(event="notice", text="Something else.")), *[("ear", dict(event="notice", text="That was too long ago. Please say it again."))] * 2, READY, set=HERE, model=True)
+    ear("too long ago", *ON, ("ear", dict(event="notice", text="That was too long ago. Please say it again.")), ("ear", dict(event="notice", text="Something else.", told=True)), *[("ear", dict(event="notice", text="That was too long ago. Please say it again."))] * 2, READY, set=HERE, model=True)
     ear("too quiet", *ON, HEARING, QUIET, ("ear", dict(event="faint")), ("wait", 3.0), HEARING, QUIET, ("ear", dict(event="faint")), ("wait", 3.0), HEARING, QUIET, ("ear", dict(event="faint")), ("wait", 13.0), HEARING, QUIET, ("ear", dict(event="faint")), ("wait", 5.0))
     ear("too quiet asleep", *ON, *say("Go to sleep."), HEARING, QUIET, ("ear", dict(event="faint")), ("ear", dict(event="notice", text="Something.")), ("wait", 3.0))
     ear("seconds of speech cost something", *ON, ("ear", dict(event="usage", meters=dict(speech=2.5))), ("ear", dict(event="usage", meters=dict(speech=1.25))), set=SARVAM)
@@ -100,7 +101,11 @@ def talks():
     ear("emergency stop", *ON, *say("Open my mail"), NOW, *say("Emergency stop!"), ("wait", 1.0), *say("Go to sleep."), *say("Emergency stop."), ("wait", 1.0))
     ear("wait, and go on", *ON, *say("Open my mail"), NOW, *say("Wait."), result("stopped", "Stopped."), END, NOW, *say("Go on."), NOW, *over("done", "Your mail is open."))
 
+    ear("the buttons for stop end the task, and not the listening", *ON, *say("Open my mail"), NOW, ("button", "stop"), ("wait", 0.1), result("stopped", "Stopped."), END, NOW, *say("Open my mail"), NOW, ("button", "emergency"), ("wait", 1.0), *say("Are you there?"))
+
     # ---- asleep
+    ear("words for sleeping", *ON, *[step for text in ("Sleep.", "Go to sleep now, please.", "Tata tata tata stop listening.", "Okay bye bye, stop listening") for step in (*say(text), *say("Wake up."))], *[step for text in ("Tell him to stop listening", "Don't stop listening") for step in (*say(text), NOW)])
+    ear("who may wake it", *ON, *say("Go to sleep."), *[step for text in ("Ada is my friend.", "Hey you.", "Tell Ada that I am late.", "Start the car.", "Hey Eida") for step in say(text)])
     ear("asleep and awake", *ON, *say("Stop listening."), HEARING, partial("Open Paint and"), QUIET, final("Open Paint and draw"), *say("Wake up the kids at seven."), *say("I had a free fall dream."), *say("Freefall, wake up."), *say("Mute the mic."), *say("Hey Ada"), *say("Go to sleep."), *say("Hey Ada, open my mail"), NOW, spare=True)
     ear("stop works asleep", *ON, *say("Open my mail"), NOW, *say("Go to sleep."), *say("Stop."), NOW, result("stopped", "Stopped."), END, NOW, *say("Stop."))
     ear("it breaks off asleep", *ON, *say("Go to sleep."), ("ear dies",), ("wait", 1.0), READY, HEARING, QUIET, NOTHING, *say("Are you there?"))
@@ -117,6 +122,8 @@ def talks():
     ear("a sentence is not cut in two", *ON, ("wait", 175.0), HEARING, ("wait", 10.0), QUIET, ("wait", 1.0), final("Open my mail"), NOW, set=SARVAM)
     ear("how much costs something", *ON, ("wait", 200.0), *say("Stop."), ("set", "rest_after", 0), ("wait", 0.1), set=SARVAM)
 
+    ear("who listens is changed by voice", ("keep",), *ON, *[step for text in ("Listen on the server", "Listen on this PC again", "Switch to the server", "Switch to Hindi", "Detect my language automatically", "Wait longer", "Keep it") for step in (*say(text), ("wait", 0.5), READY)], set=dict(ear_server="sarvam"), model=True)
+
     # ---- signs for the ear process
     ear("signs", *ON, ("wait", 0.1), ("asked", "What is the password for the shop?"), ("wait", 0.1), ("asked", "Which one do you mean?"), ("wait", 0.1), ("asked", ""), *say("Go to sleep."), ("wait", 0.1), *say("Wake up."), ("wait", 0.1))
 
@@ -125,7 +132,10 @@ def talks():
     ear("its own voice in the microphone", *ON, *say("How long is the film"), NOW, *over("done", "The film is about two hours long."), ("wait", 0.5), *say("The film is about two hours long."), ("wait", 0.2), *say("The film is about to ours long open Paint and draw a house"), NOW, ("speaks", False), ("wait", 3.0), *say("The film is about two hours long."), NOW, set=talks_aloud)
     ear("somebody talks into it", *ON, *say("How long is the film"), NOW, *over("done", "The film is about two hours long."), HEARING, partial("The film"), partial("The film is about stop"), QUIET, final("Stop"), ("wait", 1.0), set=talks_aloud)
     ear("a headset", *ON, *[step for n in range(3) for step in (*say("What are you doing?"), HEARING, ("wait", 0.3), partial("Scroll the page"), QUIET, final("Say that again"), ("wait", 0.2))], *say("What are you doing?"), HEARING, set=talks_aloud)
-    ear("it answers a question with the words of the question", *ON, *say("Open it"), NOW, *over("asked", "Do you mean Notepad?"), ("speaks", False), ("wait", 0.3), *say("Notepad."), NOW, set=talks_aloud)
+    ear("it answers a question with the words of the question", *ON, *say("Open it"), NOW, *over("asked", "Do you mean Notepad?"), ("speaks", False), ("wait", 0.5), *say("Notepad."), NOW, set=talks_aloud)
+    ear("too soon for an answer with the words of the question", *ON, *say("Open it"), NOW, *over("asked", "Do you mean Notepad?"), ("speaks", False), ("wait", 0.15), *say("Notepad."), NOW, set=talks_aloud)
+    ear("its own words are no yes", *ON, *say("Send it"), NOW, tell("confirm", id="c1", summary="Send this to Asha Rao"), HEARING, ("wait", 1.0), QUIET, final("Send this to Asha Rao. Shall I?"), NOW, HEARING, QUIET, final("Send this to Asha Rao. Shall I? Yes."), NOW, set=talks_aloud)
+    ear("a headset, while it tells something", *ON, *[step for n in range(2) for step in (*say("What are you doing?"), ("speaks", False), ("wait", 0.05), *say(f"And now the page number {n}"), NOW, *over("done", "It is there."), ("speaks", False), ("wait", 1.0))], *say("What are you doing?"), HEARING, QUIET, final("Say that again"), set=talks_aloud)
     ear("read on", *ON, *say("Read it to me"), NOW, *over("done", "The first part tells how the town was built by the river a long time ago. The second part is about the harbour and the ships that came from everywhere. The third part is about the great fire, and how they built the town again. The last part is about the people who live there now, and what they do."), ("speaks", False), ("wait", 1.0), *say("Read on."), ("speaks", False), ("wait", 1.0), *say("Say that again."), set=talks_aloud)
 
     # ---- the lock screen

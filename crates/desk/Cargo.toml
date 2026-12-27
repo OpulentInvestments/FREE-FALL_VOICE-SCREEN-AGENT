@@ -52,6 +52,10 @@ windows = { version = "0.61", features = [
 name = "whole"
 harness = false
 
+[[test]]
+name = "hearing"
+harness = false
+
 [dev-dependencies]
 base64 = "0.22"
 xenode-memory = { path = "../memory" }

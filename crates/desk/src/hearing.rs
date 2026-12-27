@@ -38,6 +38,7 @@ pub const EAR: &str = "--ear";
 const SILENT: u32 = 0x0800_0000;
 
 pub struct Process {
+    pub pid: u32,
     sound: Sender<Vec<u8>>,
     /// So many bytes wait for it.
     waits: Arc<AtomicUsize>,
@@ -74,6 +75,7 @@ impl Process {
         let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::Error::other("a process without a line"));
         };
+        let pid = child.id();
         let (child, waits) = (Arc::new(Mutex::new(child)), Arc::new(AtomicUsize::new(0)));
         let (sound, comes) = channel::<Vec<u8>>();
         let left = waits.clone();
@@ -106,6 +108,7 @@ impl Process {
             heard(Heard::Ended);
         })?;
         Ok(Process {
+            pid,
             sound,
             waits,
             child,

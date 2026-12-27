@@ -94,6 +94,9 @@ struct Flow {
     said: String,
 }
 
+/// What the pill says while it is on.
+pub(crate) const LABEL: &str = "Dictation";
+
 #[derive(Default)]
 pub struct Dictation {
     on: bool,

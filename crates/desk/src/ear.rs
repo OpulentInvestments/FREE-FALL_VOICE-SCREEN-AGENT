@@ -154,7 +154,6 @@ impl Desk {
         self.hush_voice();
         self.end_listening("");
         self.drop_spare();
-        self.world.stay_awake(false);
     }
 
     /// The microphone is off. `error`: why, when nobody has wanted that.

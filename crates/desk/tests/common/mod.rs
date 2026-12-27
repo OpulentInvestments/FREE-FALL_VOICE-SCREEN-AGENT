@@ -92,6 +92,9 @@ pub struct Outside {
     pub documents: PathBuf,
     /// Chance that is the same each time.
     pub seed: u64,
+    /// So many bytes of sound were given to ear processes, and whether they take no more.
+    pub sent: Rc<Cell<usize>>,
+    pub full: Rc<Cell<bool>>,
 }
 
 /// An invented microphone. Nothing of the user's is ever opened.
@@ -144,11 +147,17 @@ struct Listens {
     events: Events,
     noted: bool,
     lives: Rc<Cell<bool>>,
+    sent: Rc<Cell<usize>>,
+    full: Rc<Cell<bool>>,
 }
 
 impl Ear for Listens {
     fn hear(&self, sound: Vec<u8>) -> bool {
-        !sound.is_empty()
+        if self.full.get() {
+            return false;
+        }
+        self.sent.set(self.sent.get() + sound.len());
+        true
     }
 
     fn kill(&self) {
@@ -285,6 +294,8 @@ impl Default for Invented {
             typed: None,
             documents: PathBuf::new(),
             seed: 0,
+            sent: Rc::default(),
+            full: Rc::default(),
         })))
     }
 }
@@ -419,6 +430,8 @@ impl World for Invented {
             events: world.events.clone(),
             noted: world.hears,
             lives: world.ear_lives.clone(),
+            sent: world.sent.clone(),
+            full: world.full.clone(),
         }))
     }
 
