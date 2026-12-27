@@ -140,7 +140,7 @@ impl Desk {
     /// The ear starts anew, with other settings. The microphone goes on.
     pub fn listen_again(&mut self) {
         self.drop_spare();
-        if self.listener.active {
+        if self.listener.active && self.listener.mic.is_some() {
             self.listener.failures = 0;
             self.release_ear();
             self.connect_ear();
@@ -354,10 +354,11 @@ impl Desk {
             return self.end_listening("Microphone stopped delivering audio.");
         }
         if self.listener.up && !self.listener.sound.is_empty() {
-            let sound = std::mem::take(&mut self.listener.sound);
-            let process = self.listener.process.as_ref();
-            if !process.is_some_and(|one| one.ear.hear(sound)) {
-                self.reconnect_ear();
+            let (process, sound) = (self.listener.process.as_ref(), &self.listener.sound);
+            if process.is_some_and(|one| one.ear.hear(sound)) {
+                self.listener.sound.clear();
+            } else {
+                self.reconnect_ear(); // the next one gets that sound
             }
         }
     }

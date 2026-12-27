@@ -42,7 +42,7 @@ def talks():
     talk("what was found is old after a while", ("say", "Look one up"), tell("progress", now="", story=["it read"], facts=["Rovers v United, 21 Jan 1:30 AM, cup"], found="the page"), *over("done", "Here it is."), ("wait", 890.0), ("say", "Keep these as well"), NOW, *over("done", "Kept."), ("wait", 901.0), ("say", "And these"), NOW, voice=True)
 
     # ---- how long it may take
-    alive = [step for n in range(62) for step in (tell("progress", now=f"part {n}", story=[f"line {n}"]), ("wait", 60.0))]
+    alive = [step for n in range(62) for step in (tell("progress", now=f"part {n}", story=[f"line {n}"]), ("wait", 59.9))]  # not at the very moment in which it looks
     talk("nothing runs for ever", ("type", "Watch the auction"), NOW, *alive, ("end", 1), NOW)
     talk("a plain command has its own limit", ("type", "Scroll down"), *[step for n in range(6) for step in (tell("route", kind="desktop"), ("wait", 45.0))])
 

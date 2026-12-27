@@ -117,12 +117,12 @@ impl Process {
 }
 
 impl Ear for Process {
-    fn hear(&self, sound: Vec<u8>) -> bool {
+    fn hear(&self, sound: &[u8]) -> bool {
         if self.waits.load(Ordering::SeqCst) > KEEP {
             return false; // it hangs
         }
         self.waits.fetch_add(sound.len(), Ordering::SeqCst);
-        self.sound.send(sound).is_ok()
+        self.sound.send(sound.to_vec()).is_ok()
     }
 
     fn kill(&self) {

@@ -128,7 +128,7 @@ mod real {
         }
 
         fn hears(&self, level: i16) -> Heard {
-            assert!(self.ear.hear(frame(level)));
+            assert!(self.ear.hear(&frame(level)));
             self.next()
         }
     }
@@ -154,7 +154,7 @@ mod real {
         // The microphone does not always give a whole frame at once
         let whole = [frame(6), frame(7)].concat();
         for some in whole.chunks(1000) {
-            assert!(test.ear.hear(some.to_vec()));
+            assert!(test.ear.hear(some));
         }
         assert_eq!((test.next(), test.next()), (heard(2, 6), heard(3, 7)));
         println!("ok: sound goes in, and lines come out");
@@ -182,16 +182,16 @@ mod real {
         println!("ok: it is ended");
 
         let test = Test::new();
-        assert!(test.ear.hear(frame(DIES)));
+        assert!(test.ear.hear(&frame(DIES)));
         assert_eq!(test.next(), Heard::Ended);
         println!("ok: one that dies is noticed");
 
         let test = Test::new();
-        assert!(test.ear.hear(frame(HANGS)));
+        assert!(test.ear.hear(&frame(HANGS)));
         let (began, mut given, mut longest) = (Instant::now(), 0, Duration::ZERO);
         loop {
             let since = Instant::now();
-            let takes = test.ear.hear(frame(1));
+            let takes = test.ear.hear(&frame(1));
             longest = longest.max(since.elapsed());
             if !takes {
                 break;

@@ -4,7 +4,9 @@
 #[cfg(windows)]
 pub fn named(name: &str) -> Option<char> {
     use windows::{
-        Win32::Globalization::{U_CHAR_NAME_ALIAS, U_UNICODE_CHAR_NAME, U_ZERO_ERROR, u_charFromName},
+        Win32::Globalization::{
+            U_CHAR_NAME_ALIAS, U_UNICODE_CHAR_NAME, U_ZERO_ERROR, u_charFromName,
+        },
         core::PCSTR,
     };
     let text = std::ffi::CString::new(name.to_ascii_uppercase()).ok()?;

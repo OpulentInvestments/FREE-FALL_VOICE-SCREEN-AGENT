@@ -113,10 +113,7 @@ pub fn act(name: &str) -> Act {
             if is_old_command(&g[0]) || p.tokens[p.mark - 1].level == 0 {
                 return Ok(None);
             }
-            p.wrong(
-                p.line(&g[0]),
-                "invalid syntax. Perhaps you forgot a comma?",
-            )
+            p.wrong(p.line(&g[0]), "invalid syntax. Perhaps you forgot a comma?")
         },
         "bad_print" => |p, _, g| {
             let name = p.said(&g[0]);
@@ -187,9 +184,7 @@ pub fn act(name: &str) -> Act {
                 return Ok(None);
             };
             match &all.0[..] {
-                [_, .., last] => {
-                    p.wrong(last.line, "Generator expression must be parenthesized")
-                }
+                [_, .., last] => p.wrong(last.line, "Generator expression must be parenthesized"),
                 _ => Ok(None),
             }
         },

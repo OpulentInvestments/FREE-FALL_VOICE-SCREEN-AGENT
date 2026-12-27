@@ -82,7 +82,7 @@ pub enum Heard {
 /// The ear process, as the desk has it.
 pub trait Ear {
     /// Sound for it: 16,000 samples a second, one channel, two bytes each. It never waits. False: it takes nothing any more.
-    fn hear(&self, sound: Vec<u8>) -> bool;
+    fn hear(&self, sound: &[u8]) -> bool;
     /// End it at once.
     fn kill(&self);
 }

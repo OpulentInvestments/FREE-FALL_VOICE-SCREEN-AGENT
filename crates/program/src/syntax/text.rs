@@ -277,10 +277,7 @@ pub fn conversion(p: &mut Parser, _: usize, g: &[Got]) -> Gives {
             why: "f-string: conversion type must come right after the exclamation mark".into(),
         });
     }
-    Ok(Some(Got::Shown(
-        Box::new(g[1].clone()),
-        mark.shows.clone(),
-    )))
+    Ok(Some(Got::Shown(Box::new(g[1].clone()), mark.shows.clone())))
 }
 
 /// `:.2f`
@@ -297,7 +294,10 @@ pub fn format_spec(p: &mut Parser, start: usize, g: &[Got]) -> Gives {
         end: token.line,
         what: Ex::Joined(merged(parts)),
     });
-    Ok(Some(Got::Shown(Box::new(Got::E(spec)), token.shows.clone())))
+    Ok(Some(Got::Shown(
+        Box::new(Got::E(spec)),
+        token.shows.clone(),
+    )))
 }
 
 /// `{x!r:>10}`, and `{x=}`, which shows its own text as well.

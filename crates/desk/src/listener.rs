@@ -149,7 +149,10 @@ impl Desk {
             "--words".into(),
             xenode_home::file("words.txt").display().to_string(),
             "--pause".into(),
-            self.pace().to_string(),
+            match self.s.get("pause") {
+                pause if self.pace() > 0.0 => pause.to_string(),
+                _ => "0".into(),
+            },
             "--language".into(),
             tongues::code(self.s.text("speech")).into(),
         ];

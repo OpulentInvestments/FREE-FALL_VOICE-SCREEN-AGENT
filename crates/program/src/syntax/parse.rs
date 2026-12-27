@@ -133,7 +133,9 @@ impl Parser {
             }
         };
         let known = matches!(token.kind, Tok::Keyword | Tok::Op | Tok::Name);
-        let word = known.then(|| self.grammar.words.get(&*token.text)).flatten();
+        let word = known
+            .then(|| self.grammar.words.get(&*token.text))
+            .flatten();
         self.words.push(word.copied().unwrap_or(0));
         self.tokens.push(token);
         Ok(())

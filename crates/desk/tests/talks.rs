@@ -6,7 +6,11 @@ mod common;
 
 use common::Life;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 use xenode_desk::{
     Desk,
     plan::{Ended, Step},
@@ -16,6 +20,7 @@ use xenode_float::{Act, Input, entry::Key, field::Shape, stage::Piece};
 use xenode_glass::look::Mood;
 use xenode_mind::mind::State;
 use xenode_py::Str;
+use xenode_secrets::{Login, Look};
 use xenode_task::worker::Told;
 
 fn settings(talk: &Value) -> Value {
@@ -73,6 +78,24 @@ fn begin(talk: &Value) -> Life {
         let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
         life.write("words.txt", &words.join("\n"));
     }
+    if let Some(logins) = talk["logins"].as_array() {
+        let folder = life
+            .folder
+            .join(talk["documents"].as_str().unwrap_or("Documents"));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let logins: Vec<Login> = serde_json::from_value(json!(logins)).expect("logins");
+        let words = talk["passphrase"].as_str().unwrap_or("");
+        let salt = match words {
+            "" => xenode_secrets::OPEN,
+            _ => std::array::from_fn(|n| n as u8 + 1),
+        };
+        if !logins.is_empty() {
+            let file = xenode_secrets::file();
+            xenode_secrets::save(&file, &logins, &opened(words, salt), &salt).expect("saved");
+        }
+        let mut world = life.world.0.borrow_mut();
+        (world.documents, world.phrase) = (folder, words.into());
+    }
     let voice = talk["voice"] == true;
     life.stage.0.borrow_mut().front.window = 42;
     let desk = &mut life.desk;
@@ -91,6 +114,71 @@ fn begin(talk: &Value) -> Life {
     life.world.0.borrow_mut().trays.clear();
     life.world.0.borrow().events.borrow_mut().clear();
     life
+}
+
+/// The key of a passphrase. It takes a while, so it is done once.
+fn opened(words: &str, salt: [u8; 16]) -> Vec<u8> {
+    static KNOWN: Mutex<BTreeMap<(String, [u8; 16]), Vec<u8>>> = Mutex::new(BTreeMap::new());
+    if words.is_empty() {
+        return vec![];
+    }
+    let mut known = KNOWN.lock().expect("keys");
+    let key = known.entry((words.into(), salt));
+    key.or_insert_with(|| xenode_secrets::stretch(words, &salt).to_vec())
+        .clone()
+}
+
+/// What the page wants, and what lies in the files of the user. False: it is something else.
+fn page(life: &mut Life, step: &Value) -> bool {
+    let mut world = life.world.0.borrow_mut();
+    let all = &step[1];
+    match text(step, 0) {
+        "page" => {
+            let some = |name: &str| all[name].as_str().unwrap_or("").to_owned();
+            let many = |name: &str| all[name].as_u64().unwrap_or(0) as usize;
+            world.look = all.is_object().then(|| Look {
+                place: some("place"),
+                why: some("why"),
+                passwords: many("passwords"),
+                user: all["user"] == true,
+                code: all["code"] == true,
+                digits: many("digits"),
+                filled: all["filled"] == true,
+                buttons: serde_json::from_value(all["buttons"].clone()).expect("buttons"),
+            });
+        }
+        "typed" => world.typed = all.as_str().map(str::to_owned),
+        "message" => {
+            if let Some(win) = world.screen.stage().win_mut(42) {
+                win.page.text = all.as_str().unwrap_or(" ").into();
+            }
+        }
+        "phrase" => world.phrase = text(step, 1).into(),
+        "locks" => world.screen.stage().shut = *all == true,
+        "file" => std::fs::write(xenode_secrets::file(), text(step, 1)).expect("written"),
+        "document" => {
+            std::fs::write(world.documents.join(text(step, 1)), text(step, 2)).expect("written");
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// What the file with the logins holds now.
+fn kept(life: &Life) -> Value {
+    let file = xenode_secrets::file();
+    let all = match xenode_secrets::locked(&file) {
+        Ok(Some(salt)) if !life.desk.private.is_open() => {
+            let key = opened(&life.world.0.borrow().phrase, salt);
+            xenode_secrets::load(&file, &key)
+        }
+        Ok(_) => life.desk.private.kept(),
+        Err(why) => Err(why),
+    };
+    let Ok(all) = all else {
+        return json!("closed");
+    };
+    serde_json::from_str(&xenode_secrets::written(&all)).expect("logins")
 }
 
 /// What the ear and the microphone do. False: it is something else.
@@ -170,7 +258,7 @@ fn text(step: &Value, n: usize) -> &str {
 
 /// `told`: what the task process of the Python app has told in a step in which it was to work.
 fn act(life: &mut Life, step: &Value, reported: &mut bool, told: &Value) {
-    if life.world.0.borrow().hears && ear(life, step) {
+    if life.world.0.borrow().hears && ear(life, step) || page(life, step) {
         return;
     }
     let now = life.desk.now;
@@ -319,6 +407,7 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool, told: &Value) {
         "note" => desk.note(text(step, 1), text(step, 2), step[3] != false),
         other => panic!("nobody knows {other}"),
     }
+    life.queue();
     // Windows tells the field whether it has the keyboard
     let field = &life.desk.float.field;
     let has = life.stage.0.borrow().focus == Some(Piece::Field) && field.shape == Shape::Open;
@@ -390,7 +479,7 @@ fn state(desk: &Desk) -> Value {
 }
 
 /// What only some conversations look at.
-fn more(life: &Life, now: &mut Value, then: &serde_json::Map<String, Value>) {
+fn more(life: &Life, now: &mut Value, then: &Value) {
     if then["memory"].is_array() {
         let data = xenode_memory::load();
         let commands: serde_json::Map<String, Value> = data
@@ -410,6 +499,23 @@ fn more(life: &Life, now: &mut Value, then: &serde_json::Map<String, Value>) {
         .map(|one| one.0)
     {
         now["set"][name] = life.desk.s.get(name).clone();
+    }
+    if then["secret"].is_array() {
+        let p = &life.desk.private;
+        now["secret"] = json!([
+            life.desk.private_on(),
+            p.talks(),
+            life.desk.private_hidden(),
+            p.prompt(),
+            life.desk.private_about_to()
+        ]);
+        now["kept"] = kept(life);
+        now["files"] = json!({});
+        let folder = life.world.0.borrow().documents.clone();
+        for file in std::fs::read_dir(folder).expect("a folder").flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            now["files"][name] = std::fs::read_to_string(file.path()).expect("text").into();
+        }
     }
     if then["said"].is_array() {
         now["said"] = std::mem::take(&mut life.world.0.borrow_mut().spoken).into();
@@ -480,7 +586,7 @@ fn a_conversation_goes_like_in_python() {
             let (mut now, then) = (state(&life.desk), &one["log"][n]);
             // Only what is new was written down
             stands.extend(then["state"].as_object().expect("a state").clone());
-            more(&life, &mut now, &stands);
+            more(&life, &mut now, &json!(stands));
             if talk["ear"] == true {
                 for (name, value) in ear_state(&life).as_object().expect("an ear") {
                     now[format!("ear.{name}")] = value.clone();

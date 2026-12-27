@@ -273,7 +273,13 @@ fn aliases(got: &Got) -> Vec<Alias> {
     many(got).iter().map(one).collect()
 }
 
-fn from(p: &Parser, start: usize, dots: &Got, name: Option<Rc<str>>, all: &Got) -> Read<Option<Got>> {
+fn from(
+    p: &Parser,
+    start: usize,
+    dots: &Got,
+    name: Option<Rc<str>>,
+    all: &Got,
+) -> Read<Option<Got>> {
     let level = many(dots).iter().map(|one| p.said(one).len()).sum();
     p.stmt(start, St::ImportFrom(name, aliases(all), level))
 }
@@ -391,7 +397,13 @@ pub fn act(name: &str) -> Act {
                 return give(g[1].clone());
             };
             let what = match &def.what {
-                St::Def { name, params, body, types, .. } => St::Def {
+                St::Def {
+                    name,
+                    params,
+                    body,
+                    types,
+                    ..
+                } => St::Def {
                     name: name.clone(),
                     params: params.clone(),
                     body: body.clone(),
@@ -400,7 +412,10 @@ pub fn act(name: &str) -> Act {
                 },
                 _ => return give(g[1].clone()),
             };
-            give(Got::S(Rc::new(Stmt { line: def.line, what })))
+            give(Got::S(Rc::new(Stmt {
+                line: def.line,
+                what,
+            })))
         },
         "def" => |p, s, g| {
             let types = match many(&g[1]).first() {
@@ -432,13 +447,9 @@ pub fn act(name: &str) -> Act {
             let (name, line) = (p.name(&g[0]), p.line(&g[0]));
             give(Got::Param(Param { name, line }))
         },
-        "if_elif" | "if" => |p, s, g| {
-            p.stmt(s, St::If(e(&g[0]), block(&g[1]), block(&g[2])))
-        },
+        "if_elif" | "if" => |p, s, g| p.stmt(s, St::If(e(&g[0]), block(&g[1]), block(&g[2]))),
         "while" => |p, s, g| p.stmt(s, St::While(e(&g[0]), block(&g[1]), block(&g[2]))),
-        "for" => |p, s, g| {
-            p.stmt(s, St::For(e(&g[0]), e(&g[1]), block(&g[2]), block(&g[3])))
-        },
+        "for" => |p, s, g| p.stmt(s, St::For(e(&g[0]), e(&g[1]), block(&g[2]), block(&g[3]))),
         "try_finally" => |p, s, g| {
             let what = St::Try {
                 body: block(&g[0]),

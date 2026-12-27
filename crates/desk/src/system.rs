@@ -49,7 +49,7 @@ use xenode_cloud::{
     office::{self, Refused as No},
     sight::eyesight,
 };
-use xenode_hands::{real::Real, world::World as Screen};
+use xenode_hands::{forms, real::Real, world::World as Screen};
 use xenode_mind::{veil::Veil, window::Window};
 use xenode_secrets::Look;
 use xenode_task::{
@@ -568,12 +568,14 @@ impl World for System {
 
     // ---- passwords
 
-    fn sign_in(&self, _: &Window) -> Box<dyn FnOnce() -> Option<Look> + Send> {
-        Box::new(|| None)
+    fn sign_in(&self, win: &Window) -> Box<dyn FnOnce() -> Option<Look> + Send> {
+        let (screen, win) = (self.screen.clone(), win.clone());
+        Box::new(move || forms::look(&*screen, &win).ok())
     }
 
-    fn written_name(&self, _: &Window) -> Box<dyn FnOnce() -> Option<String> + Send> {
-        Box::new(|| None)
+    fn written_name(&self, win: &Window) -> Box<dyn FnOnce() -> Option<String> + Send> {
+        let (screen, win) = (self.screen.clone(), win.clone());
+        Box::new(move || forms::typed(&*screen, &win).ok())
     }
 
     fn documents(&self) -> PathBuf {

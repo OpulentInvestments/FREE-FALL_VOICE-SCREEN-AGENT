@@ -93,6 +93,8 @@ pub struct Outside {
     pub look: Option<Look>,
     pub typed: Option<String>,
     pub documents: PathBuf,
+    /// The passphrase of the logins, for the test itself.
+    pub phrase: String,
     /// Chance that is the same each time.
     pub seed: u64,
     /// So many bytes of sound were given to ear processes, and whether they take no more.
@@ -155,7 +157,7 @@ struct Listens {
 }
 
 impl Ear for Listens {
-    fn hear(&self, sound: Vec<u8>) -> bool {
+    fn hear(&self, sound: &[u8]) -> bool {
         if self.full.get() {
             return false;
         }
@@ -298,6 +300,7 @@ impl Default for Invented {
             look: None,
             typed: None,
             documents: PathBuf::new(),
+            phrase: String::new(),
             seed: 0,
             sent: Rc::default(),
             full: Rc::default(),
@@ -623,7 +626,7 @@ pub struct Life {
     pub desk: Desk,
     pub stage: Memory,
     pub world: Invented,
-    folder: PathBuf,
+    pub folder: PathBuf,
     _alone: MutexGuard<'static, ()>,
 }
 
@@ -657,7 +660,7 @@ impl Life {
             Box::new(stage.clone()),
             Box::new(world.clone()),
             Settings::new(&own),
-            100.0,
+            1000.0, // as in migration/talks.py: other sums of seconds are rounded in another way
         );
         desk.plain = true;
         Life {
@@ -679,11 +682,7 @@ impl Life {
     pub fn wait(&mut self, seconds: f64) {
         let end = self.desk.now + seconds;
         loop {
-            // What was asked beside the desk comes back in its turn
-            let works = std::mem::take(&mut self.world.0.borrow_mut().works);
-            for work in works {
-                self.desk.after(0.0, move |desk| work()(desk));
-            }
+            self.queue();
             let next = self.desk.tick();
             if !self.world.0.borrow().works.is_empty() {
                 continue;
@@ -692,9 +691,19 @@ impl Life {
                 break;
             }
             // No clock wakes anybody too early
-            self.desk.now = self.desk.now.max(next + 1e-7);
+            if next > self.desk.now {
+                self.desk.now = next + 1e-7;
+            }
         }
         self.desk.now = self.desk.now.max(end);
+    }
+
+    /// What was asked beside the desk comes back in its turn.
+    pub fn queue(&mut self) {
+        let works = std::mem::take(&mut self.world.0.borrow_mut().works);
+        for work in works {
+            self.desk.after(0.0, move |desk| work()(desk));
+        }
     }
 
     /// Everything that runs beside the desk comes to its end.
