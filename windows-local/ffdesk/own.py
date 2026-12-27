@@ -1,10 +1,10 @@
-"""Words for Freefall itself: sleep, wake up, help, say that again. They need no plan, no model and no internet."""
+"""Words for Xenode Ease itself: sleep, wake up, help, say that again. They need no plan, no model and no internet."""
 import re
 import time
 
 from PySide6.QtCore import QTimer
 
-from ffdrive.called import by_name
+from ffdrive.called import by_name, call
 from ffdrive.cloud import withheld
 from ffdrive.intent import differs, only_names
 from ffdrive.mind import agreed, bare, refused
@@ -24,25 +24,21 @@ HELP = {"help", "help me", "what can i say", "what can you do", "show commands",
         "how do you work", "options"}
 STATE = {"what are you doing", "how far are you", "whats happening", "what is happening", "are you done", "are you still working", "status",
          "are you working", "whats going on", "what is going on", "are you listening"}
-SCREEN = {"whats happening", "what is happening", "whats going on", "what is going on"}         # about the screen, when Freefall does nothing
+SCREEN = {"whats happening", "what is happening", "whats going on", "what is going on"}         # about the screen, when Xenode Ease does nothing
 DID = {"what did you do", "what have you done", "what did you just do", "what was the last thing you did", "what happened", "did it work"}
 MODES = {"drive mode": "drive", "switch to drive mode": "drive", "use drive mode": "drive", "view mode": "view", "switch to view mode": "view", "use view mode": "view"}
 HEARD = {"what did you hear", "what did i say", "what did you understand"}
 
-NAME = re.compile(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?(?:freefall|free fall)\b\W*", re.I)
-
 
 def called(text):
-    """Asleep, Freefall listens for its name and for “wake up”. The request that came with it, "" for none, or None when it was not called."""
+    """Asleep, Xenode Ease listens for its name and for “wake up”. The request that came with it, "" for none, or None when it was not called."""
     if bare(text) in WAKE:
         return ""
-    if (name := NAME.match(text)) and (name[0].lower().replace(" ", "").strip(",.!? ").endswith("freefall")):
-        return text[name.end():].strip()
-    return None
+    return call(text)
 
 
 def exact(text):
-    """Like bare(), with the name left in: “close” and “close Freefall” are not the same."""
+    """Like bare(), with the name left in: “close” and “close Xenode Ease” are not the same."""
     text = " ".join(re.sub(r"[^\w ]", "", by_name(text).casefold()).split()).replace("free fall", "freefall")
     return re.sub(r"^(?:please|can you|could you) | please$", "", text)
 
@@ -51,7 +47,7 @@ class Own:
     def __init__(self, desk):
         self.d = desk
         self.before = ""            # what was heard before the question about it
-        self.question = None        # (question, what a yes does), asked by Freefall about itself
+        self.question = None        # (question, what a yes does), asked by Xenode Ease about itself
         self.since, self.repeated = 0.0, False
         self.clock = QTimer(desk, interval=5000, timeout=self.wait)
 
@@ -110,7 +106,7 @@ class Own:
         return True
 
     def hear(self, text):
-        """True when the phrase was for Freefall itself."""
+        """True when the phrase was for Xenode Ease itself."""
         d, key = self.d, bare(text)
         ear, name = d.listener, exact(text)
         if self.question and self.answered(key):

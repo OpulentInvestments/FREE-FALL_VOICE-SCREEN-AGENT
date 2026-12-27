@@ -63,7 +63,6 @@ def window_ticket(win):
 
 def view_snapshot(ticket):
     """Capture a single user-selected HWND without a desktop fallback."""
-    import io
     from types import SimpleNamespace
     from . import winutil as wu, parity
     try:
@@ -80,11 +79,14 @@ def view_snapshot(ticket):
         if before != after:
             raise CloudError("The window changed during capture. Try again when it settles.")
         image.thumbnail((1600,1600))
-        data = io.BytesIO()
-        image.save(data, format="JPEG", quality=88)
-        frame = SimpleNamespace(jpeg=data.getvalue(), meta={"masks":capture.fields,"entries":after})
-        return screen_for_provider(frame,{win.exe},capture.bound(),
-            lambda f,w: window_ticket(w)==ticket and wu.input_desktop().lower()=="default")
+        frame = SimpleNamespace(meta={"masks": capture.fields, "entries": after})
+        covers, region = screen_redactions(
+            frame, {win.exe}, capture.bound(),
+            lambda _, w: window_ticket(w) == ticket and wu.input_desktop().lower() == "default",
+        )
+        if covers:
+            paint_redactions(image, covers, region)
+        return encode_jpeg(image, quality=90 if covers else 88)
     except (OSError, ValueError, TimeoutError):
         raise CloudError("Cannot safely capture this window. Keep it open and visible, then try again.") from None
 
@@ -110,6 +112,12 @@ def screen_for_provider(frame, apps, foreground, consistent):
     """Fail before network I/O if the frame lost its approved application scope.
 
     One secret on screen no longer refuses the whole window: it is painted black first."""
+    covers, region = screen_redactions(frame, apps, foreground, consistent)
+    return blackout(frame.jpeg, covers, region) if covers else frame.jpeg
+
+
+def screen_redactions(frame, apps, foreground, consistent):
+    """Check the capture scope and return pixel masks in screen coordinates."""
     if (not frame or not foreground or foreground.exe not in apps or
             not consistent(frame, foreground)):
         raise CloudError("Sharing paused because the active window is protected, stale or outside the approved apps.", "window_scope")
@@ -117,15 +125,14 @@ def screen_for_provider(frame, apps, foreground, consistent):
     # Do not transmit a frame at all when a detected mask intersects this window.
     l, t, r, b = foreground.rect
     if any(l < x+w and x < r and t < y+h and y < b for x, y, w, h in frame.meta.get("masks", ())):
-        raise CloudError("Freefall blocked a window containing a detected protected field.", "protected_field")
+        raise CloudError("Xenode Ease blocked a window containing a detected protected field.", "protected_field")
     covers = hidden(frame.meta.get("entries", ()))
     if any(c is None or c[2] * c[3] > .6 * (r - l) * (b - t) for c in covers):
-        raise CloudError("Freefall blocked a window containing potentially sensitive control text.", "sensitive_text")
+        raise CloudError("Xenode Ease blocked a window containing potentially sensitive control text.", "sensitive_text")
     covers += codes(frame.meta.get("entries", ()))
-    if not covers:
-        return frame.jpeg
     d = getattr(frame, "display", None)
-    return blackout(frame.jpeg, covers, (d.x, d.y, d.x + d.width_pt, d.y + d.height_pt) if d else (l, t, r, b))
+    region = (d.x, d.y, d.x + d.width_pt, d.y + d.height_pt) if d else (l, t, r, b)
+    return covers, region
 
 
 _NAMES = (r"password|passcode|passphrase|\w*passwor(?:t|te|ts|tes)|\w*kennw[oö]rt\w*|mots? de passe|contrase[nñ]as?|"
@@ -266,15 +273,25 @@ def hidden(entries, words=True):
 def blackout(jpeg, covers, region):
     """Paint screen rectangles black in a picture of `region`."""
     import io
-    from PIL import Image, ImageDraw
+    from PIL import Image
     image = Image.open(io.BytesIO(jpeg)).convert("RGB")
+    paint_redactions(image, covers, region)
+    return encode_jpeg(image, quality=90)
+
+
+def paint_redactions(image, covers, region):
+    from PIL import ImageDraw
     left, top, right, bottom = region
     sx, sy = image.width / (right - left), image.height / (bottom - top)
     canvas = ImageDraw.Draw(image)
     for x, y, w, h in covers:
         canvas.rectangle(((x - left) * sx - 2, (y - top) * sy - 2, (x - left + w) * sx + 2, (y - top + h) * sy + 2), fill="black")
+
+
+def encode_jpeg(image, *, quality):
+    import io
     data = io.BytesIO()
-    image.save(data, format="JPEG", quality=90)
+    image.save(data, format="JPEG", quality=quality)
     return data.getvalue()
 
 

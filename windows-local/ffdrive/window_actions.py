@@ -1,4 +1,4 @@
-"""Application-independent desktop control for Freefall on Windows.
+"""Application-independent desktop control for Xenode Ease on Windows.
 
 One layer for every app instead of per-app commands:
 
@@ -25,18 +25,17 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from pathlib import Path
 
 from . import launcher as L
 from . import winutil as wu
 
-ROOT = Path(__file__).resolve().parent.parent
+from xenode_paths import ROOT
 STATE_FILE = ROOT / "logs" / "desktop-state.json"
 user32 = wu.user32
 
 SKIP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow",
                 "Windows.UI.Core.CoreWindow", "TopLevelWindowForOverflowXamlIsland", "XamlExplorerHostIslandWindow"}
-OWN_EXES = {"python.exe", "pythonw.exe", "freefall.exe"}      # a document may be called "Freefall ideas"
+OWN_EXES = {"python.exe", "pythonw.exe", "freefall.exe"}      # a document may be called "Xenode Ease ideas"
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
 WM_CLOSE = 0x0010
 SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
@@ -83,7 +82,7 @@ def app_windows(ui_pid: int = 0) -> list[wu.Window]:
     """Real application windows, the one that is used first, then in Z order. Minimised ones included; never ours."""
     found = [w for w in wu.top_windows()
              if w.cls not in SKIP_CLASSES and (not ui_pid or w.pid != ui_pid) and w.exe
-             and not (w.exe in OWN_EXES and w.title.lower().startswith("freefall"))]
+             and not (w.exe in OWN_EXES and w.title.lower().startswith(("xenode ease", "freefall")))]
     if len(found) > 1:                          # a video that always stays on top is not in use
         front = user32.GetForegroundWindow()
         owner = front and user32.GetAncestor(front, 3)      # a dialog belongs to its window
@@ -818,7 +817,7 @@ def continuation(text: str, router_parse=None) -> tuple[list | None, str]:
     return items, clean(answer)
 
 
-# ---- the ways out of a window that is closed to Freefall
+# ---- the ways out of a window that is closed to Xenode Ease
 def local(text: str) -> bool:
     """A command that Windows carries out alone, without the model and without a look at the page."""
     from . import router
@@ -926,7 +925,7 @@ class Runner:
         if self.stopped():
             raise Stop()
         if wu.input_desktop().lower() != "default":
-            raise RuntimeError("Windows is showing a secure screen (UAC or lock); Freefall does not act there.")
+            raise RuntimeError("Windows is showing a secure screen (UAC or lock); Xenode Ease does not act there.")
 
     def _refuse(self, w: wu.Window, kind: str) -> str | None:
         if self.strict and wu.AUTH_TITLE.search(w.title):

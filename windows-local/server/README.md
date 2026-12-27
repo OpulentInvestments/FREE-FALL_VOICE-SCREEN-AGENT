@@ -1,11 +1,11 @@
-# The ear of Freefall on a server
+# The ear of Xenode Ease on a server
 
-Freefall can understand speech without a speech model on the PC. The PC sends the sound of somebody who talks, this server sends back the words.
+Xenode Ease can understand speech without a speech model on the PC. The PC sends the sound of somebody who talks, this server sends back the words.
 Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat: English and 26 languages of India.
 
 **What goes there:** the sound of a phrase, while it is said, over an encrypted connection. Nothing is kept: no sound, no words, no log of either.
-**What never does:** passwords and codes that Freefall asks for, what is said while it sleeps (unless it sounds like its name), and the names on the screen.
-Somebody who says “my password is …” without being asked has already sent that sentence when Freefall understands what it is.
+**What never does:** passwords and codes that Xenode Ease asks for, what is said while it sleeps (unless it sounds like its name), and the names on the screen.
+Somebody who says “my password is …” without being asked has already sent that sentence when Xenode Ease understands what it is.
 
 ## What it needs
 

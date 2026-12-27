@@ -1,7 +1,7 @@
-"""While Freefall works, the pointer of Windows looks like the one of the agent. Afterwards Windows loads its own again.
+"""While Xenode Ease works, the pointer of Windows looks like the one of the agent. Afterwards Windows loads its own again.
 
 Nothing is written down for good: a restart, `undress`, or signing in again always brings the usual pointers back. The process that watches
-Freefall calls `undress` as well when Freefall ends, whatever the reason.
+Xenode Ease calls `undress` as well when Xenode Ease ends, whatever the reason.
 """
 import ctypes as c
 from ctypes import wintypes as w

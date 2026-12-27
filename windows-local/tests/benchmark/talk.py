@@ -258,7 +258,7 @@ class Talk:
     def __init__(self, place, show=print, dry=False):
         """`dry`: nothing touches the desktop and nothing is shown. Each task only reports that it is done."""
         from unittest.mock import patch
-        ui = runpy.run_path(str(ROOT / "FreefallDesk.pyw"))
+        ui = runpy.run_path(str(ROOT / "ffdesk" / "main.py"))
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon
         from ffdesk import continuous
         self.app = QApplication.instance() or QApplication([])

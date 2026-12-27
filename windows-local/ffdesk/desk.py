@@ -1,4 +1,4 @@
-"""Freefall as the user meets it. There is no window: what it does shows in the blossom and its pill, what it says in the captions,
+"""Xenode Ease as the user meets it. There is no window: what it does shows in the blossom and its pill, what it says in the captions,
 and what is typed goes into the black field. Only the settings and the welcome are windows, and only while they are open.
 """
 import time
@@ -28,6 +28,8 @@ class Desk(Runtime):
         self.asked_again = False
         self.answer, self.result, self.active_task, self.last_mode, self.shown = "", None, "", None, None
         self.logs = deque(maxlen=500)
+        from .update_ui import Updates
+        self.updates = Updates(self)
         self.menu = QMenu()
         self.menu.aboutToShow.connect(self.fill_menu)
         self.timer = QTimer(self, interval=500, timeout=self.tick)
@@ -47,10 +49,13 @@ class Desk(Runtime):
         from .kit import face
         menu, on = self.menu, self.listener.wanted or self.listener.active
         menu.setFont(face())
+        from .update import ready
         menu.clear()
+        version = ready()
         for line in (("Type something\tCtrl+Alt+F", self.type_something), ("Stop listening" if on else "Listen", self.toggle_microphone), None,
-                     ("Show Freefall" if self.pill.away else "Hide Freefall", lambda: self.pill.put_away(not self.pill.away)), ("Settings", self.open_settings), None,
-                     *([("Stop the task", self.stop_task)] if self.task or self.plan.busy else []), ("Quit Freefall", self.quit)):
+                     ("Show Xenode Ease" if self.pill.away else "Hide Xenode Ease", lambda: self.pill.put_away(not self.pill.away)), ("Settings", self.open_settings), None,
+                     *([(f"Install Xenode Ease {version}", self.updates.install)] if version else [("Check for updates", self.updates.start)]), None,
+                     *([("Stop the task", self.stop_task)] if self.task or self.plan.busy else []), ("Quit Xenode Ease", self.quit)):
             menu.addAction(line[0], lambda then=line[1]: then()) if line else menu.addSeparator()
 
     def type_something(self):
@@ -153,7 +158,7 @@ class Desk(Runtime):
         """An answer that no plan has told yet is shown once."""
         if self.result is not self.shown:
             self.shown = self.result
-            if self.result and self.result[0] != "Freefall" and "host" not in self.plan.parts:
+            if self.result and self.result[0] != "Xenode Ease" and "host" not in self.plan.parts:
                 self.handsfree.panel.present(str(self.result[1]), True)
         self.pill.arrange()
 
@@ -295,7 +300,7 @@ class Desk(Runtime):
             if status == "asked":
                 # A request to repeat unclear speech has no task to continue.
                 self.pending_q = (self.last_task, answer, time.monotonic()) if e.get("routed") != "clarify" else None
-                self.result = ("Freefall asks", answer)
+                self.result = ("Xenode Ease asks", answer)
             else:
                 self.result = (dict(done="Done", unverified="Not verified", stopped="Stopped", blocked="Blocked").get(status, "What happened"), answer + ("\n\n" + e["draft"] if status == "done" and e.get("draft") else ""))
             self.render()

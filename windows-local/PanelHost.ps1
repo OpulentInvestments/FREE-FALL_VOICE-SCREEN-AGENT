@@ -21,7 +21,7 @@ function Stop-LocalStack {
    }
  }
 }
-if($Stop){ Write-Output 'Use Stop services in the owning Freefall tray session.'; return }
+if($Stop){ Write-Output 'Use Stop services in the owning Xenode Ease tray session.'; return }
 function Assert-Running {
  if($end.IsCompleted){throw 'Panel disconnected'}
 }

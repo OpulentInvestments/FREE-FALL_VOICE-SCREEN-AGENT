@@ -1,7 +1,6 @@
-"""What the windows of Freefall have in common: they can be read out, answered and closed by voice."""
+"""What the windows of Xenode Ease have in common: they can be read out, answered and closed by voice."""
 import re
 import time
-from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QIcon, QPainter, QPixmap
@@ -10,7 +9,7 @@ from PySide6.QtWidgets import QAbstractButton, QLabel, QListWidget, QPlainTextEd
 from ffdrive.intent import act, named
 from ffdrive.mind import agreed, bare, refused
 
-ROOT = Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT as ROOT
 
 
 def icon(t):
@@ -42,7 +41,7 @@ def verdict(key, wanted=""):
 
 
 class Voiced:
-    """A window of Freefall that says what it is about, and can be read out, answered and closed by voice."""
+    """A window of Xenode Ease that says what it is about, and can be read out, answered and closed by voice."""
     needs = ""          # what a yes has to name here, like "allow". Else the text of the main button decides
     since = 0.0
 

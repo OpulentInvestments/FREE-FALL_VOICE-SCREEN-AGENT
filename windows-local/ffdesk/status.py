@@ -1,7 +1,7 @@
-"""The blossom at the top of the screen with its pill: what Freefall is doing right now, in a word or two. It is all that there is of Freefall.
+"""The blossom at the top of the screen with its pill: what Xenode Ease is doing right now, in a word or two. It is all that there is of Xenode Ease.
 
 A click on it opens the black field to type in, see field.py, and the round button stops. When nobody listens the black field stands there
-instead of the pill. While Freefall works with the mouse, no click lands on any of this but on that button.
+instead of the pill. While Xenode Ease works with the mouse, no click lands on any of this but on that button.
 """
 import math
 import os
@@ -214,7 +214,7 @@ class Status(QWidget):
         return bool(self.field.shape) and not (d.listener.active or d.task or d.plan.busy)
 
     def arrange(self):
-        """The pill while Freefall listens or works, two buttons for a question that wants a yes or no, and else the black field."""
+        """The pill while Xenode Ease listens or works, two buttons for a question that wants a yes or no, and else the black field."""
         d, field = self.desk, self.field
         if d.closing or d.preview:
             return
@@ -255,7 +255,7 @@ class Status(QWidget):
         self.arrange()
 
     def veil(self):
-        """While a film or a game fills the screen and nobody listens, nothing of Freefall lies over it."""
+        """While a film or a game fills the screen and nobody listens, nothing of Xenode Ease lies over it."""
         d = self.desk
         full = not (d.listener.wanted or d.task or d.plan.busy or self.field.shape in ("open", "ask")) and self.filled()
         if full != self.full:

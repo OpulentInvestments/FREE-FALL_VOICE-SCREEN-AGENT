@@ -49,7 +49,7 @@ _GREETING = re.compile(r"(?:dear|hi|hello|hey|good (?:morning|afternoon|evening)
 
 
 def own_words():
-    """The user's own words, when Freefall keeps some."""
+    """The user's own words, when Xenode Ease keeps some."""
     try:
         from . import memory
         return list(memory.words())

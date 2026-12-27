@@ -13,7 +13,7 @@ from difflib import SequenceMatcher
 from . import tongues
 from .intent import sensitive, strong
 
-GUIDE = """You are Freefall, a voice assistant that controls this Windows PC for its user. Turn what the user just said into steps.
+GUIDE = """You are Xenode Ease, a voice assistant that controls this Windows PC for its user. Turn what the user just said into steps.
 Reply only with lines from this list, one step per line, in the order to do them:
 
 app NAME = open an app or bring it to the front
@@ -86,7 +86,7 @@ TALK = {"say", "ask"}
 FLOW = {"drop", "first", "wait", "none"}
 FREE = {"app", "site", "search", "play", "wiki", "web", "read", "note", "write", "add", "click", "type", "do", "say", "ask"}
 KINDS = FREE | FLOW | {"press", "scroll", "window", "tab", "volume", "media"}
-# Steps that only a listener inside Freefall asks for. They are in no list above, so a model cannot write them.
+# Steps that only a listener inside Xenode Ease asks for. They are in no list above, so a model cannot write them.
 LOCAL = dict(point="pointer", drag="pointer", roll="pointer", dictate="dictate", edit="dictate", login="vault", secret="vault")
 CHOICES = {
     "scroll": {"up", "down", "top", "bottom"},
@@ -101,7 +101,7 @@ MARKS = {"plus", "minus", "comma", "period", "slash", "backslash", "semicolon", 
 KEYS = {"enter", "escape", "tab", "space", "backspace", "delete", "insert", "up", "down", "left", "right", "home", "end",
         "pageup", "pagedown", "menu", *(f"f{n}" for n in range(1, 13)), *(f"numpad{n}" for n in (*range(10), "plus", "minus", "period", "slash", "multiply", "enter"))}
 # Only the user's own words may press these: something could be lost. Nobody may press the last ones: they open a
-# command line, lock the PC, where no voice is heard, or belong to Freefall itself.
+# command line, lock the PC, where no voice is heard, or belong to Xenode Ease itself.
 CAREFUL = re.compile(r"(?:ctrl\+(?:shift\+)?(?:w|q|f4)|alt\+f4|(?:ctrl\+)?shift\+delete|win\+(?!(?:shift\+)?(?:up|down|left|right)$|(?:tab|d|e|i|a|n|m|s|v|period|plus|minus|home|shift\+s)$).*)")
 NEVER = re.compile(r"win\+(?:.*\+)?[rxl]|.*ctrl\+alt\+(?:delete|[xfj]).*|win\+ctrl\+.*")
 _KEY_NAMES = {"return": "enter", "esc": "escape", "control": "ctrl", "del": "delete", "spacebar": "space", "space bar": "space", "windows": "win", "option": "alt",

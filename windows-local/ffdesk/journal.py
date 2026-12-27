@@ -1,4 +1,4 @@
-"""The log of what Freefall does, in plain lines, so that mistakes can be found afterwards: what the user said, which window was in front, what the model
+"""The log of what Xenode Ease does, in plain lines, so that mistakes can be found afterwards: what the user said, which window was in front, what the model
 answered and how long it thought, what came of every line, and how it ended.
 
 There is one file for each day, in logs/activity. It stays on this PC. Every line goes through `safe` first: a password or a code is never in it, also when
@@ -83,17 +83,17 @@ class Journal:
         return self.live and s.get("activity_log", True) is not False and not s.get("private")
 
     def begin(self):
-        """Freefall has started."""
+        """Xenode Ease has started."""
         from ffdrive import memory
         s, gone = self.d.s, memory.tidy()
         self.live = True
         provider = s.get("cloud_provider") or "local"
-        self.write("START", "", f"Freefall · {provider} · {(s.get('cloud_models') or {}).get(provider, '')} · ear: {tongues.LANGUAGES[tongues.code(s.get('speech'))][0]} · agent: {s.get('agent', 'codex')}")
+        self.write("START", "", f"Xenode Ease · {provider} · {(s.get('cloud_models') or {}).get(provider, '')} · ear: {tongues.LANGUAGES[tongues.code(s.get('speech'))][0]} · agent: {s.get('agent', 'codex')}")
         if gone:
             self.write("NOTED", "", "a note about the language of messages is out of the memory: that is a setting now")
 
     def write(self, kind, text="", about=""):
-        """`about`: what Freefall itself puts before the text, such as times and numbers."""
+        """`about`: what Xenode Ease itself puts before the text, such as times and numbers."""
         if not self.on:
             return
         if time.monotonic() < self.hush and kind in ("MODEL", "DID"):
@@ -115,12 +115,12 @@ class Journal:
 
     # ---- what happens
     def heard(self, text, spoken=True, by=""):
-        """`by`: the part of Freefall that took it. Of what is dictated only the number of words is noted."""
+        """`by`: the part of Xenode Ease that took it. Of what is dictated only the number of words is noted."""
         kind, now = "HEARD" if spoken else "TYPED", time.monotonic()
         if by == "Dictation":
             return self.write(kind, "", f"({len(text.split())} words, for the text that is being written)")
         if text == self.last[0] and now - self.last[1] < 1:
-            return                      # one part of Freefall has passed it on to the next
+            return                      # one part of Xenode Ease has passed it on to the next
         self.last = text, now
         music = spoken and getattr(getattr(getattr(self.d, "listener", None), "mic", None), "cleaning", False) is True      # what is heard then may come from the loudspeaker
         self.write(kind, text, (f"({by}) " if by else "") + ("(with sound) " if music else ""))

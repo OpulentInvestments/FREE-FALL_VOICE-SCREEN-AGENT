@@ -1,4 +1,4 @@
-"""The ear of Freefall on a server: sound comes in, the raw words go out. The PC needs no speech model then.
+"""The ear of Xenode Ease on a server: sound comes in, the raw words go out. The PC needs no speech model then.
 
 Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat, run by transcribe.cpp on the processor.
 
@@ -35,7 +35,7 @@ STALE = 20.0            # seconds after which nobody waits for an answer any mor
 PEEK = 2
 UNSURE = 2              # the last words of half a sentence that may still change
 REPORT = 600            # seconds between two lines in the log: only how many and how fast
-ABOUT = "The ear of Freefall. Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat.\n"
+ABOUT = "The ear of Xenode Ease. Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat.\n"
 
 
 def _loud(byte):

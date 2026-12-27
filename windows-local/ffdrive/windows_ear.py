@@ -1,6 +1,6 @@
 """The ear that Windows brings along, for a PC without a speech model: only for what must not go to the server, or when that cannot be reached.
 
-It knows a few words, not a language: the name of Freefall, “stop”, and letters, digits and signs for a password. Nothing is downloaded, and no sound leaves the PC.
+It knows a few words, not a language: the name of Xenode Ease, “stop”, and letters, digits and signs for a password. Nothing is downloaded, and no sound leaves the PC.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def one_of(*words):
 
 def rules():
     """What it listens for, as rules for the recogniser: {kind: [rule]}"""
-    names = [name.casefold() for name in dict.fromkeys((called.FREEFALL, called.name)) if name]
+    names = [name.casefold() for name in dict.fromkeys((called.APP_NAME, called.FREEFALL, called.name)) if name]
     call = f"<item repeat='0-1'>{one_of('hey', 'hi', 'hello', 'okay')}</item>{one_of(*names)}"
     return dict(call=[call, call + "<ruleref special='GARBAGE'/>", one_of("wake up", *sorted(one for one in STOP if one.isascii()))],
                 spell=[f"<item repeat='1-'>{one_of(*NATO, *DIGITS, *SIGNS, 'capital', 'double', 'done')}</item>", one_of(*SAY)])     # one flat loop: it follows that much better than a nested one

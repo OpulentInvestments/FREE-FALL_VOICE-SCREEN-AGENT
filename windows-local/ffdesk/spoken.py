@@ -39,7 +39,7 @@ def words(text):
 
 
 def without_echo(heard, said):
-    """What the user said, when the microphone also heard Freefall talk. "" when it was only Freefall."""
+    """What the user said, when the microphone also heard Xenode Ease talk. "" when it was only Xenode Ease."""
     spoken = words(said)
     marks = [m for m in re.finditer(r"[^\W_]+(?:['’][^\W_]+)*", heard)]
     mine = [words(m[0])[0] for m in marks]
@@ -72,7 +72,7 @@ def without_echo(heard, said):
 
 
 def interrupts(heard, said):
-    """Whether the words of a phrase so far show that somebody talks into what Freefall says. Its own voice may be misheard, and the last word cut off."""
+    """Whether the words of a phrase so far show that somebody talks into what Xenode Ease says. Its own voice may be misheard, and the last word cut off."""
     own = {word[:3] for word in words(said)}
     left = [word for word in words(without_echo(heard, said)) if word[:3] not in own]
     return len(left) > 1 or any(word in ("stop", "wait", "cancel", "pause", "no", "yes") for word in left)
@@ -117,7 +117,7 @@ class Spoken:
 
     @property
     def busy(self):
-        """True while Freefall is talking."""
+        """True while Xenode Ease is talking."""
         try:
             return bool(self.voice) and self.until > 0 and self._call(WAIT, (ctypes.c_ulong,), 0) != 0
         except OSError:

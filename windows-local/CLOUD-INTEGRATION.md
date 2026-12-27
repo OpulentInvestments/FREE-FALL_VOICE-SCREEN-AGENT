@@ -1,10 +1,10 @@
 # Cloud integration
 
-Cloud Drive uses Freefall's existing Windows planning loop. The provider receives the current task, redacted foreground-window image, control labels and the outcome of prior steps in the task. It responds using the same command language consumed by the local executor. App scope, foreground identity, control geometry, stale-frame checks, takeover and Stop still govern dispatch. Local UI Automation and other deterministic Windows evidence remain the primary way to verify completion.
+Cloud Drive uses Xenode Ease's existing Windows planning loop. The provider receives the current task, redacted foreground-window image, control labels and the outcome of prior steps in the task. It responds using the same command language consumed by the local executor. App scope, foreground identity, control geometry, stale-frame checks, takeover and Stop still govern dispatch. Local UI Automation and other deterministic Windows evidence remain the primary way to verify completion.
 
 Cloud mode does not load the local vision or speech models. View supports cloud text answers, one optional window image, and Gemini Live continuous listening or push-to-talk. Drive adds the shared multi-step desktop execution path. Hybrid retains local Drive. Background is outside the Cloud Drive implementation.
 
-With review enabled, Freefall displays the apps in scope before sending a request. Direct Gemini mode uses the submitted command as approval to share the foreground app and named task apps. Unexpected foreground apps, protected fields and stale captures stop cloud inference. Cross-app tasks should name their apps. Visible documents can appear in an approved screenshot. Freefall does not attach source files or earlier conversation history.
+With review enabled, Xenode Ease displays the apps in scope before sending a request. Direct Gemini mode uses the submitted command as approval to share the foreground app and named task apps. Unexpected foreground apps, protected fields and stale captures stop cloud inference. Cross-app tasks should name their apps. Visible documents can appear in an approved screenshot. Xenode Ease does not attach source files or earlier conversation history.
 
 Cloud Drive supports Gemini and the existing OpenAI Responses, Claude Messages and compatible vision adapters. Select a model that accepts image input. Cohere and Perplexity currently retain text-only View support. Cloud requests use provider API keys in Windows Credential Manager. A provider response never executes outside the Windows command parser and guarded executor.
 
@@ -20,7 +20,7 @@ In Gemini Cloud mode, **Settings → Privacy → Send tasks directly to Gemini**
 
 ## Image strategy
 
-[Gemini Helium](https://aistudio.google.com/docs/models/gemini-helium) handles Drive. As in Google's [computer use loop](https://aistudio.google.com/docs/computer-use), the planner sees discrete screenshots. Freefall uses its own action syntax to share the local executor and benchmark checks. A screenshot is tied to a specific observation and control table. The executor checks for stale targets before input. A fresh frame follows each action. [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1) supports streaming video, but Freefall streams audio to Live and sends task screenshots to the selected planner. No idle video stream runs.
+[Gemini Helium](https://aistudio.google.com/docs/models/gemini-helium) handles Drive. As in Google's [computer use loop](https://aistudio.google.com/docs/computer-use), the planner sees discrete screenshots. Xenode Ease uses its own action syntax to share the local executor and benchmark checks. A screenshot is tied to a specific observation and control table. The executor checks for stale targets before input. A fresh frame follows each action. [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1) supports streaming video, but Xenode Ease streams audio to Live and sends task screenshots to the selected planner. No idle video stream runs.
 
 View's **+ Window** attaches one window to the next submitted typed question. The worker checks window identity, title, position, protected controls and masks, then renders only that HWND. It never falls back to a desktop screenshot.
 

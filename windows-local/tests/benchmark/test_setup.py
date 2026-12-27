@@ -378,7 +378,7 @@ class SignIn(Case):
         before = dict(self.registry.values)
         with patch.object(signin, "cameras", return_value=0):
             found = dict(signin.check())
-        self.assertEqual((found["Voice Access before sign-in"], found["face"], found["Freefall after sign-in"]), ("on", "off", "off"))
+        self.assertEqual((found["Voice Access before sign-in"], found["face"], found["Xenode Ease after sign-in"]), ("on", "off", "off"))
         self.assertEqual(self.registry.values, before)
 
     def test_what_nobody_can_read_is_not_guessed(self):
@@ -387,12 +387,12 @@ class SignIn(Case):
 
     def test_a_start_that_windows_switched_off_is_off(self):
         settings.startup(True)
-        self.assertEqual(dict(signin.check())["Freefall after sign-in"], "on")
+        self.assertEqual(dict(signin.check())["Xenode Ease after sign-in"], "on")
         self.registry.values["user", r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "FreefallDesk"] = b"\3" + bytes(11)
-        self.assertEqual(dict(signin.check())["Freefall after sign-in"], "off")
+        self.assertEqual(dict(signin.check())["Xenode Ease after sign-in"], "off")
 
     def test_the_page_is_opened_after_a_yes(self):
-        with patch.object(signin, "check", return_value=[("Voice Access before sign-in", "off"), ("face", "off"), ("PIN", "can't tell"), ("Freefall after sign-in", "on")]), \
+        with patch.object(signin, "check", return_value=[("Voice Access before sign-in", "off"), ("face", "off"), ("PIN", "can't tell"), ("Xenode Ease after sign-in", "on")]), \
                 patch.object(signin.os, "startfile", create=True) as opened:
             said = self.hear("Check my sign-in.")
             self.assertIn("can't tell", said)

@@ -15,13 +15,12 @@ import os
 import re
 import sys
 import unicodedata
-from pathlib import Path
 
 from . import launcher, tongues
 from .numerals import addresses, numerals
 from .qwen_ear import _FRAME, _nearly, _plain, _same, _with, alike, own_words
 
-ROOT = Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT
 RATE = 16000
 LONGEST = 28            # seconds: it was trained with at most 30
 SURE = .9               # what is told for words, as it does not say it itself

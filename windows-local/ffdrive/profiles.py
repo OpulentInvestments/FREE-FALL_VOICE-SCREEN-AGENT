@@ -1,8 +1,7 @@
 """Shared with the PowerShell launcher. No desktop dependencies."""
-from pathlib import Path
 import json
 
-ROOT = Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT
 PROFILES = json.loads((ROOT/'profiles.json').read_text('utf8'))
 IDS = tuple(PROFILES)
 MATE = 'ui-mate-9b'

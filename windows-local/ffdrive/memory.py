@@ -1,4 +1,4 @@
-"""What Freefall keeps for good: what the user told it (facts), what it has noticed by itself (learned), own commands and own words. In plain files of this
+"""What Xenode Ease keeps for good: what the user told it (facts), what it has noticed by itself (learned), own commands and own words. In plain files of this
 Windows user, to be read, changed and emptied in the settings and by voice.
 
 Facts go to the model with each request (`known`), so that it knows whom it works for. Secrets are refused, because the files are not encrypted.

@@ -27,7 +27,7 @@ from ffdrive.openline import OpenLine
 from . import codex
 from .watch import record
 
-# After a run of phrases that were not for Freefall, only something that sounds like a request is looked at.
+# After a run of phrases that were not for Xenode Ease, only something that sounds like a request is looked at.
 class Either:
     """A request in English, or in another language."""
 
@@ -48,7 +48,7 @@ CHANGE = re.compile(r"\b(?:no|not|stop|cancel|forget|never ?mind|instead|leave|d
 OTHER = re.compile(r"(?:the (?:one|other|first|second|third|\w+ one)\b|the (?:last|next)$|to (?!do\b|be\b)\w|for (?!sure\b|now\b|example\b|instance\b|real\b|certain\b)\w|i mean(?:t)?\b|(?:someone|somebody) else\b|another\b|other\b|wrong\b|(?:not|its not|thats not) (?:that|this|him|her|them|to|the)\b)")
 WHAT = re.compile(r"\b(?:what|who|whom|which|read|repeat|again|say)\b")
 NAMED = re.compile(r"\W*(?:(?:please|now|and|then) )*(?:click|press|tap|select|choose|hit|push)\b", re.I)          # “click Save”: with one Save on the screen nobody has to think
-# “Clear the screen” is about what Freefall has drawn on it, when there is something
+# “Clear the screen” is about what Xenode Ease has drawn on it, when there is something
 WIPE = re.compile(r"(?:clear|erase|remove|wipe|hide|delete|take away|clean)(?: up| off)? (?:(?:all|the|your|these|those|my|everything|of) )*(?:screen|drawings?|sketch(?:es)?|annotations?|overlay|what you (?:drew|wrote|have drawn|have written)|everything you (?:drew|wrote)|everything (?:from|on) the screen)(?: (?:from|on) the screen)?$")
 OUTSIDE = {"note", "add", "type", "press"}      # typing steps with their own small task
 INSTANT = {"volume", "media"}
@@ -161,7 +161,7 @@ class Model:
             return self.counted(self.question(guide, text, use, jpeg, effort, hands, part, history))
         except CloudError as error:
             if error.http in (400, 404) and error.code != "provider_blocked" and self.tool(hands):
-                self.plain = True       # it goes on without that tool, until Freefall is started again
+                self.plain = True       # it goes on without that tool, until Xenode Ease is started again
             elif error.http == 401 and self.settings()[0] == "foundry":
                 from ffdrive.foundry import forget
                 forget()
@@ -234,7 +234,7 @@ class Model:
 
 
 def front_window(own):
-    """The window the user works in, never Freefall's own."""
+    """The window the user works in, never Xenode Ease's own."""
     from ffdrive import window_actions as WA
     return next(iter(WA.app_windows(own)), None)
 
@@ -316,7 +316,7 @@ class Plan(QObject):
         self.noisy = False                  # this PC made a sound itself when the voice began
         self.heard = 0.0, ""                # when something was heard last, and what: kept here for 30 s, never sent or written down
         self.landed.connect(lambda then, result, error: then(result, error))
-        self.permitted = []         # windows and programs that the user has opened to Freefall with a yes. Until it is closed
+        self.permitted = []         # windows and programs that the user has opened to Xenode Ease with a yes. Until it is closed
         self.sighted = {}           # windows whose picture a task asked for, such as a game, and when. For some minutes the next one gets it at once
         self.clock = QTimer(self, singleShot=True, timeout=self.advance)
         self.spoke, self.sign, self.began, self.mused = 0.0, "", 0.0, 0     # when something was said last, and the last sign of life
@@ -551,11 +551,11 @@ class Plan(QObject):
         self.job(work, lambda said, error: self.show(said if not error else str(error) if isinstance(error, OSError) else "That did not work."))
 
     def heeded(self, ok):
-        """Whether what was said while a task ran was meant for Freefall at all."""
+        """Whether what was said while a task ran was meant for Xenode Ease at all."""
         self.ignored = 0 if ok else self.ignored + 1
 
     def idle(self):
-        """Nothing runs, is planned or asked, and Freefall does not speak. A song that has only an advertisement before it counts as playing."""
+        """Nothing runs, is planned or asked, and Xenode Ease does not speak. A song that has only an advertisement before it counts as playing."""
         return not (self.active and not self.active.free or self.todo or self.thinking or self.unplanned or self.waiting() or self.asked or self.hold or self.d.task and not (self.active and self.active.free)
                     or self.d.pending_q or self.d.confirmation or self.d.listener.voice.busy)
 
@@ -904,7 +904,7 @@ class Plan(QObject):
                 self.d.stop_task(voice=True)
 
     def local(self, kind, label, then=None, first=True, **order):
-        """One step that a listener of Freefall asks for. `label` is all that is shown, kept or told to the model: never put
+        """One step that a listener of Xenode Ease asks for. `label` is all that is shown, kept or told to the model: never put
         typed text, words of a page or a secret into it. `then(outcome)` is called at the end, not after “stop”."""
         self.extend([Step(kind, order=order, then=then)], label, first=first)
 
@@ -1022,11 +1022,11 @@ class Plan(QObject):
 
     # ---- telling the user
     def tell(self, text, limit=170):
-        """Shown, and spoken when the user is talking to Freefall."""
+        """Shown, and spoken when the user is talking to Xenode Ease."""
         self.told, self.spoke = text, time.monotonic()
         d = self.d
         d.journal.write("SAYS", text)
-        d.result = ("Freefall", text)
+        d.result = ("Xenode Ease", text)
         d.handsfree.panel.present(text, True)
         if d.listener.active:           # heard only when the voice is on
             d.listener.voice.say("It is on the screen." if d.s.get("quiet") and d.s.get("voice_replies") and len(text) > 60 else text, limit)
@@ -1069,7 +1069,7 @@ class Plan(QObject):
             try:
                 self.landed.emit(then, result, error)
             except RuntimeError:
-                pass            # Freefall was closed meanwhile
+                pass            # Xenode Ease was closed meanwhile
         threading.Thread(target=run, daemon=True).start()
 
     GUIDES = {"see": listed.SEE, "act": listed.GUIDE, "check": listed.REVIEW, "scope": listed.SCOPE, "wish": listed.WISH, "explain": listed.EXPLAIN, "read": research.DIGEST, "page": research.PAGE, "board": chessboard.READ}
@@ -1259,7 +1259,7 @@ class Plan(QObject):
             self.failed(step, summary, final=status == "blocked")
 
     def unmeant(self, step, more):
-        """These words were not for Freefall, or only half a sentence."""
+        """These words were not for Xenode Ease, or only half a sentence."""
         self.active, step.state, self.told, self.d.result = None, "skipped", self.told or " ", None
         if more:
             self.half, self.more = step.arg.partition("\n")[0], time.monotonic()

@@ -10,7 +10,7 @@ import ssl
 import threading
 import time
 import uuid
-from pathlib import Path
+from xenode_paths import ROOT
 from ctypes import wintypes as w
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -47,7 +47,7 @@ class Provider:
 
 
 class Providers(dict):
-    """All that Freefall knows, and those that the user has added: “custom-1”. Each of these talks like OpenAI, at an address of its own."""
+    """All that Xenode Ease knows, and those that the user has added: “custom-1”. Each of these talks like OpenAI, at an address of its own."""
     OWN = re.compile(r"custom-\d{1,3}")
 
     def __missing__(self, code):
@@ -203,7 +203,7 @@ class Credential(ctypes.Structure):
     ]
 
 
-KEYS = Path(__file__).resolve().parents[1] / ".env.local"       # never part of the source
+KEYS = ROOT / ".env.local"       # never part of the source
 
 
 def key_in_file(provider):
@@ -878,7 +878,7 @@ def valid_model(model):
 def catalog_path(provider):
     if provider not in PROVIDERS:
         raise CloudError("Unknown provider.")
-    return Path(__file__).resolve().parents[1] / "logs" / f"cloud-catalog-{provider}.json"
+    return ROOT / "logs" / f"cloud-catalog-{provider}.json"
 
 
 def read_catalog(provider, base):

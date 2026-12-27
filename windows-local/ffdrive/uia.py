@@ -104,7 +104,7 @@ def session(hwnd):
         iid = uuid.UUID("34723aff-0c9d-49d0-9896-7ab52df8cd8a").bytes_le
         if ole.CoCreateInstance(cls,None,1,iid,c.byref(engine)):
             raise OSError("UI Automation unavailable")
-        # AutoSetFocus off: to get the focus Windows presses an invisible key itself, and Freefall would take that for the user's hand.
+        # AutoSetFocus off: to get the focus Windows presses an invisible key itself, and Xenode Ease would take that for the user's hand.
         call(engine,59,(I,),0)
         call(engine,61,(c.c_uint32,),1000)      # ConnectionTimeout
         call(engine,63,(c.c_uint32,),ANSWER)    # TransactionTimeout

@@ -150,7 +150,7 @@ def closed_app(name: str) -> str:
 
 
 def allow(name: str) -> None:
-    """The user has said yes to it. That lasts until Freefall is closed."""
+    """The user has said yes to it. That lasts until Xenode Ease is closed."""
     if found := closed_app(name):
         _allowed.add(found)
 

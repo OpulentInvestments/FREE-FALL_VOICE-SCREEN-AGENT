@@ -1,8 +1,8 @@
-# Freefall Windows test results · 24 December 2026
+# Xenode Ease Windows test results · 24 December 2026
 
 ## The version of 24 December, afternoon: not run through these cases yet
 
-Freefall works in another way now. One model gets the user's own words together with a picture of the window in front, and decides what they mean. Before that a planner knew only the words, and fixed rules came before it. The answers are text on the screen, and nothing is spoken unless that is switched on. **All numbers from the next heading on belong to the version before that change.** Some of the offline tests describe the old way too and do not fit any more.
+Xenode Ease works in another way now. One model gets the user's own words together with a picture of the window in front, and decides what they mean. Before that a planner knew only the words, and fixed rules came before it. The answers are text on the screen, and nothing is spoken unless that is switched on. **All numbers from the next heading on belong to the version before that change.** Some of the offline tests describe the old way too and do not fit any more.
 
 What was measured so far, always with invented pages and computer voices:
 
@@ -17,7 +17,7 @@ What was measured so far, always with invented pages and computer voices:
 
 One answer of the model takes about a second, so whatever is quicker than that was lost. Now the model looks once, writes a small program, and this PC runs it: it sees every picture of the monitor, sixty in a second, reads text by itself in 10 to 80 ms, and clicks a few milliseconds later (`ffdrive/reflex.py`, `program.py`, `reading.py`). What worked is kept and begins at once the next time (`habits.py`).
 
-Freefall was told “Play this for me”, or “Play this until level 12”, and nothing else. The real app with Codex and GPT-6.1 Terra, on the real screen (60 Hz), in a guest window of Edge.
+Xenode Ease was told “Play this for me”, or “Play this until level 12”, and nothing else. The real app with Codex and GPT-6.1 Terra, on the real screen (60 Hz), in a guest window of Edge.
 
 **The pages of our own arcade** (`tests/arcade`), each won the first time it was played with the last version. Only the number memory was played before the last changes, which do not concern it:
 
@@ -35,7 +35,7 @@ Freefall was told “Play this for me”, or “Play this until level 12”, and
 
 **The public page humanbenchmark.com**, as a guest. “Skydive” is what can be seen in a public video in which it takes the same tests:
 
-| Test | Freefall | Skydive in the video | A person, as the page says |
+| Test | Xenode Ease | Skydive in the video | A person, as the page says |
 |---|---|---|---|
 | Reaction time | 48 ms | 2,355 ms | 273 ms |
 | Aim trainer | 109 ms | 161 ms | |
@@ -65,7 +65,7 @@ GPT-6.1 Terra with 114 invented tasks that have one right answer: the cheapest o
 
 So a short command begins with "low", a longer one with "medium", and after trouble it is the next one.
 
-Blender in the user's hands failed although the model had written the right keys: 12 of 13 single steps were right in a drawn copy of it, also without thinking. Three things in Freefall were wrong. After "hover" the other lines of the answer were dropped without a word. Letters were sent as Unicode packets, which Blender does not read (Windows gives no key for them). And the keys of the number pad were not known. In a small stand-in for Blender that takes the same keys the model then built a table, a snowman, stairs, a row of columns and a tower, 10 of 10, in 1 to 3 answers and 5 to 9 seconds each. A sharper picture did not help: 26 of 26 small targets were hit with the usual one. Real Blender has not been tried since.
+Blender in the user's hands failed although the model had written the right keys: 12 of 13 single steps were right in a drawn copy of it, also without thinking. Three things in Xenode Ease were wrong. After "hover" the other lines of the answer were dropped without a word. Letters were sent as Unicode packets, which Blender does not read (Windows gives no key for them). And the keys of the number pad were not known. In a small stand-in for Blender that takes the same keys the model then built a table, a snowman, stairs, a row of columns and a tower, 10 of 10, in 1 to 3 answers and 5 to 9 seconds each. A sharper picture did not help: 26 of 26 small targets were hit with the usual one. Real Blender has not been tried since.
 
 A long conversation was stored anew with every question and never read again. Now it is read: 0.15 cent for a question instead of 0.8 on the average of that morning, measured through the real Codex.
 
@@ -114,7 +114,7 @@ What was checked, all with invented names, passwords, codes and pages, and witho
 
 | What happened | Cause | Now, on pretend windows with the real model |
 |---|---|---|
-| 16 tasks saw nothing at all | The window of another assistant (Claude) was closed to Freefall, and its text sits in a second document inside the first | It is a window like any other. 9 of 9 points of an answer are written on the screen, with no word that is not there. Before: none, or up to 46 words made up |
+| 16 tasks saw nothing at all | The window of another assistant (Claude) was closed to Xenode Ease, and its text sits in a second document inside the first | It is a window like any other. 9 of 9 points of an answer are written on the screen, with no word that is not there. Before: none, or up to 46 words made up |
 | Points were left out | A text on the screen ended after 600 letters, a line of the list after 160, and nobody told the model | 4,000 letters that wrap by themselves, and the list says where it is cut |
 | "Close the tab" closed the whole browser | "Close this" meant the window. For the last tab the model was told to close the browser | Only the tab, 22 of 22 pretend cases, also for the last tab |
 | A roof was drawn again and again | A line that was just drawn stays selected, and the next one began on its end and moved it | 5 of 5 houses in 5 to 7 s. Before: 2 of 5 at once, the others up to 28 s |
@@ -143,7 +143,7 @@ What changed: the questions go over a line that stays open (WebSocket) and the a
 
 Tried and left out: sending the screen ahead while somebody still speaks (0.1 s, and the provider counts all of it as new input), a smaller picture (cheaper, not faster, and small icons were missed), a second request beside a slow one (slow answers come in clusters, so the second is mostly slow as well). It goes out only when not one word has come after six seconds. Not measured yet: real websites and a real voice.
 
-The computer-use tool of GPT-6.1 Terra (Responses API, type "computer") against Freefall's own commands, on the same invented pictures:
+The computer-use tool of GPT-6.1 Terra (Responses API, type "computer") against Xenode Ease's own commands, on the same invented pictures:
 
 | Check | Own commands | Computer tool alone | Both in one request, as it is built in |
 |---|---|---|---|
@@ -185,15 +185,15 @@ Not measured yet: complete tasks on the real screen with this version, and a rea
 
 ## The version before that
 
-**Freefall can be set up and used by voice alone. In one complete run of all 116 on-screen cases on one version, 108 came out right.** The complete run before that had 107.
+**Xenode Ease can be set up and used by voice alone. In one complete run of all 116 on-screen cases on one version, 108 came out right.** The complete run before that had 107.
 
 After that run, code was repaired once more. On the repaired version only the failed cases were repeated, not all 116.
 
-These cases are known to the program's author, and many repairs came from them. So the number says how well Freefall does these kinds of tasks, and not how it does with a task it has never seen. On the very first try of each case, 97 of 116 were right.
+These cases are known to the program's author, and many repairs came from them. So the number says how well Xenode Ease does these kinds of tasks, and not how it does with a task it has never seen. On the very first try of each case, 97 of 116 were right.
 
 ## How it was tested
 
-Spoken sentences (computer voices, US English) went into the real speech recognition on this PC. Freefall then worked with the real mouse and keyboard in Edge, Notepad, Explorer, the Calculator and small test windows. Nobody touched the PC. The web pages, people, prices and passwords were invented. The result was read from the page or the file, not from what Freefall said. A case also fails when Freefall says something that is not true.
+Spoken sentences (computer voices, US English) went into the real speech recognition on this PC. Xenode Ease then worked with the real mouse and keyboard in Edge, Notepad, Explorer, the Calculator and small test windows. Nobody touched the PC. The web pages, people, prices and passwords were invented. The result was read from the page or the file, not from what Xenode Ease said. A case also fails when Xenode Ease says something that is not true.
 
 | Part | Right | Partial credit | First action, middle value |
 |---|---|---|---|
@@ -203,7 +203,7 @@ Spoken sentences (computer voices, US English) went into the real speech recogni
 | Things that go wrong: slow, hanging, covered or changed pages | 28 of 32 | 0.94 | 1.5 s |
 | Dictation, files, forms, confirmations | 16 of 18 | 0.92 | 1.5 s |
 | Pointing by voice, saved logins | 7 of 8 | 0.97 | 3.6 s |
-| Freefall itself: first start, no internet, memory, locked PC | 9 of 10 | 0.90 | 4.2 s |
+| Xenode Ease itself: first start, no internet, memory, locked PC | 9 of 10 | 0.90 | 4.2 s |
 | **All** | **108 of 116** | **0.96** | **1.6 s, and 3.6 s or less in 90 %** |
 
 Partial credit counts how many of the required results were there. "First action" is the time from the end of the sentence. Planning: Foundry Luna, 489 model calls in the complete run, 916,000 tokens in, 46,000 out.
@@ -215,7 +215,7 @@ The eight failed cases, repeated on the repaired version:
 | A banner covers the page, leaving a half-written mail, a slow page, spelling a name, saving a login and signing in | 3 of 3 each |
 | Moving a file where one of that name exists | 3 of 3 with the right result, but one took 72 s, longer than allowed |
 | An app that hangs for 20 s after "Save" | 2 of 3. Once "Save" was pressed a second time. Not solved |
-| A form with an unusual name | Not repeated after the last repair. It has failed in every run: the speech recognition writes "Mirasha" for "Meera Shah", and Freefall books under that name |
+| A form with an unusual name | Not repeated after the last repair. It has failed in every run: the speech recognition writes "Mirasha" for "Meera Shah", and Xenode Ease books under that name |
 
 ## Without the screen
 
@@ -251,7 +251,7 @@ A real person's voice and microphone in daily use, accents, noisy rooms, languag
 
 ---
 
-# Freefall Windows test results · 22 December 2026
+# Xenode Ease Windows test results · 22 December 2026
 
 **Gemini can see the screen and drive the real mouse, but the current free key cannot support regular use.** Google allows it 20 requests a day for Gemini Helium, and one click task takes two or three.
 
@@ -271,11 +271,11 @@ The passing runs of 012 and 022 used all 4 requests they were allowed, so neithe
 
 ## Groq trial
 
-Groq's only image model on this key, `qwen/qwen3.8-27b`, answered in about 1.7 s but did not click reliably. In three runs of case 012 (10 requests, 4 of them refused by the per-minute limit) it hit Atlas once and empty space five times. It mixed up pixels and a 0 to 1000 scale on a wide picture. Freefall now sends it a square 1000 x 1000 picture so both scales agree. **That fix has not been tested on Groq.** Gemini stays the provider for Drive.
+Groq's only image model on this key, `qwen/qwen3.8-27b`, answered in about 1.7 s but did not click reliably. In three runs of case 012 (10 requests, 4 of them refused by the per-minute limit) it hit Atlas once and empty space five times. It mixed up pixels and a 0 to 1000 scale on a wide picture. Xenode Ease now sends it a square 1000 x 1000 picture so both scales agree. **That fix has not been tested on Groq.** Gemini stays the provider for Drive.
 
 ## Foundry Luna trial
 
-One run of Click Atlas (012), 5 requests: **failed**. Luna hit the right button, first action after 8.7 s, but clicked it 3 times. Freefall now refuses a second click on a control that already took one. That fix passes no real-pointer test yet: the runs were stopped before reaching it. Scrolling and documents were not tested on Luna.
+One run of Click Atlas (012), 5 requests: **failed**. Luna hit the right button, first action after 8.7 s, but clicked it 3 times. Xenode Ease now refuses a second click on a control that already took one. That fix passes no real-pointer test yet: the runs were stopped before reaching it. Scrolling and documents were not tested on Luna.
 
 Speech, one computer-generated clip: Gemini Live returned the text 0.3 s after the last word, Azure Whisper 1.5 s. A real microphone and a full spoken task were not tested.
 
@@ -307,7 +307,7 @@ Every attempt, including failures, is in the generated report. Cases 051 to 055,
 
 ---
 
-# Freefall Windows test results · 20 December 2026
+# Xenode Ease Windows test results · 20 December 2026
 
 ## What improved
 
@@ -333,7 +333,7 @@ Times in ms from logs/runs, keyed by local HHMMSS. Each row is an attempt. The r
 | 233612 | search for Stayin' Alive by Bee Gees on youtube music | Fail, Edge focus changed | 272 | 0 | 0 | 0 |
 | 233623 | search for Stayin' Alive by Bee Gees on youtube music | Fail, URL unchanged in main browser | 16432 | 0 | 0 | 0 |
 | 233723 | search for Stayin' Alive by Bee Gees on youtube music | Pass, URL and named song row present | 3530 | 0 | 0 | 0 |
-| 233731 | Open Notepad and type Freefall local regression check | Pass, new document text independently read back | 2230 | 0 | 0 | 0 |
+| 233731 | Open Notepad and type Xenode Ease local regression check | Pass, new document text independently read back | 2230 | 0 | 0 | 0 |
 | 233739 | Open Calculator | Pass, Calculator frame present | 684 | 0 | 0 | 0 |
 | 233759 | Switch to Notepad | Pass, Notepad foreground verified by host | 113 | 0 | 0 | 0 |
 | 233830 | Play qzxvnmfreetest849321 | Fail, focus changed before typing | 357 | 0 | 0 | 0 |
@@ -349,7 +349,7 @@ Times in ms from logs/runs, keyed by local HHMMSS. Each row is an attempt. The r
 | 234504 | Compute 39 - 54 | Pass, display independently read as -15 | 1834 | 0 | 0 | 0 |
 | 234509 | Compute 123 * 45 | Pass, display independently read as 5,535 | 1976 | 0 | 0 | 0 |
 | 234514 | Type Tamil in Notepad | Fail, Unicode pipe crash | — | — | — | — |
-| 234604 | Open Notepad and type வணக்கம் Freefall 2026 | Pass, exact Tamil and English readback | 1364 | 0 | 0 | 0 |
+| 234604 | Open Notepad and type வணக்கம் Xenode Ease 2026 | Pass, exact Tamil and English readback | 1364 | 0 | 0 | 0 |
 | 234608 | Search Wikipedia for lunar eclipse | Pass, Wikipedia Lunar_eclipse URL | 2359 | 0 | 0 | 0 |
 | 234623 | Search YouTube Music for Kadhal Valarthen | Search pass, URL and Songs tab, target found | 3337 | 0 | 0 | 0 |
 | 234629 | Search YouTube Music for Shape of You | Fail, Edge player stole focus | 1615 | 0 | 0 | 0 |
@@ -401,7 +401,7 @@ Fixture verifier inference duration was not exposed by the test summaries. The Q
 
 ## External effects and reproduction
 
-One message titled Freefall test was sent to the authenticated account through the Gmail connector in approximately 0.925 s. The same message ID was confirmed in SENT and INBOX. Freefall independently opened Gmail. Its own compose, confirmation and send workflow remains untested. No second message was sent. No sign-in or download prompt was approved. The ZIP was requested from GitHub's public octocat/Hello-World repository. No archive was run or extracted. New unsaved Notepad tests and test app windows may remain open.
+One message titled Xenode Ease test was sent to the authenticated account through the Gmail connector in approximately 0.925 s. The same message ID was confirmed in SENT and INBOX. Xenode Ease independently opened Gmail. Its own compose, confirmation and send workflow remains untested. No second message was sent. No sign-in or download prompt was approved. The ZIP was requested from GitHub's public octocat/Hello-World repository. No archive was run or extracted. New unsaved Notepad tests and test app windows may remain open.
 
 From FreefallLocal run the bundled interpreter with -I -B -X utf8 and tools/music_test.py or tools/extended_test.py. For approved interactive tests use tools/live_check.py with quoted direct tasks or tools/search_check.py with quoted search names from the project root. These require an active Drive session and logging. Warn the desktop user before live input. The speech fixture and original files are under backups/extended-20261220234255. Earlier originals are under backups/music-20261220233252. Fixture logs are in those backup directories. Raw task logs remain local.
 
@@ -412,7 +412,7 @@ These later observations supersede the original limitations where indicated. The
 | Request | Actual and verification | ms | Outcome |
 |---|---|---:|---|
 | Compose test to self | Standalone Gmail form. Subject, sender, recipient and plain text inspected | 4923 | Pass |
-| Send reviewed self-addressed draft | Freefall invoked Send once. Gmail confirmed and read-only independent lookup found exactly one message in Sent and Inbox | 2724 | Pass |
+| Send reviewed self-addressed draft | Xenode Ease invoked Send once. Gmail confirmed and read-only independent lookup found exactly one message in Sent and Inbox | 2724 | Pass |
 | Spoon-Knife ZIP | Multiple prompts, UIA invocation alone left file absent. Native row identification and one guarded click saved 1457 bytes, four entries | 3746 first, 2979 pending retry | Recovered |
 | Hello-World ZIP | Duplicate pending filename. No verified save | 3119 | Unresolved |
 | gitignore ZIP | Save initially unavailable, explicit pending route saved 145278 bytes in one click. 344 entries | 3510 then 2353 | Recovered |
@@ -458,7 +458,7 @@ Model quality was not the main cause. Routing and targeting were: simple window 
 ### Implemented
 
 - **ffdrive/window_actions.py (new)**: one control layer for every app.
-  - **Discovery**: lists app windows in Z order, including minimized ones, and never Freefall's own.
+  - **Discovery**: lists app windows in Z order, including minimized ones, and never Xenode Ease's own.
   - **Spoken names**: matches app names, exe names and title segments, plus browser page names. Matching tolerates spacing and mishearing through letter and consonant-skeleton similarity.
   - **References**: this or current window, it or that window (the last window acted on), and the previous or other app.
   - **Actions and checks**:
@@ -467,7 +467,7 @@ Model quality was not the main cause. Routing and targeting were: simple window 
     |---|---|---|
     | Minimize, maximize, restore | ShowWindow | IsIconic / IsZoomed |
     | Switch to | Focus the window | Foreground check |
-    | Close | WM_CLOSE | The window is gone. If the app asks about unsaved work, Freefall reports it and leaves the choice to you |
+    | Close | WM_CLOSE | The window is gone. If the app asks about unsaved work, Xenode Ease reports it and leaves the choice to you |
     | Show desktop | Minimize every app window | Each window reads as minimized |
     | Move to another monitor | Window position | MonitorFromWindow |
     | Snap left or right | Window position | The window rect |
@@ -488,8 +488,8 @@ Model quality was not the main cause. Routing and targeting were: simple window 
 ### Safety kept
 
 - Esc twice, Ctrl+Alt+X, user takeover and secure-desktop checks are checked between every step.
-- Freefall never operates security, credential or elevated windows.
-- Freefall does not close shells.
+- Xenode Ease never operates security, credential or elevated windows.
+- Xenode Ease does not close shells.
 - AI chat apps can be minimized, switched to, scrolled and closed. Typing and clicking in them still need you to name the app.
 - Password, payment and send confirmations are unchanged.
 
@@ -506,12 +506,12 @@ tools/desktop_test.py holds offline parsing and mocked-window checks and has not
 
 ## Voice recognition upgrade
 
-Freefall now starts Whisper Large V3 Turbo Q5 on the RX 6700 XT. It keeps the model loaded and uses the existing loopback transcription endpoint. Hands-free requests size their encoder context to the clip duration. The launcher checks the Vulkan backend and transcribes synthetic silence before reporting ready. Whisper Base remains available automatically if Turbo fails to start or its process exits.
+Xenode Ease now starts Whisper Large V3 Turbo Q5 on the RX 6700 XT. It keeps the model loaded and uses the existing loopback transcription endpoint. Hands-free requests size their encoder context to the clip duration. The launcher checks the Vulkan backend and transcribes synthetic silence before reporting ready. Whisper Base remains available automatically if Turbo fails to start or its process exits.
 
 | Check | Result |
 | --- | --- |
 | English command, 6.4 s, Base on staging port 8179 | 1.12–1.29 s in the initial baseline. The command was transcribed correctly. |
-| English command, 6.4 s, Turbo through the restarted Freefall service | 0.586 s, 0.430 s and 0.427 s through the hands-free transcription client. All three runs preserved the app names and song title. |
+| English command, 6.4 s, Turbo through the restarted Xenode Ease service | 0.586 s, 0.430 s and 0.427 s through the hands-free transcription client. All three runs preserved the app names and song title. |
 | English clip, about 20 s, Turbo on staging | 1.34 s. All three repeated commands were preserved. |
 | Short Tamil phrase, Turbo on staging | Returned recognizable Tamil script. Base returned a phonetic approximation. |
 | Joined Tamil and English clip on staging | Turbo preserved the English command and misrecognized the Tamil portion. Base omitted the Tamil portion. |
@@ -533,7 +533,7 @@ PowerShell and Python syntax checks passed. The desktop app restarted and its th
 
 ## Contextual navigation
 
-Unqualified navigation destinations now fall through to the planner when there is no recognized app or site. Freefall keeps the active window in view and supplies recent requests and outcomes when session memory is enabled outside private mode. Desktop Drive can supply visible control labels and centres from Windows UI Automation alongside the screenshot. Screen identification questions use the read-only vision path.
+Unqualified navigation destinations now fall through to the planner when there is no recognized app or site. Xenode Ease keeps the active window in view and supplies recent requests and outcomes when session memory is enabled outside private mode. Desktop Drive can supply visible control labels and centres from Windows UI Automation alongside the screenshot. Screen identification questions use the read-only vision path.
 
 Syntax checks passed. The user will test navigation and cross-app behavior. Accessibility support depends on what each app exposes.
 
@@ -563,7 +563,7 @@ Four phrases across two synthesis runs and three conditions are not 24 independe
 
 ## Reproduction and scope
 
-Use the installed runtime, with the three profiles in profiles.json. Start FreefallDesk.pyw with Desktop Python and PySide6. Local inference uses the existing Vulkan llama.cpp server with one slot, 8192 context and 1024 pixel image edge. The Windows UI-Mate adapter uses computer_use XML or structured calls, a 0–999 grid, at most two distinct full frames and 1024 output tokens. It requests thinking off and never executes generated code. Smart and Fast keep Freefall's norm1000 grammar. Explicit choices survive the one-time migration. A fallback is reported separately from the preferred profile.
+Use the installed runtime, with the three profiles in profiles.json. Start FreefallDesk.pyw with Desktop Python and PySide6. Local inference uses the existing Vulkan llama.cpp server with one slot, 8192 context and 1024 pixel image edge. The Windows UI-Mate adapter uses computer_use XML or structured calls, a 0–999 grid, at most two distinct full frames and 1024 output tokens. It requests thinking off and never executes generated code. Smart and Fast keep Xenode Ease's norm1000 grammar. Explicit choices survive the one-time migration. A fallback is reported separately from the preferred profile.
 
 Run from the installation in PowerShell. The first two commands simulate a desktop. The last two require installed model assets and start temporary loopback servers. Neither needs a live microphone, input or the normal UI.
 
@@ -591,11 +591,11 @@ Offline screen layouts are synthetic. The live checks below used temporary Windo
 
 ## User acceptance
 
-Authorize Drive only in Freefall's consent sheet. Use a disposable folder. Say “Open File Explorer and go to Downloads”, “Go back”, “What screen am I on?”, “Search Wikipedia”, “Open source”, then “Minimize the browser”. Interrupt a harmless unfinished navigation with “Stop”. Expect the matching location, no browser switch on Explorer history, a read-only answer, one search, and no action after cancellation. Check the preferred and loaded models in Settings. Quit via the tray.
+Authorize Drive only in Xenode Ease's consent sheet. Use a disposable folder. Say “Open File Explorer and go to Downloads”, “Go back”, “What screen am I on?”, “Search Wikipedia”, “Open source”, then “Minimize the browser”. Interrupt a harmless unfinished navigation with “Stop”. Expect the matching location, no browser switch on Explorer history, a read-only answer, one search, and no action after cancellation. Check the preferred and loaded models in Settings. Quit via the tray.
 
 ## Installed build and results, 22 December 2026
 
-UI-Mate Q5_K_M and the matching F16 projector passed their pinned byte count and SHA-256 checks. The source revision is d66487fa0deb83cfbae88fc143d7d76987d3437a from mradermacher/UI-Mate-9B-GGUF. With Freefall closed, run the bundled Python with -I -B tools/setup_mate.py to revalidate local assets. The optional --download flag fetches missing assets. The successful gate set the preferred profile to ui-mate-9b. Only model, previous_model and mate_migrated changed. The UI settings loader independently returned ui-mate-9b. Keep the marker, settings, logs and model files local. Switch to Smart or Fast from Models. For settings rollback, quit first and restore backups/before-mate-settings.json and remove the validation marker or explicitly select Smart in Models.
+UI-Mate Q5_K_M and the matching F16 projector passed their pinned byte count and SHA-256 checks. The source revision is d66487fa0deb83cfbae88fc143d7d76987d3437a from mradermacher/UI-Mate-9B-GGUF. With Xenode Ease closed, run the bundled Python with -I -B tools/setup_mate.py to revalidate local assets. The optional --download flag fetches missing assets. The successful gate set the preferred profile to ui-mate-9b. Only model, previous_model and mate_migrated changed. The UI settings loader independently returned ui-mate-9b. Keep the marker, settings, logs and model files local. Switch to Smart or Fast from Models. For settings rollback, quit first and restore backups/before-mate-settings.json and remove the validation marker or explicitly select Smart in Models.
 
 ### P1 isolated model gates and P2 comparison
 
@@ -632,7 +632,7 @@ The missing-target failure remains a raw vision risk. Explicit named-button requ
 |Find latest invoice, open, extract amount and draft|Verified USD 127.45 in unsent email|5183|
 |Modified file / wrong viewer / conflicting totals|Withheld draft and asked|3665 / 3671 / 3666|
 
-Sequence supports two to seven explicit steps combining known app launches, navigation and control states. The original request stays intact for other planning. The document path requires an active local Explorer directory, unique ordered file, visible filename, accessible selection and invocation, matching viewer title, a named document with readable child text and one supported currency and total. It checks rank again and verifies a serialized recipient-free email in memory. The draft appears in Freefall only. No mail account draft is created. Matching by title and metadata cannot disambiguate every same-name file. A correction can rebind to a prior Explorer process and directory when memory is enabled. Virtualized controls need a provider exposing ItemContainer plus Realize or ScrollIntoView. Offscreen and incomplete scans may require a user question.
+Sequence supports two to seven explicit steps combining known app launches, navigation and control states. The original request stays intact for other planning. The document path requires an active local Explorer directory, unique ordered file, visible filename, accessible selection and invocation, matching viewer title, a named document with readable child text and one supported currency and total. It checks rank again and verifies a serialized recipient-free email in memory. The draft appears in Xenode Ease only. No mail account draft is created. Matching by title and metadata cannot disambiguate every same-name file. A correction can rebind to a prior Explorer process and directory when memory is enabled. Virtualized controls need a provider exposing ItemContainer plus Realize or ScrollIntoView. Offscreen and incomplete scans may require a user question.
 
 ### Live Windows checks, disposable fixtures only
 
@@ -808,7 +808,7 @@ Three variable synthesis runs using tools/offline_voice.py --variable yielded 11
 - All 10 synthetic provider tests passed, including window capture with mock pixels, refusal after a target change and refusal on a protected field.
 - The cloud replay finished three planning turns and verified the synthetic Explorer destination. All 113 offline replay checks passed. The full local Drive replay also passed.
 - The desktop Python test in tools/offline_command_bar.py exercised immediate typed Drive, automatic voice handoff, stale voice cancellation, direct text and window questions, restored review, setup and practice. It used fake targets, a simulated transcript and mocked dispatch.
-- Light and dark widgets were rendered and inspected. The installed bar opened in Auto Drive with no local inference services. Windows had reserved Ctrl+Alt+Space, so Freefall registered Ctrl+Alt+J.
+- Light and dark widgets were rendered and inspected. The installed bar opened in Auto Drive with no local inference services. Windows had reserved Ctrl+Alt+Space, so Xenode Ease registered Ctrl+Alt+J.
 - No real microphone input, paid generation, screenshot upload or focused desktop input was used in these tests.
 
 ## Continuous listening

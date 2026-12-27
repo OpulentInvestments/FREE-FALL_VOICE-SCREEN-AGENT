@@ -1,4 +1,4 @@
-"""The windows of Freefall and what is on them: light or dark grey, as Windows is. Only what can be pressed or is chosen wears the colour
+"""The windows of Xenode Ease and what is on them: light or dark grey, as Windows is. Only what can be pressed or is chosen wears the colour
 that the user has picked. The words are set like the answers on the screen, and everything is painted here.
 """
 import math

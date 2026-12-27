@@ -2,15 +2,15 @@
 a word that is gone after half of one, or for numbers that have to be clicked at once.
 
 Two small networks (PP-OCR, Apache 2.0) do it on the processor: one finds the lines of text, the other reads them. Nothing leaves the PC.
-Without them, or without numpy, OpenCV and ONNX Runtime, `able()` says no, and Freefall works as before.
+Without them, or without numpy, OpenCV and ONNX Runtime, `able()` says no, and Xenode Ease works as before.
 """
 from __future__ import annotations
 
 import threading
 from functools import lru_cache
-from pathlib import Path
+from xenode_paths import ROOT
 
-FOLDER = Path(__file__).resolve().parents[1] / "models" / "reading"
+FOLDER = ROOT / "models" / "reading"
 PACKAGES = FOLDER.parents[1] / "app" / "brain" / "python" / "Lib" / "site-packages"       # of the Python that runs the tasks
 FIND, READ = "PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"
 HIGH = 48               # the height of a line for the reader

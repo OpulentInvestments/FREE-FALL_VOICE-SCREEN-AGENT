@@ -10,11 +10,12 @@ import re
 import time
 from http.client import HTTPException
 from pathlib import Path
+from xenode_paths import ROOT
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
-SETTINGS = Path(__file__).resolve().parents[1] / "desk-settings.json"
+SETTINGS = ROOT / "desk-settings.json"
 SCOPE = "https://cognitiveservices.azure.com/.default"
 NAMES = {"tenant": "AZURE_TENANT_ID", "client": "AZURE_CLIENT_ID", "secret": "AZURE_CLIENT_SECRET",
          "endpoint": "AZURE_OPENAI_ENDPOINT", "model": "AZURE_OPENAI_DEPLOYMENT_LUNA"}

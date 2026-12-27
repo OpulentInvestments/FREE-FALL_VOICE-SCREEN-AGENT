@@ -241,7 +241,7 @@ class Eyes(Agent):
         self.turns = 0
         self.loading = False            # the browser says that the page is still coming
         self.answer = None              # (what was asked about, the answer, or the question whose answer is still to come): used when nothing has changed
-        self.earlier = None             # the same from before the user's last words, in case these are not meant for Freefall
+        self.earlier = None             # the same from before the user's last words, in case these are not meant for Xenode Ease
         self.about = None               # what the question now is about: the task, the window, its list and picture
         self.noted = None               # the note that was written
         self.bare = ""                  # why what is in front may not be used
@@ -667,7 +667,7 @@ class Eyes(Agent):
             apart = dict(parts=self.apart(win, rows, others, more)) if getattr(self.ear, "apart", False) and not reply else {}
             reply = reply or self.ask(text, use="see", jpeg=view[0] if view else None, effort=self.think(), **apart)
         except Heard as words:
-            self.answer = (about, words.args) if words.args else None       # the answer is on its way. It counts when these words were not meant for Freefall
+            self.answer = (about, words.args) if words.args else None       # the answer is on its way. It counts when these words were not meant for Xenode Ease
             raise
         finally:
             self.ear.early = None
@@ -1594,7 +1594,7 @@ class Eyes(Agent):
 
     # ---- with a yes of the user
     def on_allow(self, order):
-        """A window for commands, or one that guards passwords. One yes opens it until Freefall is closed."""
+        """A window for commands, or one that guards passwords. One yes opens it until Xenode Ease is closed."""
         from . import winutil as wu
         win = wu.foreground()
         why = wu.liftable(win)
@@ -2121,7 +2121,7 @@ class Eyes(Agent):
         return self.then(order, good)
 
     def on_none(self, order):
-        """These words were not for Freefall. What it was doing goes on."""
+        """These words were not for Xenode Ease. What it was doing goes on."""
         if self.back_to:
             self.task, at = self.back_to
             self.story[at:] = [line for line in self.story[at:] if not line.startswith("The user said:")]
@@ -2316,7 +2316,7 @@ class Eyes(Agent):
             self.emit("target", x=px, y=py, verb="fast", from_x=px, from_y=py)
 
         def aside(px, py):
-            """Freefall's own bar lies there: it steps aside."""
+            """Xenode Ease's own bar lies there: it steps aside."""
             from . import winutil as wu
             under = wu.window_at(px, py)
             if not under or under.pid != self.ui_pid:
@@ -2584,7 +2584,7 @@ class Eyes(Agent):
 
     @staticmethod
     def known_site(host):
-        """One of the big sites that Freefall can open by name anyway."""
+        """One of the big sites that Xenode Ease can open by name anyway."""
         from .launcher import SEARCH, SITES
         known = {Eyes.host(url) for url in [*(site[0] for site in SITES.values()), *SEARCH.values()]}
         return host in known or any(host.endswith("." + one) for one in known)
@@ -3308,7 +3308,7 @@ class Eyes(Agent):
             return no("the window in front changed", stale=True)
         under = wu.window_at(x, y)
         if under and self.ui_pid and under.pid == self.ui_pid:
-            self.emit("aside")          # Freefall's own status bar lies there: it steps aside
+            self.emit("aside")          # Xenode Ease's own status bar lies there: it steps aside
             end = time.monotonic() + .8
             while under and under.pid == self.ui_pid and time.monotonic() < end:
                 time.sleep(.01)

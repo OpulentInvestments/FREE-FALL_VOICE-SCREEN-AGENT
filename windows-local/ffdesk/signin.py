@@ -1,6 +1,6 @@
 """What decides whether a person without hands gets into Windows again: read, never changed.
 
-Windows lets no app answer its sign-in, its lock screen or its question for administrator permission. Freefall only says
+Windows lets no app answer its sign-in, its lock screen or its question for administrator permission. Xenode Ease only says
 what is switched on, opens the page of the settings where it is switched, and names what it sees.
 """
 import ctypes
@@ -8,7 +8,7 @@ import os
 import winreg
 from ctypes import wintypes as w
 
-VOICE, FACE, PIN, START = "Voice Access before sign-in", "face", "PIN", "Freefall after sign-in"
+VOICE, FACE, PIN, START = "Voice Access before sign-in", "face", "PIN", "Xenode Ease after sign-in"
 PAGES = {VOICE: "ms-settings:easeofaccess-speechrecognition", FACE: "ms-settings:signinoptions", PIN: "ms-settings:signinoptions", START: "ms-settings:startupapps"}
 WHY = {VOICE: "Voice Access lets you type your PIN by voice after a restart. Look for: start voice access before you sign in.",
        FACE: "With your face you unlock the PC without a word. That needs a camera for Windows Hello.",

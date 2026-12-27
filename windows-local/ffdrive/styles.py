@@ -1,4 +1,4 @@
-"""How Freefall writes: in which language, in which letters, and in which tone. Many people write their own language with English letters on a phone: Tanglish, Hinglish, Roman Urdu.
+"""How Xenode Ease writes: in which language, in which letters, and in which tone. Many people write their own language with English letters on a phone: Tanglish, Hinglish, Roman Urdu.
 
 "" is as they speak, "en" English, "ta" Tamil in its own letters, "ta-latn" Tamil in English ones. The answers and what is typed for the user are chosen apart: somebody
 may read English answers and send Tanglish messages."""

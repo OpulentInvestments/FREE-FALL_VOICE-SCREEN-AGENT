@@ -1,6 +1,6 @@
 """Sarvam AI as the ear: English and 22 languages of India, over a live connection. It is paid by the second of sound that is sent, so only the sound of somebody who talks is.
 
-It has the same handles as `far_ear.Line`, so everything that `far_ear.Far` keeps on this PC stays here with it as well: passwords, codes, and what is said while Freefall sleeps.
+It has the same handles as `far_ear.Line`, so everything that `far_ear.Far` keeps on this PC stays here with it as well: passwords, codes, and what is said while Xenode Ease sleeps.
 While somebody talks it sends words on the way. The finished words, with English in Latin letters, come about 0.15 s after they have stopped (measured 2026-12-26).
 """
 from __future__ import annotations
@@ -178,7 +178,7 @@ class Line:
                     self._add(phrase, pcm[len(phrase.sound):])
                 if rank:
                     return phrase.words
-            elif not phrase:                    # it was kept here until now, such as a call while Freefall sleeps
+            elif not phrase:                    # it was kept here until now, such as a call while Xenode Ease sleeps
                 self._new()
                 phrase = self.last
                 self._add(phrase, pcm)

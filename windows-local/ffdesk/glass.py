@@ -1,4 +1,4 @@
-"""How Freefall looks on the screen: the blossom, its pill, the pointer, the pen, capsules, rings and everything that is drawn.
+"""How Xenode Ease looks on the screen: the blossom, its pill, the pointer, the pen, capsules, rings and everything that is drawn.
 
 Only shapes and colours, no windows. overlay.py, status.py and caption.py put them on the screen. All of it is painted here, there are no pictures.
 """

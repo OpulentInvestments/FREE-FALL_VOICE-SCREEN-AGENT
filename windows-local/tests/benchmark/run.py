@@ -82,7 +82,7 @@ class Runner:
         self.folder.mkdir(parents=True)
         self.config = self.folder / "active.json"
         os.environ["FFBENCH_CONFIG"] = str(self.config)
-        spec = importlib.util.spec_from_loader("freefall_desk", importlib.machinery.SourceFileLoader("freefall_desk", str(ROOT / "FreefallDesk.pyw")))
+        spec = importlib.util.spec_from_loader("freefall_desk", importlib.machinery.SourceFileLoader("freefall_desk", str(ROOT / "ffdesk" / "main.py")))
         self.ui = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.ui)
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon

@@ -189,7 +189,7 @@ def answer(text, asked, question="", letters=""):
 
 
 def wants(question):
-    """What a question of Freefall asks for, when that is nobody else's business: "password", "code", "pin", "card" or "cvv". Else "".
+    """What a question of Xenode Ease asks for, when that is nobody else's business: "password", "code", "pin", "card" or "cvv". Else "".
     “Shall I enter the code?” and “Which card shall I use?” ask for something else."""
     for sentence in re.split(r"(?<=[.?!:\n])\s+", question.replace("’", "'")):
         if re.match(r"\W*(?:(?:shall|should|may|can|could|do|did) (?:i|we|it)|do you|did you|is|are|was|does)\b", sentence, re.I):

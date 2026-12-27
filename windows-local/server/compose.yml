@@ -1,4 +1,4 @@
-# The ear of Freefall behind Traefik, on a server that Coolify has set up. Beside this file: .env (see README.md), models/ and keys/
+# The ear of Xenode Ease behind Traefik, on a server that Coolify has set up. Beside this file: .env (see README.md), models/ and keys/
 name: freefall-ear
 services:
   ear:

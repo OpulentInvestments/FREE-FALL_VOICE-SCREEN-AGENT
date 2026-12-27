@@ -273,7 +273,7 @@ def _sign(win, entries, name):
 
 
 def usable(win, ui_pid: int = 0, named_apps=(), sign_in: bool = False) -> bool:
-    """A window where an item may be clicked: not Freefall, a shell, or an AI chat nobody named. A sign-in page only with `sign_in`."""
+    """A window where an item may be clicked: not Xenode Ease, a shell, or an AI chat nobody named. A sign-in page only with `sign_in`."""
     from . import winutil as wu
     return bool(win and win.pid != ui_pid and not wu.protected_reason(win) and (sign_in or not wu.AUTH_TITLE.search(win.title))
                 and win.exe != "explorer.exe" and (win.exe not in wu.AI_CHAT_EXES or win.exe in named_apps))

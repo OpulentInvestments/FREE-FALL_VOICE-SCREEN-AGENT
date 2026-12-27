@@ -499,7 +499,7 @@ class Reach:
 
     # ---- numbers
     def read(self, work, then, late, slow=None):
-        """Ask the windows in a thread. One that hangs must not make Freefall hang. `slow`: what to do when they answer with an error."""
+        """Ask the windows in a thread. One that hangs must not make Xenode Ease hang. `slow`: what to do when they answer with an error."""
         self.turn += 1
         turn, self.looking = self.turn, True
 

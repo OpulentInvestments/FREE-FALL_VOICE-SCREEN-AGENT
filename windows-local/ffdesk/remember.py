@@ -32,7 +32,7 @@ HALF = ((re.compile(r"(?:remember|keep in mind) that", re.I), "What shall I reme
         (re.compile(WHEN, re.I), "What will you say?", " "), (re.compile(r"(?:add|learn) (?:the |a )?(?:new )?(?:word|name)", re.I), "Which word?", " "))
 WAITS = 30.0        # seconds for the other half
 PAGE = 5
-# What other parts of Freefall listen for, now or while a mode is on.
+# What other parts of Xenode Ease listen for, now or while a mode is on.
 FIXED = own.SLEEP | own.WAKE | own.REPEAT | own.MORE | own.HELP | own.STATE | own.DID | own.HEARD | set(own.MODES) | KNOW | HERE | ALONE | SKIP | {
     "click", "mark", "drag", "faster", "slower", "spell that", "scratch that", "correct that", "delete that", "new line", "new paragraph", "open settings", "settings",
     "close", "next", "back", "wait longer", "wait less", "keep it", "read it", "log me in", "save a login", "make a new password", "read in the code", "check my sign in"}
@@ -60,7 +60,7 @@ def sentence(text):
 
 
 class Remember:
-    """An ear: takes the phrases that are about Freefall's memory, and the user's own commands."""
+    """An ear: takes the phrases that are about Xenode Ease's memory, and the user's own commands."""
 
     def __init__(self, desk):
         self.d = desk
@@ -223,7 +223,7 @@ class Remember:
         self.d.say(f"Okay. When you say “{key}”, I do this: {dot(request.strip(' .!?'))}", 400)
 
     def taken(self, phrase, key):
-        """Another part of Freefall takes this phrase, so the command would never run."""
+        """Another part of Xenode Ease takes this phrase, so the command would never run."""
         ways = setup.BEGIN, setup.WITH_WINDOWS, setup.SIGN_IN, *(way for way, *_ in setup.TUNE)
         return bool(key in FIXED | setup.KEEP | setup.ALL or OPENING.match(key) or NUMBER.fullmatch(key)
                     or any(way.fullmatch(key) for way in ways) or private.request(phrase) or self.d.plan.known(phrase))
@@ -231,7 +231,7 @@ class Remember:
     def run(self, request):
         """Like the user's own words, with every question that belongs to them."""
         d = self.d
-        d.plan.ignored = 0                  # it was meant for Freefall, whatever was said in the room before
+        d.plan.ignored = 0                  # it was meant for Xenode Ease, whatever was said in the room before
         self.running = True
         try:
             if d.mine(request):

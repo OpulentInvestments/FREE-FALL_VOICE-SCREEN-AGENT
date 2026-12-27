@@ -1,7 +1,7 @@
-"""Starts Freefall and starts it again when it crashes or hangs. A person without hands cannot do that.
+"""Starts Xenode Ease and starts it again when it crashes or hangs. A person without hands cannot do that.
 
 The app reports every few seconds that it lives, and what it is doing, on its standard output. That text stays in memory
-and goes to the next start, so Freefall can say what was interrupted. It never repeats it by itself.
+and goes to the next start, so Xenode Ease can say what was interrupted. It never repeats it by itself.
 """
 import os
 import subprocess
@@ -14,7 +14,7 @@ QUIT, AGAIN = 0, 77         # how the app ends: closed by the user, or to be sta
 BEAT = 5.0                  # seconds between two signs of life
 MISSED = 9                  # that many in a row are a hang. Counting them, a PC that slept is none
 TRIES, WITHIN = 5, 300.0    # more crashes than this in so many seconds: the next tries come slowly
-LONG = 300.0                # so many seconds apart. It never gives up: nobody else may be there to start Freefall
+LONG = 300.0                # so many seconds apart. It never gives up: nobody else may be there to start Xenode Ease
 WAS = "FREEFALL_WAS"
 
 
@@ -65,7 +65,8 @@ def keep(command, beat=BEAT, missed=MISSED, pause=1.0):
 def record(problem, file=None):
     """What went wrong inside, for a developer: kind and places in the code, never a value or a text of the user."""
     from pathlib import Path
-    file = Path(file or Path(__file__).resolve().parents[1] / "logs" / "problems.log")
+    from xenode_paths import ROOT
+    file = Path(file or ROOT / "logs" / "problems.log")
     places = [f"{Path(f.filename).name}:{f.lineno}" for f in traceback.extract_tb(problem.__traceback__)[-6:]]
     try:
         file.parent.mkdir(exist_ok=True)

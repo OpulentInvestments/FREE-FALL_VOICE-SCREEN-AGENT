@@ -326,7 +326,7 @@ class Private:
     def show_it(self, text):
         """On the panel only. Aloud it is no more than that it was done, and nothing of it is kept for “say that again”."""
         d, plan = self.d, self.d.plan
-        plan.told, plan.spoke, d.result = " ", time.monotonic(), ("Freefall", "Written.")
+        plan.told, plan.spoke, d.result = " ", time.monotonic(), ("Xenode Ease", "Written.")
         d.handsfree.panel.present(text, True)
         if d.listener.active and d.s.get("voice_replies"):
             d.listener.voice.say("Written.", 60)

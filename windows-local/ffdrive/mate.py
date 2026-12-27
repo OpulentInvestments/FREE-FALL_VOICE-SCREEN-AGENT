@@ -1,4 +1,4 @@
-"""UI-Mate Windows adapter. Pure data in, one restricted Freefall line out."""
+"""UI-Mate Windows adapter. Pure data in, one restricted Xenode Ease line out."""
 import asyncio
 import json
 import re

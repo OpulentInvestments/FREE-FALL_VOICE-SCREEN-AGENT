@@ -1,7 +1,7 @@
-"""Freefall Drive host: one task, run in View or Drive mode with real foreground input.
+"""Xenode Ease Drive host: one task, run in View or Drive mode with real foreground input.
 
 Runs under the bundled brain interpreter:  app\\brain\\python\\python.exe -I -B ffdrive\\host.py ...
-It reuses Freefall's own planner loop (freefall.brain.Brain), safety gate,
+It reuses Xenode Ease's own planner loop (freefall.brain.Brain), safety gate,
 SendInput backend, Esc-twice / takeover hooks and frame ring, and adds what the
 Windows preview lacks for Drive:
 
@@ -35,8 +35,9 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from xenode_paths import ROOT  # noqa: E402
 
 from freefall._win32 import ensure_dpi_aware  # noqa: E402
 
@@ -59,7 +60,7 @@ sys.stdout = sys.stderr  # stray prints from the library never corrupt the event
 
 
 _run_log = None  # open file when --log-runs: one JSONL file per task in logs\runs (local only, no screenshots)
-RUN_LOG_DIR = Path(__file__).resolve().parent.parent / "logs" / "runs"
+RUN_LOG_DIR = ROOT / "logs" / "runs"
 RUN_LOG_KEEP = 1500
 
 
@@ -127,7 +128,7 @@ class Control:
         self.stop = threading.Event()
         self.provider = None
         self.reason = None
-        self.confirm_pid = None     # Freefall's own panel while it asks: a click there is the answer
+        self.confirm_pid = None     # Xenode Ease's own panel while it asks: a click there is the answer
         self.ui_pid = 0
         self.actions = 0
         self.listed = 0             # questions that the agent asked
@@ -247,7 +248,7 @@ class Control:
     apart = True        # the panel can use a question in its parts as well: Codex keeps the conversation there
 
     def ask(self, text: str, use: str = "act", jpeg: bytes | None = None, effort: str = "", timeout: float = 110, parts: dict | None = None) -> str:
-        """One question to the model, over the connection that Freefall keeps open. `use` "see": when the user says something
+        """One question to the model, over the connection that Xenode Ease keeps open. `use` "see": when the user says something
         meanwhile, the answer is about how things were before, and nobody waits for it."""
         import base64
         token = os.urandom(6).hex()
@@ -945,7 +946,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
                 return ExecResult(cmd,error=None if outcome in ("verified","unknown") else outcome)
             acting = cmd.verb in ("click", "double", "drag", "move", "scroll", "type", "press", "hold", "open")
             if acting and cmd.verb!="open" and (not fg or fg.pid==ui_pid):
-                return ExecResult(cmd,error="refused: Freefall or unknown target in front")
+                return ExecResult(cmd,error="refused: Xenode Ease or unknown target in front")
             if acting and fg is not None and fg.pid != ui_pid:
                 if why := wu.protected_reason(fg):
                     res.error = f"refused: {why}"
@@ -963,7 +964,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
                 if focused_role == "protected":
                     return ExecResult(cmd,error="refused: protected focus")
             if cmd.verb == "type" and fg is not None and wu.AUTH_TITLE.search(fg.title or ""):
-                res.error = "refused: the window in front looks like a sign-in or password page; Freefall never types credentials. Ask the user to sign in."
+                res.error = "refused: the window in front looks like a sign-in or password page; Xenode Ease never types credentials. Ask the user to sign in."
                 emit("action", line="type [redacted]", status="refused", why="sign-in page")
                 return res
             # Before typing: ask Windows which element has keyboard focus (read-only accessibility query).
@@ -978,7 +979,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
                 if not (f and f["text"]) and focused_role not in uia.FIELDS:
                     return ExecResult(cmd,error="refused: unknown or non-editable focus")
                 if f and f["password"]:
-                    res.error = "refused: the focused field is a password field; Freefall never types passwords"
+                    res.error = "refused: the focused field is a password field; Xenode Ease never types passwords"
                     emit("action", line="type [redacted]", status="refused", why="password field")
                     return res
                 if f and f["text"]:
@@ -1005,7 +1006,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
             if acting and cmd.verb not in ("open", "move", "scroll") and fg is not None \
                     and fg.exe in wu.AI_CHAT_EXES and fg.exe not in scope:
                 res.error = (f"out of scope: {fg.app} is an AI chat app and this task does not name it; "
-                             f"Freefall never types or clicks there. Open the app or site the task needs first, "
+                             f"Xenode Ease never types or clicks there. Open the app or site the task needs first, "
                              f"or ask the user what they mean")
                 emit("action", line=cmd.as_written, status="refused", why=f"{fg.app} is an AI chat app")
                 return res
@@ -1064,7 +1065,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
                         return ExecResult(cmd,error="stale: foreground window moved")
                     hit = wu.window_at(gx, gy)
                     if hit is not None and ui_pid and hit.pid == ui_pid:
-                        res.error = "the Freefall panel covers that point; it moved aside, plan again"
+                        res.error = "the Xenode Ease panel covers that point; it moved aside, plan again"
                         emit("panel_in_way")
                         return res
                     if not hit or hit.hwnd!=fg.hwnd or not capture.safe_point(gx,gy) or (args.target and hit.hwnd!=args.target.hwnd):
@@ -1881,7 +1882,7 @@ def standby():
         """Up to the task. What comes after that is for Control."""
         while True:
             line = sys.stdin.readline()
-            order = json.loads(line) if line.strip() else None      # None: Freefall was closed
+            order = json.loads(line) if line.strip() else None      # None: Xenode Ease was closed
             orders.put(order)
             if not order or "args" in order:
                 return

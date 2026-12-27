@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-ui = runpy.run_path(str(ROOT / "FreefallDesk.pyw"))
+ui = runpy.run_path(str(ROOT / "ffdesk" / "main.py"))
 from ffdesk import common, continuous, runtime
 from ffdrive import cloud, winutil
 from ffdrive.live_session import Ear, FRAME, session as live_session

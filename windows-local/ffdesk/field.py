@@ -97,7 +97,7 @@ class Field(QWidget):
         self.status, self.d, self.k = status, status.desk, 1.0
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setWindowTitle("Freefall")
+        self.setWindowTitle("Xenode Ease")
         self.setMouseTracking(True)
         self.shape, self.wide, self.high, self.solid, self.hot = "", 0.0, 0.0, 0.0, False
         self.hint = HINT
@@ -109,7 +109,7 @@ class Field(QWidget):
         shades.setColor(QPalette.PlaceholderText, QColor(QUIET))
         self.entry.setPalette(shades)
         self.entry.setPlaceholderText(HINT)
-        self.entry.setAccessibleName("Ask Freefall")
+        self.entry.setAccessibleName("Ask Xenode Ease")
         self.entry.setContextMenuPolicy(Qt.NoContextMenu)
         self.entry.installEventFilter(self)
         self.entry.returnPressed.connect(self.send)

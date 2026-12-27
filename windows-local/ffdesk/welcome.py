@@ -1,4 +1,4 @@
-"""The first start: who thinks for Freefall, and what it may do. Three pages, by mouse, by keyboard or by voice: it listens on this PC already.
+"""The first start: who thinks for Xenode Ease, and what it may do. Three pages, by mouse, by keyboard or by voice: it listens on this PC already.
 
 Nothing is sent before the last page was agreed to. It ends with the blossom at the top of the screen, and nothing else.
 """
@@ -79,7 +79,7 @@ class Welcome(Sheet):
     LAST = 2
 
     def __init__(self, d):
-        super().__init__(d, "Welcome to Freefall", 620, 700)
+        super().__init__(d, "Welcome to Xenode Ease", 620, 700)
         self.setModal(True)
         self.i, self.brain, self.ears = 0, None, None
         self.listen, self.start = True, bool(d.s.get("startup"))
@@ -129,7 +129,7 @@ class Welcome(Sheet):
     def hello(self):
         self.content.addStretch(3)
         self.content.addWidget(Flower(self.theme))
-        self.middle("Meet Freefall", "title")
+        self.middle("Meet Xenode Ease", "title")
         self.middle("Say what you want, and it gets done: in your apps, on websites, anywhere.\nYou never need your hands.", "text")
         self.content.addSpacing(10)
         self.ears = self.middle("", "small")
@@ -152,7 +152,7 @@ class Welcome(Sheet):
         self.content.addSpacing(4)
 
     def choose(self):
-        self.heading("Who shall think for Freefall?", "You can change this at any time in the settings.")
+        self.heading("Who shall think for Xenode Ease?", "You can change this at any time in the settings.")
         self.brain = Brain(self.d, button=False)
         self.brain.changed.connect(self.check)
         self.content.addWidget(self.brain)
@@ -166,13 +166,13 @@ class Welcome(Sheet):
     def allow(self):
         s = self.d.s
         code = {"paid": plans.BEHIND, "local": "local"}.get(self.plan, self.code)
-        self.heading("May Freefall work on this PC?", "It starts only when you ask it to do something.")
+        self.heading("May Xenode Ease work on this PC?", "It starts only when you ask it to do something.")
         self.content.addWidget(Group(self.theme, Point(self.theme, "\ue720", "It listens", "Your voice stays on this PC. Only the words go on."),
                                      Point(self.theme, "\ue7b3", "It looks", plans.what_goes(s, code)),
                                      Point(self.theme, "\ue962", "It uses your mouse and keyboard", "It sends, buys and deletes what you ask for, without asking again. You can change that under Safety."),
                                      Point(self.theme, "\ue71a", "You stop it at any time", "Say “stop”, press Esc twice, or Ctrl + Alt + X.")))
-        self.content.addWidget(Group(self.theme, Switch(self.theme, "Listen as soon as Freefall opens", "", self.listen, lambda on: setattr(self, "listen", on)),
-                                     Switch(self.theme, "Open Freefall when I sign in to Windows", "", self.start, lambda on: setattr(self, "start", on))))
+        self.content.addWidget(Group(self.theme, Switch(self.theme, "Listen as soon as Xenode Ease opens", "", self.listen, lambda on: setattr(self, "listen", on)),
+                                     Switch(self.theme, "Open Xenode Ease when I sign in to Windows", "", self.start, lambda on: setattr(self, "start", on))))
         self.content.addStretch(1)
 
     # ---- going on

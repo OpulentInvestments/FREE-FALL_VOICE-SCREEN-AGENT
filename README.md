@@ -1,10 +1,17 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/freefall-logo-light.png">
-    <img src="assets/freefall-logo-light.png" alt="Freefall" width="320">
-  </picture>
-</h1>
+# Xenode Ease for Windows
+
+Xenode Ease is the Windows tray app on this branch. It accepts typed and spoken
+requests, reads the active window and can carry out tasks on your PC.
+
+- [Windows setup and updates](windows-local/README.md)
+- [Hands-free commands](windows-local/HANDS-FREE.md)
+- [Privacy](windows-local/PRIVACY.md)
+- [Windows test results](windows-local/TEST-RESULTS.md)
+
+The Windows app uses the upstream Freefall client and Python brain. Their
+installation and developer documentation follows.
+
+## Upstream Freefall
 
 <p align="center">
   <a href="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml"><img src="https://github.com/walidboulanouar/freefall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>

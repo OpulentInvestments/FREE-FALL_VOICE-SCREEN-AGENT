@@ -1,6 +1,6 @@
 """Stockfish as the thinker at the chess board, when it is there: the strongest chess program that is open (GPL 3, stockfishchess.org).
 
-It runs as a program of its own beside Freefall and is asked by the usual protocol (UCI). It gets positions and nothing else, and has no use for the
+It runs as a program of its own beside Xenode Ease and is asked by the usual protocol (UCI). It gets positions and nothing else, and has no use for the
 internet. Without it, or when it fails, chess.py thinks by itself. tools/get_stockfish.py fetches it.
 """
 from __future__ import annotations
@@ -11,11 +11,11 @@ import queue
 import subprocess
 import threading
 import time
-from pathlib import Path
+from xenode_paths import ROOT
 
 from . import chess
 
-FOLDER = Path(__file__).resolve().parents[1] / "stockfish"
+FOLDER = ROOT / "stockfish"
 SIGNS = " nbrq"         # what a pawn becomes, by the number of the piece less one
 _engine = None
 _broken = False

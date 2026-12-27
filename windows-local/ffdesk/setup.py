@@ -1,4 +1,4 @@
-"""Freefall is set up and changed by voice, from the first start on. Nothing here needs a model or the internet.
+"""Xenode Ease is set up and changed by voice, from the first start on. Nothing here needs a model or the internet.
 
 The first start listens at once, on this PC, before anything is allowed. Its three pages are in welcome.py.
 """
@@ -74,9 +74,9 @@ LIST = ("What you can say. Your own words work as well.",
         "My ear: go to sleep, wake up, wait longer, wait less",
         "My answers: I write them. Voice on, voice off, speak slower, speak louder",
         "Captions: larger captions, smaller captions, captions at the top, at the bottom",
-        "Settings: Freefall settings, set up hands-free, start with Windows, check my sign-in",
+        "Settings: Xenode Ease settings, set up hands-free, start with Windows, check my sign-in",
         "Help: what can I say, show all commands",
-        "Freefall: drive mode, view mode, restart Freefall, close Freefall")
+        "Xenode Ease: drive mode, view mode, restart Xenode Ease, close Xenode Ease")
 
 
 class Setup:
@@ -99,7 +99,7 @@ class Setup:
 
     # ---- the first start
     def first(self):
-        """The welcome. False when somebody closed it and nothing is set up yet: Freefall ends then."""
+        """The welcome. False when somebody closed it and nothing is set up yet: Xenode Ease ends then."""
         from .welcome import Welcome
         d, before = self.d, bool(self.d.s.get("onboarded"))
         heard = d.listener.wanted or d.listener.active
@@ -175,7 +175,7 @@ class Setup:
                 self.tell(why)
             else:
                 update(d, "called", name)
-                self.tell(f"Good, call me {name} from now on: “Hey {name}, open my mail”. Freefall still works too." if name else "Okay, just call me Freefall again.")
+                self.tell(f"Good, call me {name} from now on: “Hey {name}, open my mail”. Xenode Ease still works too." if name else "Okay, just call me Xenode Ease again.")
         elif (chosen := styles.wish(text)) and chosen[0] == "tone":
             from .settings import update
             update(d, *chosen)
@@ -207,14 +207,14 @@ class Setup:
         return True
 
     def open(self, show):
-        """A window of Freefall. It opens after this phrase is done with, or nothing more is heard behind it."""
+        """A window of Xenode Ease. It opens after this phrase is done with, or nothing more is heard behind it."""
         if QApplication.activeModalWidget():
             self.tell("Please say “close” first.")
         else:
             QTimer.singleShot(0, self.d, show)
 
     def unused(self, key):
-        """Heard, but Freefall may not act: say so instead of doing nothing."""
+        """Heard, but Xenode Ease may not act: say so instead of doing nothing."""
         d = self.d
         if d.plan.enabled() or not d.listener.active or d.mode() == "view" and not self.on or QApplication.activeModalWidget():
             return
@@ -239,7 +239,7 @@ class Setup:
         self.wear()
 
     def tuned(self, key):
-        """One of the phrases that change how Freefall talks, listens, writes or looks."""
+        """One of the phrases that change how Xenode Ease talks, listens, writes or looks."""
         wanted = colours.asked(key, self.d.theme.scheme)
         if wanted is not None:
             if wanted:

@@ -15,8 +15,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ffdrive.mind import FOLLOW, HOLD, QUIET, STOP, after_opening, bare, quick, tidy
 from ffdrive import called, indic_ear, tongues
 from ffdrive.qwen_ear import Qwen, own_words
@@ -201,7 +200,7 @@ class Ear:
             self.news.notify_all()
 
     def faint(self, phrase):
-        """Much quieter than the user was a moment ago. Their name for Freefall and "stop" count from any distance."""
+        """Much quieter than the user was a moment ago. Their name for Xenode Ease and "stop" count from any distance."""
         now = time.monotonic()
         known = sorted(level for at, level in self.usual if now - at < 180)
         fades = 1 - (now - self.usual[-1][0]) / FADES if known else 0
@@ -345,7 +344,7 @@ def distant(options, spoken, emit):
             kept.write_text(json.dumps({server: address}), "utf-8")
         except OSError:
             pass
-    line = sarvam_ear.Line(key, spoken, lambda: [called.FREEFALL, *([called.name] if called.name else []), *reversed(own_words(options.get("--words", "")))]) if paid else \
+    line = sarvam_ear.Line(key, spoken, lambda: [called.APP_NAME, called.FREEFALL, *([called.name] if called.name else []), *reversed(own_words(options.get("--words", "")))]) if paid else \
         far_ear.Line(server, key, known, keep)
     return far_ear.Far(line, far_ear.Near(spoken), spoken, flag(options.get("--here", "")), lambda text: emit("notice", text=text))
 

@@ -12,21 +12,22 @@ from ffdrive import called, habits, indic_ear, memory, reading, styles, tongues
 from . import colours, plans
 from .brain import Brain
 from .common import ROOT
+from xenode_paths import VERSION
 from .kit import Button, Choice, Dot, Drop, Group, Line, Page, Pick, Press, Row, Sheet, Switch, beside, column, empty, scrolling, words
 
 START_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 SIZES = (15, 19, 24)        # of the answers
-PAUSES = (0, 1.5, 2.5)      # seconds of silence until Freefall answers. 0: as it thinks best
+PAUSES = (0, 1.5, 2.5)      # seconds of silence until Xenode Ease answers. 0: as it thinks best
 SHORTCUTS = (("Type something", "Ctrl + Alt + F"), ("Stop everything at once", "Ctrl + Alt + X"), ("Stop the task", "Esc, twice"))
 
 
 def command():
-    """How Windows starts Freefall. That process watches the real one, and starts it again after a crash."""
-    return f'"{os.path.join(os.path.dirname(sys.executable), "pythonw.exe")}" "{ROOT / "FreefallDesk.pyw"}"'
+    """How Windows starts Xenode Ease. That process watches the real one, and starts it again after a crash."""
+    return f'"{os.path.join(os.path.dirname(sys.executable), "pythonw.exe")}" "{ROOT / "XenodeEase.pyw"}"'
 
 
 def starts():
-    """Whether Windows really starts Freefall after the sign-in. Its own list of startup apps can switch that off."""
+    """Whether Windows really starts Xenode Ease after the sign-in. Its own list of startup apps can switch that off."""
     def entry(path):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
@@ -34,7 +35,7 @@ def starts():
         except FileNotFoundError:
             return None
     switched = entry(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")
-    return entry(START_KEY) == command() and not (switched and switched[0] & 1)
+    return entry(START_KEY) in (command(), command().replace("XenodeEase.pyw", "FreefallDesk.pyw")) and not (switched and switched[0] & 1)
 
 
 def startup(on):
@@ -201,7 +202,7 @@ class Settings(Sheet):
                 s["startup"] = starts()         # Windows decides, not what was chosen here once
             except OSError:
                 pass
-        put(Group(t, switch(d, "startup", "Open Freefall when I sign in to Windows"), switch(d, "gemini_live_start", "Listen as soon as Freefall opens"),
+        put(Group(t, switch(d, "startup", "Open Xenode Ease when I sign in to Windows"), switch(d, "gemini_live_start", "Listen as soon as Xenode Ease opens"),
                   switch(d, "reflexes", "Quick reflexes", "Games and other quick things: your AI writes a small program, and this PC runs it at once.", True) if reading.able() else
                   Row("Quick reflexes", "For games and other quick things. They need 105 MB more: run tools\\get_reflexes.py once.")))
 
@@ -210,14 +211,14 @@ class Settings(Sheet):
         put(self.brain)
 
     def page_memory(self, put):
-        """What Freefall knows about the user: all of it can be read here, added to and taken away."""
+        """What Xenode Ease knows about the user: all of it can be read here, added to and taken away."""
         d, t = self.d, self.theme
         data = memory.load()
         self.new = Line("My name is …", name="Something to remember")
         self.new.returnPressed.connect(self.keep)
-        put(words("Tell Freefall your name and how you like things: here, or by voice at any time. It knows this in every task.", "small"))
+        put(words("Tell Xenode Ease your name and how you like things: here, or by voice at any time. It knows this in every task.", "small"))
         put(Group(t, Row("Add something", "", (self.new, 1), Button(t, "Add", self.keep), below=True),
-                  switch(d, "learn", "Freefall may note things by itself", "What helps you the next time, such as the site you always use.", True)))
+                  switch(d, "learn", "Xenode Ease may note things by itself", "What helps you the next time, such as the site you always use.", True)))
         for title, some in (("You have told it", data["facts"]), ("Noted by itself", data["learned"])):
             if some:
                 put(words(title, "head"))
@@ -254,22 +255,22 @@ class Settings(Sheet):
         name, own = tongues.LANGUAGES[now]
         paid = s.get("ear_server") == "sarvam"
         put(Group(t, Row("Microphone on and off", "", Recorder(d)),
-                  Row("What I call Freefall", f"Say “Hey {called.now() if called.name else 'Ada'}” to wake it up, or to make clear that you mean it. “Freefall” always works too.", self.calls()),
+                  Row("What I call Xenode Ease", f"Say “Hey {called.now() if called.name else 'Ada'}” to wake it up, or to make clear that you mean it. “Xenode Ease” always works too.", self.calls()),
                   *([self.own_name()] if self.naming else []),
                   Row("I speak", "English works in every language, also in the same sentence." if both or far else "The speech model is not on this PC yet, 1.4 GB. Run tools\\get_languages.py once.",
                       Button(t, name if name == own else f"{name} · {own}", self.languages, detail="Change the language that I speak")),
                   *([Row("Who understands my voice", ("Sarvam works on every PC and costs about 30 rupees for each hour of speech." if paid else "This PC is faster when it has a strong graphics card. The server works on every PC.")
                          + " Passwords are always understood on this PC.", Pick(t, "Who understands my voice", ["This PC", "Sarvam" if paid else "Server"], int(bool(s.get("ear_far"))), lambda n: update(d, "ear_far", bool(n))))] if both and s.get("ear_server") else []),
-                  Row("How long I may pause", "Freefall waits this long before it answers.", Pick(t, "How long I may pause", ["Short", "Normal", "Long"], nearest(PAUSES, s.get("pause")), lambda n: update(d, "pause", PAUSES[n]))),
+                  Row("How long I may pause", "Xenode Ease waits this long before it answers.", Pick(t, "How long I may pause", ["Short", "Normal", "Long"], nearest(PAUSES, s.get("pause")), lambda n: update(d, "pause", PAUSES[n]))),
                   switch(d, "clean_sound", "Leave out the sound of this PC", "Music, films and voices from your speakers are taken out of what the microphone hears.", True),
                   switch(d, "head_start", "Begin while I am still speaking", "“Open YouTube and …”: it opens before you have finished.", True),
                   switch(d, "voice_replies", "Read the answers aloud", "Otherwise they are only shown.")))
         if self.choosing:
             put(self.all_languages(now))
-        put(Group(t, Row("Messages I send", "How Freefall types your replies in WhatsApp and other chats. Tanglish is Tamil in English letters. You can always ask for another way: “tell him in English …”.", self.writes("types_in", "Messages are typed in", now)),
-                  Row("Answers to me", "How Freefall writes to you. Its few fixed phrases, such as “Volume 40 percent”, stay English.", self.writes("answers_in", "Answers are written in", now))))
-        put(Group(t, Row("Tone of the answers", "How Freefall talks to you. What it does and what it writes to others stays the same.", self.tones()), *([self.own_tone()] if self.wording else [])))
-        here = " When Freefall asks for a password or a code, and while it sleeps, this PC listens by itself."
+        put(Group(t, Row("Messages I send", "How Xenode Ease types your replies in WhatsApp and other chats. Tanglish is Tamil in English letters. You can always ask for another way: “tell him in English …”.", self.writes("types_in", "Messages are typed in", now)),
+                  Row("Answers to me", "How Xenode Ease writes to you. Its few fixed phrases, such as “Volume 40 percent”, stay English.", self.writes("answers_in", "Answers are written in", now))))
+        put(Group(t, Row("Tone of the answers", "How Xenode Ease talks to you. What it does and what it writes to others stays the same.", self.tones()), *([self.own_tone()] if self.wording else [])))
+        here = " When Xenode Ease asks for a password or a code, and while it sleeps, this PC listens by itself."
         put(words("Your voice stays on this PC. A speech model on your graphics card writes down what you say, and only the words go on." if not far else
                   "Your voice goes to Sarvam AI in India while you talk, encrypted. What they keep is written in their terms." + here if paid else
                   "Your voice goes to the speech server while you talk, encrypted, and only the words come back. Nothing is kept there." + here, "small"))
@@ -287,9 +288,9 @@ class Settings(Sheet):
 
     def calls(self):
         """A few names that are heard well, the user's own one, and the way to another."""
-        one, now = Drop(self.theme, "What I call Freefall"), called.name
+        one, now = Drop(self.theme, "What I call Xenode Ease"), called.name
         for name in dict.fromkeys(["", *called.EASY, *([now] if now else [])]):
-            one.addItem(f"Hey {name}" if name else "Only Freefall", name)
+            one.addItem(f"Hey {name}" if name else "Only Xenode Ease", name)
         one.addItem("Another name…", None)
         one.setCurrentIndex(one.count() - 1 if self.naming else max(0, one.findData(now)))
 
@@ -302,7 +303,7 @@ class Settings(Sheet):
         return one
 
     def own_name(self):
-        self.new_name = Line("For example: Chitti", called.name if called.name not in called.EASY else "", "The name for Freefall")
+        self.new_name = Line("For example: Chitti", called.name if called.name not in called.EASY else "", "The name for Xenode Ease")
         self.new_name.returnPressed.connect(self.keep_name)
         return Row("Another name", "One or two words with at least two syllables. Everyday words such as “okay” would wake it all the time.", (self.new_name, 1), Button(self.theme, "Keep", self.keep_name), below=True)
 
@@ -312,7 +313,7 @@ class Settings(Sheet):
             return self.tell(why)
         self.naming = False
         update(self.d, "called", name)
-        self.tell(f"Call me {name} from now on." if name else "Call me Freefall.")
+        self.tell(f"Call me {name} from now on." if name else "Call me Xenode Ease.")
         self.again_here()
 
     def tones(self):
@@ -333,7 +334,7 @@ class Settings(Sheet):
 
     def own_tone(self):
         now = str(self.d.s.get("tone") or "")
-        self.new_tone = Line("For example: call me boss, one sentence at most", now[len(styles.MINE):] if now.startswith(styles.MINE) else "", "How Freefall should talk to you")
+        self.new_tone = Line("For example: call me boss, one sentence at most", now[len(styles.MINE):] if now.startswith(styles.MINE) else "", "How Xenode Ease should talk to you")
         self.new_tone.setMaxLength(styles.LONGEST)
         self.new_tone.returnPressed.connect(self.keep_tone)
         return Row("In your own words", "", (self.new_tone, 1), Button(self.theme, "Keep", self.keep_tone), below=True)
@@ -381,10 +382,10 @@ class Settings(Sheet):
     def page_safety(self, put):
         d, s, t = self.d, self.d.s, self.theme
         put(Group(t, switch(d, "ask_first", "Ask before sending, paying and deleting", "Otherwise what you asked for is done at once."),
-                  Row("When I move the mouse", "", Pick(t, "When I move the mouse", ["Freefall waits", "Freefall stops"], int(s.get("takeover") == "stop"), lambda n: update(d, "takeover", ["pause", "stop"][n]))),
-                  switch(d, "drawing", "Let Freefall draw on my screen", "“Clear the screen” takes everything away again.", True)))
+                  Row("When I move the mouse", "", Pick(t, "When I move the mouse", ["Xenode Ease waits", "Xenode Ease stops"], int(s.get("takeover") == "stop"), lambda n: update(d, "takeover", ["pause", "stop"][n]))),
+                  switch(d, "drawing", "Let Xenode Ease draw on my screen", "“Clear the screen” takes everything away again.", True)))
         put(Group(t, *[Row(title, "", words(keys, "small", False)) for title, keys in SHORTCUTS]))
-        put(Group(t, switch(d, "activity_log", "Keep a log of what Freefall does", "What you said, what the AI answered and what came of it. It helps to find mistakes.", True),
+        put(Group(t, switch(d, "activity_log", "Keep a log of what Xenode Ease does", "What you said, what the AI answered and what came of it. It helps to find mistakes.", True),
                   Row("The log", "It stays on this PC. Passwords, codes, sound and pictures are never in it.", Button(t, "Open folder", self.show_log), Button(t, "Delete the log", self.clear_log, "quiet"))))
         put(words("What leaves this PC", "head"))
         put(words(plans.what_goes(s, s.get("cloud_provider") or "local") + " Letters, codes and passwords that you read out are typed on this PC and sent to nobody.", "small"))
@@ -402,9 +403,12 @@ class Settings(Sheet):
         d, t = self.d, self.theme
         put(Group(t, Row("What can I say?", "The whole list on your screen, for a minute.", Button(t, "Show", self.show_list)),
                   Row("Welcome", "Go through the first steps again.", Button(t, "Start again", self.again)),
-                  Row("Something is wrong?", "The last messages of Freefall, without anything private.", Button(t, "Copy", self.copy, detail="Copy the diagnostics")),
-                  Row("Quit Freefall", "", Button(t, "Quit", self.quit))))
-        put(words("Freefall for Windows · Xenode Labs", "small"))
+                  Row("Something is wrong?", "The last messages of Xenode Ease, without anything private.", Button(t, "Copy", self.copy, detail="Copy the diagnostics")),
+                  Row("Quit Xenode Ease", "", Button(t, "Quit", self.quit))))
+        put(Group(t, switch(d, "auto_updates", "Automatically check for updates",
+                            "Check GitHub daily and download verified releases. Choose when to install from the tray."),
+                  Row("Check for updates", f"Installed version {VERSION}", Button(t, "Check", d.updates.start))))
+        put(words("Xenode Ease for Windows · Xenode Labs", "small"))
 
     # ---- what the buttons do
     def show_list(self):
@@ -417,7 +421,7 @@ class Settings(Sheet):
 
     def copy(self):
         d = self.d
-        QApplication.clipboard().setText("\n".join([f"Freefall for Windows · Python {sys.version.split()[0]} · {plans.chosen(d.s)} · {d.s.get('cloud_provider')} · {plans.model(d.s, d.s.get('cloud_provider'))}", *d.logs]))
+        QApplication.clipboard().setText("\n".join([f"Xenode Ease for Windows · {VERSION} · Python {sys.version.split()[0]} · {plans.chosen(d.s)} · {d.s.get('cloud_provider')} · {plans.model(d.s, d.s.get('cloud_provider'))}", *d.logs]))
         self.tell("Copied.")
 
     def quit(self):

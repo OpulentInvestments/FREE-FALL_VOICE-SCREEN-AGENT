@@ -979,7 +979,7 @@ class Agent(Hands):
         if not win and tries:
             self.pause(.25)             # between two windows there is none for a moment, and then comes one that asks something
             return self.window(tries - 1)
-        home = next(reversed(self.been.values()), 0) or self.focus_hwnd     # after a question Freefall's own window is in front
+        home = next(reversed(self.been.values()), 0) or self.focus_hwnd     # after a question Xenode Ease's own window is in front
         if home and (not win or win.pid == self.ui_pid):
             wu.focus(home, timeout=1.0)
             win = wu.foreground()

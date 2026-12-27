@@ -132,7 +132,7 @@ def clear(said, own=0):
     m = GOES.fullmatch(" ".join(said.split()).strip(" .!?"))
     if not m or MORE.search(m[2]) or re.search(r"\.[a-z]{2,}\b|://", m[2], re.I):
         return None
-    named = bool(WINDOW.search(re.sub(r"\bwindows (?=\w)", "", m[2], flags=re.I)))      # “Freefall Windows voice …” is a title
+    named = bool(WINDOW.search(re.sub(r"\bwindows (?=\w)", "", m[2], flags=re.I)))      # “Xenode Ease Windows voice …” is a title
     if m[1] and not named or L.normalize(m[2]) in {*L.known_apps(), *L.SITES} and WA._norm(m[2]) not in {n for w in windows(own) for n in app_names(w)}:
         return None                     # “go to Microsoft To Do” is no wish for Microsoft Edge
     found = find(m[2], own)

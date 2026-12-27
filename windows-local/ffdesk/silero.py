@@ -3,9 +3,8 @@ import ctypes as c
 from functools import lru_cache
 import hashlib
 import math
-from pathlib import Path
 
-ROOT=Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT
 MODEL=ROOT/"models/ggml-silero-v6.2.0.bin"
 SHA="2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
 FOLDER=ROOT/"whisper/Release"

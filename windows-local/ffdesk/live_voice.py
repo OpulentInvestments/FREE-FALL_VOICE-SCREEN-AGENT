@@ -76,9 +76,9 @@ def recognize(pcm,hint,port=8178):
 
 def _check_stop(pcm):
     """Only for ambiguous short audio. No file, network, or service is created."""
-    from pathlib import Path
+    from xenode_paths import ROOT
     import subprocess
-    root=Path(__file__).resolve().parents[1]
+    root=ROOT
     with io.BytesIO() as out:
         with wave.open(out,"wb") as wav:
             wav.setparams((1,2,16000,0,"NONE",""))

@@ -1,14 +1,14 @@
 """Codex is the agent. Its app server (open source, Apache 2.0) keeps the conversation and runs the loop: it asks the model, calls our tool with what the
-model wants done, gives the result back, and goes on until it is over. Freefall is what it works with: the eyes, the hands and all their checks.
+model wants done, gives the result back, and goes on until it is over. Xenode Ease is what it works with: the eyes, the hands and all their checks.
 
     the user's words ---> Agent.ask ---> turn/start ------> Codex ---> Bridge ---> the model that the user has chosen
     the task process <--- the lines <--- item/tool/call <-- Codex <--- its answer
     what they did, and the new screen -> the next Agent.ask, as the result of that call -> Codex ---> ...
 
 The bridge is a small server on this PC. Codex knows no other one, so it needs no key and sends nothing anywhere by itself, and every provider that
-Freefall knows works with it. It also translates: the model writes the short lines of listed.py ("click Save #5"), and Codex gets proper calls of a tool.
+Xenode Ease knows works with it. It also translates: the model writes the short lines of listed.py ("click Save #5"), and Codex gets proper calls of a tool.
 A call written out by the model takes a quarter of a second longer each time, and is no better.
-Nothing of a conversation is written to the disk. When Codex is missing or does not answer, Freefall's own loop does the work.
+Nothing of a conversation is written to the disk. When Codex is missing or does not answer, Xenode Ease's own loop does the work.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ TOOLS = [dict(type="function", name="pc", description="Works on the user's PC: c
               inputSchema=dict(type="object", properties=dict(lines=dict(type="string", description="Lines from the list in your instructions, one below the other")), required=["lines"], additionalProperties=False))]
 SKILL = dict(type="function", name="skill", description="Gives you the instructions of a skill, to read before you begin with such a task.",
              inputSchema=dict(type="object", properties=dict(name=dict(type="string")), required=["name"], additionalProperties=False))
-CONFIG = """# Written by Freefall at each start. What you change here is lost.
+CONFIG = """# Written by Xenode Ease at each start. What you change here is lost.
 model = "freefall"
 model_provider = "freefall"
 model_reasoning_effort = "none"
@@ -69,7 +69,7 @@ enabled = false
 {off}
 
 [model_providers.freefall]
-name = "Freefall"
+name = "Xenode Ease"
 base_url = "http://127.0.0.1:9/v1"
 wire_api = "responses"
 env_key = "FREEFALL_BRIDGE"
@@ -77,7 +77,7 @@ request_max_retries = 0
 stream_max_retries = 0
 stream_idle_timeout_ms = 120000
 """
-# Freefall has its own tools. What Codex brings for programmers would only make every question longer.
+# Xenode Ease has its own tools. What Codex brings for programmers would only make every question longer.
 OFF = ("apps", "plugins", "remote_plugin", "multi_agent", "goals", "shell_tool", "unified_exec", "view_image", "image_generation", "browser_use", "computer_use", "in_app_browser", "hooks",
        "tool_suggest", "sleep_tool", "memories", "shell_snapshot")
 
@@ -87,7 +87,7 @@ class Lost(Exception):
 
 
 def find(s=None):
-    """The program of Codex on this PC: with Freefall, or as npm installs it. None when there is none."""
+    """The program of Codex on this PC: with Xenode Ease, or as npm installs it. None when there is none."""
     node = Path(os.environ.get("APPDATA") or "") / "npm/node_modules/@openai/codex/node_modules/@openai"
     places = [Path(str((s or {}).get("codex_path") or "")), ROOT / "app/codex/codex.exe", *(node / f"codex-win32-{kind}/vendor/{name}-pc-windows-msvc/bin/codex.exe" for kind, name in (("x64", "x86_64"), ("arm64", "aarch64")))]
     return next((one for one in places if one.suffix.lower() == ".exe" and one.is_file()), None)
@@ -171,13 +171,13 @@ class Server:
                                   env=dict(own, CODEX_HOME=str(HOME), FREEFALL_BRIDGE=bridge.word, RUST_LOG="off", NO_PROXY="127.0.0.1,localhost"))
         from .service_group import ServiceGroup
         try:
-            self.group = ServiceGroup(self.p)           # it ends with Freefall, also after a crash
+            self.group = ServiceGroup(self.p)           # it ends with Xenode Ease, also after a crash
         except OSError:
             self.group = None
         self.heard, self.cv, self.n, self.answers, self.gone = heard, threading.Condition(), 0, {}, False
         self.writing = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
-        self.call("initialize", clientInfo=dict(name="freefall", title="Freefall", version="1.0"), capabilities=dict(experimentalApi=True))
+        self.call("initialize", clientInfo=dict(name="freefall", title="Xenode Ease", version="1.0"), capabilities=dict(experimentalApi=True))
         self.send(method="initialized")
 
     def _read(self):
@@ -277,7 +277,7 @@ def conversation(items):
 
 
 class Agent:
-    """One conversation with the model, over many tasks. `ask` stands where Freefall's own loop asked the model, and gives the same: lines to carry out."""
+    """One conversation with the model, over many tasks. `ask` stands where Xenode Ease's own loop asked the model, and gives the same: lines to carry out."""
 
     def __init__(self, desk, model):
         self.d, self.model = desk, model
@@ -396,7 +396,7 @@ class Agent:
                 return self.answer(now)
         except (Lost, OSError) as problem:
             self.broken = time.monotonic() + 60
-            self.d.log(f"Codex: {str(problem)[:160]}. Freefall goes on with its own loop.")
+            self.d.log(f"Codex: {str(problem)[:160]}. Xenode Ease goes on with its own loop.")
             server, self.server = self.server, None
             if server:
                 server.close()

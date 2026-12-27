@@ -157,7 +157,7 @@ class Hands(Router):
             time.sleep(.08)
 
     def front(self):
-        """The window to work in: the one the user sees, not Freefall's own panel."""
+        """The window to work in: the one the user sees, not Xenode Ease's own panel."""
         win = wu.foreground()
         if self.focus_hwnd and (not win or win.pid == self.ui_pid):
             wu.focus(self.focus_hwnd, timeout=1.0)

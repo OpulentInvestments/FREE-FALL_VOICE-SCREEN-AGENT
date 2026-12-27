@@ -30,7 +30,7 @@ from pathlib import Path
 from .names import _sound
 from .numerals import addresses, numerals
 
-ROOT = Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT
 SILENCE = bytes(9600)       # 0.3 s before and after a phrase. A sound that begins at once loses its first word
 OWN = 25                    # so many of the user's own words are always told
 OFFERED = 6                 # so many names at most in the second look
@@ -312,14 +312,14 @@ class Qwen:
 
     def read(self, pcm, names=()):
         """(words, how sure it is from 0 to 1) for one phrase. Nothing is returned when nobody spoke."""
-        told = ["Freefall", *own_words(self.words)[-OWN:]]
+        told = ["Xenode Ease", "Freefall", *own_words(self.words)[-OWN:]]
         language, text, words = self.ask(pcm, told)
         if not text:
             return "", 0.0
         if language not in ("English", "None"):
             _, text, words = self.ask(pcm, told, english=True)
         if near := alike([*names, *told[1:]], words):
-            _, second, others = self.ask(pcm, ["Freefall", *near], english=True)
+            _, second, others = self.ask(pcm, ["Xenode Ease", "Freefall", *near], english=True)
             # The names only help to hear. An answer that reads them out has nothing to do with the sound.
             if len(second) < len(text) * 1.5 + 8 and SequenceMatcher(None, bones(text), bones(second), autojunk=False).ratio() > .5:
                 words = others

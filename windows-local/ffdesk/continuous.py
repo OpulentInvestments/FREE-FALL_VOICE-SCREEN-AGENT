@@ -1,7 +1,7 @@
 """One user-started listening session, independent of task and window lifetimes.
 
 The microphone stays open from the first moment to the last: while connecting, while a task runs and
-while Freefall talks. What is heard goes to the plan, which decides what to do with it.
+while Xenode Ease talks. What is heard goes to the plan, which decides what to do with it.
 
 Nobody has to be able to press a button to be heard: when listening breaks off, it starts again by itself until the
 user turns it off (`wanted`). "Stop listening" only puts it to sleep, so that it can be woken by voice (`asleep`).
@@ -14,7 +14,7 @@ import time
 from collections import deque
 from PySide6.QtCore import QObject,QProcess,QTimer
 from PySide6.QtWidgets import QApplication
-from .runtime import ROOT,BRAIN_PY
+from .runtime import CODE, BRAIN_PY
 from .microphone import Microphone
 from .speech import stop_phrase
 from .spoken import Spoken,interrupts,without_echo
@@ -31,7 +31,7 @@ DEAF="I can't hear you right now. I keep trying."
 
 
 def stay_awake(on):
-    """Asleep or locked, the PC cannot hear the user, who could not wake it either. It ends with Freefall's own process."""
+    """Asleep or locked, the PC cannot hear the user, who could not wake it either. It ends with Xenode Ease's own process."""
     ctypes.windll.kernel32.SetThreadExecutionState(0x80000003 if on else 0x80000000)
 
 
@@ -67,7 +67,7 @@ class Continuous(QObject):
         self.talking_since=self.quiet_since=0.0
         self.echoes=self.clean=self.garbled=0
         self.faint=0.0
-        self.starts=deque(maxlen=20)    # per phrase: when it began, and how long after Freefall's last word
+        self.starts=deque(maxlen=20)    # per phrase: when it began, and how long after Xenode Ease's last word
         self.voice=Spoken(self)
         self.retry=QTimer(self,singleShot=True,timeout=self.connect_live)
         self.poll=QTimer(self,interval=40,timeout=self.pump)
@@ -82,7 +82,7 @@ class Continuous(QObject):
         self.sign=f"Local\\Freefall-letters-{os.getpid()}"       # the ear on this PC looks at it: it is up while one is asked for
         ctypes.windll.kernel32.CreateEventW.restype=ctypes.c_void_p
         self.flag=ctypes.c_void_p(ctypes.windll.kernel32.CreateEventW(None,True,False,self.sign))
-        self.stay=f"Local\\Freefall-here-{os.getpid()}"         # up while nothing that is said may leave this PC, when the speech model runs on a server: a secret, or Freefall sleeps
+        self.stay=f"Local\\Freefall-here-{os.getpid()}"         # up while nothing that is said may leave this PC, when the speech model runs on a server: a secret, or Xenode Ease sleeps
         self.shut_in=ctypes.c_void_p(ctypes.windll.kernel32.CreateEventW(None,True,False,self.stay))
         self.shown=None                 # what both tell right now
 
@@ -149,7 +149,7 @@ class Continuous(QObject):
             text="Asleep"
         if text=="Listening":
             text=next((ear.title for ear in d.ears if getattr(ear,"on",False) and hasattr(ear,"title")),text)
-        d.tray.setToolTip(f"Freefall · {name} · "+text)
+        d.tray.setToolTip(f"Xenode Ease · {name} · "+text)
         d.pill.say("Listening" if text=="Listening" and self.muted is False else text,LOOKS.get(text,"listening"))
         d.controls()
 
@@ -180,7 +180,7 @@ class Continuous(QObject):
         proc.readyReadStandardOutput.connect(lambda:self.receive(proc))
         proc.finished.connect(lambda *_:self.closed(proc))
         proc.errorOccurred.connect(lambda err:self.closed(proc) if err==QProcess.FailedToStart else None)
-        proc.start(str(BRAIN_PY),["-I","-B",str(ROOT/WORKERS[self.engine]),*self.how()])
+        proc.start(str(BRAIN_PY),["-I","-B",str(CODE/WORKERS[self.engine]),*self.how()])
         if self.engine=="local":
             self.paced=self.pace()
 
@@ -207,7 +207,7 @@ class Continuous(QObject):
         return [str(os.getpid()),"--asked",self.sign,"--called",called.name,"--words",str(memory.WORDS),"--pause",str(self.pace())]+["--language",tongues.code(self.d.s.get("speech"))]+["--processor"]*self.slow+(["--server",self.far(),"--here",self.stay] if self.far() else []) if self.engine=="local" else []
 
     def pace(self):
-        """Seconds of silence that end a phrase, by the settings. 0: as Freefall thinks best."""
+        """Seconds of silence that end a phrase, by the settings. 0: as Xenode Ease thinks best."""
         return self.d.s.get("pause") or 0
 
     def prepare(self):
@@ -229,7 +229,7 @@ class Continuous(QObject):
             self.connect_live()
 
     def shut(self):
-        """Freefall closes."""
+        """Xenode Ease closes."""
         self.keep=self.wanted=False
         self.back.stop()
         self.voice.stop()
@@ -312,7 +312,7 @@ class Continuous(QObject):
             self.mic=None
         self.sound.clear()
         d=self.d
-        d.tray.setToolTip("Freefall")
+        d.tray.setToolTip("Xenode Ease")
         d.handsfree.panel.clear()
         if d.task:
             d.pill.say("Working","working")
@@ -342,7 +342,7 @@ class Continuous(QObject):
         self.pending=""
         self.tell(f"Okay, I am asleep. Say “Hey {called.now()}” or “wake up” when you need me.")
         self.status("Asleep")
-        self.listen_with("local")       # nobody expects that a sleeping Freefall sends what is said in the room
+        self.listen_with("local")       # nobody expects that a sleeping Xenode Ease sends what is said in the room
 
     def wake(self):
         self.asleep=False
@@ -540,7 +540,7 @@ class Continuous(QObject):
         """One finished phrase."""
         d=self.d
         began,gap=self.starts.popleft() if self.starts else (0.0,0.0)
-        # Freefall's own words are in the phrase only when it talked then, or a moment before.
+        # Xenode Ease's own words are in the phrase only when it talked then, or a moment before.
         # An answer of a word or two may well repeat its question: "Do you mean Notepad?" - "Notepad."
         self.began=began
         near=gap<(.8 if len(text.split())>2 else .2) or any(at>began for at,_ in self.voice.said)
@@ -555,7 +555,7 @@ class Continuous(QObject):
             if not text:
                 d.plan.advance()
                 return
-        shown,text=text,called.plain(text)     # “Hey Ada, …” is “Freefall, …” from here on
+        shown,text=text,called.plain(text)     # normalize wake phrases for the voice command grammar
         if shown!=text:
             d.journal.write("CALLED",shown)
         if bare(text)=="emergency stop":       # asleep, in private mode, without a plan: it always works

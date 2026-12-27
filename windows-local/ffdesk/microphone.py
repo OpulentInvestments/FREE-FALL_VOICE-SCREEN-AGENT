@@ -176,16 +176,15 @@ class Microphone:
 
     def pick(self, usual, cleaned):
         """One frame. The cleaned one is made as loud as the usual one: the ear tells near from far by that."""
-        good = array.array("h", bytes(cleaned))
         if not self.cleaning:
-            here, there = level(array.array("h", bytes(usual))), level(good)
+            here, there = level(array.array("h", usual)), level(array.array("h", cleaned))
             if here > 300 and there > 100:      # a voice
                 self.shares = [*self.shares, here / there][-40:]
                 self.share = min(4.0, max(.1, sorted(self.shares)[len(self.shares) // 2]))
             return usual
         if abs(self.share - 1) < .05:
             return cleaned
-        return array.array("h", (max(-32768, min(32767, round(v * self.share))) for v in good)).tobytes()
+        return array.array("h", (max(-32768, min(32767, round(v * self.share))) for v in array.array("h", cleaned))).tobytes()
 
     def close(self):
         for one in (self.usual, self.cleaned, self.old):

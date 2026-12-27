@@ -1,4 +1,4 @@
-"""Who thinks for Freefall: the paid plan, a key of the user's own, or a model on this PC. Only what is behind it, without windows: brain.py shows it.
+"""Who thinks for Xenode Ease: the paid plan, a key of the user's own, or a model on this PC. Only what is behind it, without windows: brain.py shows it.
 
 The paid plan is not on sale yet. It shows only with the switch FREEFALL_PAID_PLAN=1, see `flag`, so a build without it has just the other two.
 """
@@ -7,12 +7,11 @@ import os
 import re
 import socket
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from urllib.request import ProxyHandler, build_opener
 
 from ffdrive.cloud import PROVIDERS, RECOMMENDED, CloudError, at_home, credential, endpoint, valid_model
 
-ROOT = Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT
 FLAGS = ROOT / "freefall.env"           # never part of the source, see freefall.env.example
 PLANS = ("paid", "key", "local")
 BEHIND = "foundry"                      # what the paid plan runs on
@@ -21,7 +20,7 @@ HOMES = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("Jan", 13
 
 
 def flag(name):
-    """A switch for whoever builds or tests Freefall: from the environment, or a line NAME=1 in freefall.env beside the program."""
+    """A switch for whoever builds or tests Xenode Ease: from the environment, or a line NAME=1 in freefall.env beside the program."""
     value = os.environ.get(name)
     if value is None:
         try:
@@ -107,7 +106,7 @@ def ready(s, code):
 def why_not(s, plan, code):
     """What is still missing, in a sentence. "" when nothing is."""
     if plan == "paid":
-        return "" if ready(s, BEHIND) else "The Freefall plan is not open yet. Please choose another way for now."
+        return "" if ready(s, BEHIND) else "The Xenode Ease plan is not open yet. Please choose another way for now."
     if plan == "local":
         return "" if ready(s, "local") else "Choose a model first." if (s.get("cloud_endpoints") or {}).get("local") else "No model server was found on this PC."
     return "" if ready(s, code) else "Choose a model first." if keyed(s, code) else f"{named(s, code)} still needs your key."
@@ -146,7 +145,7 @@ def what_goes(s, code):
     """What leaves this PC with it, in plain words."""
     if code == "local" or at_home(re.sub(r"^\w+://|[:/].*$", "", (s.get("cloud_endpoints") or {}).get(code, ""))):
         return "Everything stays at home: your words and pictures of the window in front go only to the model on your own PC or network."
-    return f"For each task your words, the names of what is on the screen and, when needed, a picture of the window in front go to {'Freefall' if code == BEHIND and paid() else named(s, code)}. " + (
+    return f"For each task your words, the names of what is on the screen and, when needed, a picture of the window in front go to {'Microsoft Foundry' if code == BEHIND and paid() else named(s, code)}. " + (
         "Passwords are left out." if code == BEHIND and paid() else "Passwords are left out. They may charge you for it.")
 
 

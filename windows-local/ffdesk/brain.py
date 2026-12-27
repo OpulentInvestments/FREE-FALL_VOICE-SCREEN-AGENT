@@ -1,4 +1,4 @@
-"""Choose who thinks for Freefall: the paid plan, an own key, or a model on this PC. The welcome and the settings both show this.
+"""Choose who thinks for Xenode Ease: the paid plan, an own key, or a model on this PC. The welcome and the settings both show this.
 
 Keys go into the Windows Credential Manager and nowhere else. Nothing gets a task before the user has agreed to what leaves the PC.
 """
@@ -15,7 +15,7 @@ from . import plans
 from .kit import Button, Choice, Drop, Group, Line, Row, beside, column, empty, words
 
 NEW = "+"           # the line of the list that adds a provider
-CARDS = dict(paid=("Freefall plan", "Nothing to set up. No key, and no bill from anybody else.", "Paid"),
+CARDS = dict(paid=("Xenode Ease plan", "Nothing to set up. No key, and no bill from anybody else.", "Paid"),
              key=("My own API key", "OpenAI, Anthropic, Google and many more, or a provider of your own. You pay them for what you use.", ""),
              local=("A model on this PC", "Free, and nothing leaves your PC. It needs a strong graphics card.", ""))
 
@@ -32,13 +32,13 @@ class Job(QProcess):
 
     def __init__(self, parent, job, then):
         super().__init__(parent)
-        from .runtime import BRAIN_PY, ROOT
+        from .runtime import BRAIN_PY, CODE, ROOT
         self.then = then
         self.started.connect(lambda: (self.write((json.dumps(job) + "\n").encode()), self.closeWriteChannel()))
         self.finished.connect(self.over)
         self.errorOccurred.connect(lambda why: self.over() if why == QProcess.FailedToStart else None)
         self.setWorkingDirectory(str(ROOT))
-        self.start(str(BRAIN_PY), ["-I", "-B", str(ROOT / "ffdrive/cloud_worker.py")])
+        self.start(str(BRAIN_PY), ["-I", "-B", str(CODE / "ffdrive/cloud_worker.py")])
         QTimer.singleShot(240000 if job["provider"] == "local" else 60000, self, self.kill)
 
     def over(self, *_):
@@ -413,7 +413,7 @@ class Brain(QWidget):
                 self.d.save()
                 took = f"{result['ms'] / 1000:.1f} s"
                 self.tell(f"It works. An answer took {took}, and it sees pictures." if result["sight"] != "none" else
-                          f"It answers in {took}, but it cannot see pictures. Freefall then goes by the names of buttons and texts only: games, maps and photos will not work.")
+                          f"It answers in {took}, but it cannot see pictures. Xenode Ease then goes by the names of buttons and texts only: games, maps and photos will not work.")
             if then:
                 then("error" not in result)
         self.ask("sight", over, model=plans.model(self.s, code))
@@ -429,7 +429,7 @@ class Brain(QWidget):
                     card.updateGeometry()
                     card.update()
                 self.show_state()
-                self.tell("From now on Freefall uses this.")
+                self.tell("From now on Xenode Ease uses this.")
         self.check(go)
 
     # ---- by voice

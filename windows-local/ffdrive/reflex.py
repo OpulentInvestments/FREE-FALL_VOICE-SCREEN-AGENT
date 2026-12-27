@@ -839,7 +839,7 @@ class Fingers:
     """The mouse and the keyboard, for one window and nothing else. Before each click it is looked whether that window is still in front, where it was, and under the pointer."""
 
     def __init__(self, win, shown=None, aside=None, painted=False, careful=None):
-        """`shown(x, y)`: the pointer on the glass follows. `aside()`: Freefall's own bar gets out of the way. `careful(x, y)`: why this place is not for a program, or ""."""
+        """`shown(x, y)`: the pointer on the glass follows. `aside()`: Xenode Ease's own bar gets out of the way. `careful(x, y)`: why this place is not for a program, or ""."""
         from . import winutil as wu
         self.wu, self.win, self.shown, self.aside, self.painted, self.careful = wu, win, shown, aside, painted, careful
         self.left, self.top = win.rect[:2]

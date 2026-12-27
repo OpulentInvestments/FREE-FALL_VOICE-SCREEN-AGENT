@@ -1,4 +1,4 @@
-"""What Freefall answers: words on a black capsule below the blossom, written by its pen. Nothing is spoken.
+"""What Xenode Ease answers: words on a black capsule below the blossom, written by its pen. Nothing is spoken.
 
 No click lands on it, no picture of the screen shows it, and it goes away by itself once it can be read. A question stays.
 """

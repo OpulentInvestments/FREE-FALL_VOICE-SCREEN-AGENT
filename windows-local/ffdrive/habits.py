@@ -1,7 +1,7 @@
 """Muscle memory. A program that the model has written and that worked (reflex.py) is kept. When the same page or app looks the same again and the user wants the same, this PC runs
 it at once: nobody has to think about it a second time. When something is different, the model is asked as always, and is told what it has already.
 
-They lie in a file of this Windows user, beside what Freefall remembers (memory.py), and can be emptied in the settings. What the user has typed is not in it.
+They lie in a file of this Windows user, beside what Xenode Ease remembers (memory.py), and can be emptied in the settings. What the user has typed is not in it.
 """
 from __future__ import annotations
 

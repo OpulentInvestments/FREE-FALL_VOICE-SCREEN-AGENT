@@ -90,7 +90,7 @@ ANSWER={"shut down":"shut (?:it )?down|shutdown","sign out":"(?:sign|log)(?: me)
 
 
 def strong(name):
-    """Whether a button of this name is never clicked without a question: it sends, pays, buys, deletes, publishes, or ends Freefall."""
+    """Whether a button of this name is never clicked without a question: it sends, pays, buys, deletes, publishes, or ends Xenode Ease."""
     return sensitive(name) or act(name) not in ("","ask","allow")
 
 

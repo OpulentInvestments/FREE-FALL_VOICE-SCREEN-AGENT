@@ -47,7 +47,7 @@ def languages():
 
 def vocabulary():
     from ffdrive.launcher import APPS, SITES
-    return list(dict.fromkeys(["Freefall", *(n.title() for n in (*APPS, *SITES) if len(n) > 3), "Wikipedia", "WhatsApp"]))[:90]
+    return list(dict.fromkeys(["Xenode Ease", "Freefall", *(n.title() for n in (*APPS, *SITES) if len(n) > 3), "Wikipedia", "WhatsApp"]))[:90]
 
 
 class Phrase:

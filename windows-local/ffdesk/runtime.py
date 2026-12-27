@@ -1,4 +1,4 @@
-"""What runs behind Freefall: its settings, the process that does a task, and what may go to the provider."""
+"""What runs behind Xenode Ease: its settings, the process that does a task, and what may go to the provider."""
 from __future__ import annotations
 
 import ctypes
@@ -10,9 +10,8 @@ import sys
 import threading
 import time
 from ctypes import wintypes
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from xenode_paths import ROOT, CODE
 sys.path.append(str(ROOT / "app/brain/python/Lib/site-packages"))
 os.chdir(ROOT)
 ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
@@ -41,10 +40,10 @@ DEFAULTS = {
     "speech": "en",             # the language that the ear on this PC writes down, by its code in ffdrive/tongues.py. All of them also understand English in between
     "ear_server": "",           # the address of a speech server (server/ear.py), or "sarvam" for the paid service (ffdrive/sarvam_ear.py), for a PC without a speech model. Its key is kept in Windows
     "ear_far": False,           # True: it listens there although this PC has the model
-    "answers_in": "",           # how Freefall writes its answers, see ffdrive/styles.py: "" as they speak, "en" English, "ta" Tamil, "ta-latn" Tanglish
+    "answers_in": "",           # how Xenode Ease writes its answers, see ffdrive/styles.py: "" as they speak, "en" English, "ta" Tamil, "ta-latn" Tanglish
     "types_in": "",             # the same for what it types for them to others: messages, replies, comments
     "tone": "",                 # how it talks to the user: "" as usual, "friendly", "professional", "short", "playful", or "own:" and their own words
-    "called": "",               # another name that it listens to, such as "Ada". "Freefall" always works, see ffdrive/called.py
+    "called": "",               # another name that it listens to, such as "Ada". "Xenode Ease" always works, see ffdrive/called.py
     "reflexes": True,           # for what is quick the model writes a small program, and this PC runs it at the speed of the screen
     "clean_sound": True,        # while this PC plays something, its sound is taken out of what the microphone hears
     "head_start": True,         # “open YouTube and …”: it is opened while the rest of the sentence is still being said
@@ -116,7 +115,7 @@ class Runtime(QWidget):
         self.s = load_settings()
         self.theme.wear(self.s.get("colors"))
         self.theme.choose(self.s.get("look"))
-        self.setWindowTitle("Freefall")
+        self.setWindowTitle("Xenode Ease")
         self.setWindowIcon(icon(self.theme))
         self.bus = Bus()
         self.generation=0
@@ -129,7 +128,7 @@ class Runtime(QWidget):
         from .continuous import Continuous
         from .own import Own
         from .journal import Journal
-        self.journal=Journal(self)      # what Freefall does, in a file on this PC
+        self.journal=Journal(self)      # what Xenode Ease does, in a file on this PC
         self.listener=Continuous(self)
         self.own=Own(self)
         from .dictation import Dictation
@@ -239,7 +238,7 @@ class Runtime(QWidget):
         if not self.s.get("onboarded"):
             return self.setup.begin()
         if not plans.ready(self.s, code):
-            self.say("First choose who thinks for Freefall, on this page.")
+            self.say("First choose who thinks for Xenode Ease, on this page.")
             return self.open_settings(1)
 
         def said(yes):
@@ -351,7 +350,7 @@ class Runtime(QWidget):
 
     def run_cloud_job(self, job, generation):
         try:
-            proc = sp.Popen([str(BRAIN_PY), "-I", "-B", str(ROOT / "ffdrive/cloud_worker.py")],
+            proc = sp.Popen([str(BRAIN_PY), "-I", "-B", str(CODE / "ffdrive/cloud_worker.py")],
                             stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL, encoding="utf8",
                             creationflags=NOWIN, cwd=str(ROOT))
         except OSError:
@@ -408,7 +407,7 @@ class Runtime(QWidget):
         return env
 
     def open_host(self, args, env):
-        p = sp.Popen([str(BRAIN_PY), "-I", "-B", str(ROOT / "ffdrive" / "host.py"), *args], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE,
+        p = sp.Popen([str(BRAIN_PY), "-I", "-B", str(CODE / "ffdrive" / "host.py"), *args], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.PIPE,
                         text=True, encoding="utf8", errors="replace", creationflags=NOWIN, env=env, cwd=str(ROOT))
         p.orders = queue.SimpleQueue()
 
@@ -644,17 +643,17 @@ class Runtime(QWidget):
         else:
             self.agree(self.toggle_microphone)
 
-    sheet = None        # the window of Freefall that is open: the settings
+    sheet = None        # the window of Xenode Ease that is open: the settings
 
     @staticmethod
     def in_front(window):
         """Whether the user works in it."""
         return window.isVisible() and user32.GetForegroundWindow() == int(window.winId())
 
-    left = 0.0          # when a window of Freefall was closed by voice
+    left = 0.0          # when a window of Xenode Ease was closed by voice
 
     def mine(self, text):
-        """Whether one of Freefall's own listeners took this phrase. The plan gets everything else."""
+        """Whether one of Xenode Ease's own listeners took this phrase. The plan gets everything else."""
         from ffdrive.mind import STOP, bare
         from .dictation import Dictation
         if self.private and self.private.on:
@@ -670,7 +669,7 @@ class Runtime(QWidget):
         if page and not (self.confirmation or self.own.question) and page.answer(text):
             self.left = self.left if page.isVisible() else time.monotonic()
             return True                 # it lies in front, and the user works in it. What it does not know is an ordinary request
-        # A mode that is on goes first, but an open question of Freefall itself goes before it. Dictation takes every word, so numbers and scrolling go before that.
+        # A mode that is on goes first, but an open question of Xenode Ease itself goes before it. Dictation takes every word, so numbers and scrolling go before that.
         modes = self.ears if self.own.question else sorted(self.ears, key=lambda ear: 2 if not getattr(ear, "on", False) else isinstance(ear, Dictation))
         for ear in self.ears[:1] if self.confirmation or sheet else modes:
             if ear.hear(text):
@@ -704,7 +703,7 @@ class Runtime(QWidget):
             self.private.end()
 
     def question(self, text, then, act=""):
-        """Freefall itself asks something. `then(True or False)`. `act`: what the answer has to name, like "delete"."""
+        """Xenode Ease itself asks something. `then(True or False)`. `act`: what the answer has to name, like "delete"."""
         self.own.ask(text, lambda: then(True), lambda: then(False), act)
 
     def say(self, text, limit=300):
@@ -718,7 +717,7 @@ class Runtime(QWidget):
 
     # ---- hotkeys / quit
     def restart(self):
-        """The watcher starts Freefall again."""
+        """The watcher starts Xenode Ease again."""
         from .watch import AGAIN
         self.ending = AGAIN
         self.quit()

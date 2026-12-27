@@ -1,4 +1,4 @@
-"""The colour sets that Freefall can wear. Only the blossom, its button and the panel take the colour. Answers and the pointer are always dark.
+"""The colour sets that Xenode Ease can wear. Only the blossom, its button and the panel take the colour. Answers and the pointer are always dark.
 
 To add one, add a line. Everything else is made from it.
 """
@@ -42,7 +42,7 @@ def called(word):
 
 def asked(key, now):
     """For a phrase without punctuation: the name of the set that is wanted, "" for a colour that there is not, None when it is about something else.
-    “Make it red” is about what is drawn on the screen, so Freefall's own colour has to be named."""
+    “Make it red” is about what is drawn on the screen, so Xenode Ease's own colour has to be named."""
     if _NEXT.fullmatch(key):
         names = list(SETS)
         return names[(names.index(now) + 1) % len(names)] if now in names else DEFAULT

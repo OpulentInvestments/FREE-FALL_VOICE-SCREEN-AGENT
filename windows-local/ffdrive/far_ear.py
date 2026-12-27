@@ -1,7 +1,7 @@
 """The ear on a server: the speech model runs there (server/ear.py), so this PC needs none, and no graphics card.
 
 Only the sound of somebody who talks goes there, while they talk, and raw words come back. What must stay on this PC does:
-- while Freefall asks for a password or a code, this PC listens by itself, with the speech model when it has one, else with the recogniser of Windows (windows_ear.py),
+- while Xenode Ease asks for a password or a code, this PC listens by itself, with the speech model when it has one, else with the recogniser of Windows (windows_ear.py),
 - while it sleeps, this PC waits for its name. Only what sounds like that goes to the server,
 - names on the screen and the user's own words are compared here, as with the ear on this PC.
 When the server is away, this PC goes on: with the speech model when it has one, else it still knows its name and “stop”.

@@ -1,10 +1,10 @@
-"""What Windows wants for its windows: light or dark, with or without movement. And the colours that the user has picked for Freefall."""
+"""What Windows wants for its windows: light or dark, with or without movement. And the colours that the user has picked for Xenode Ease."""
 import ctypes as ct
 import os
 import sys
 import winreg
 from functools import lru_cache
-from pathlib import Path
+from xenode_paths import ROOT
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QFontDatabase, QGuiApplication
@@ -24,7 +24,7 @@ def arc_lift(distance):
 @lru_cache(maxsize=1)
 def family():
     """The typeface of Xenode, when its file lies in fonts/. It is a bought one, so it is not part of the source. "" without it."""
-    file = Path(__file__).resolve().parents[1] / "fonts" / "SuisseIntl-Regular.ttf"
+    file = ROOT / "fonts" / "SuisseIntl-Regular.ttf"
     number = QFontDatabase.addApplicationFont(str(file)) if file.is_file() else -1
     return next(iter(QFontDatabase.applicationFontFamilies(number)), "") if number >= 0 else ""
 
@@ -88,7 +88,7 @@ class Theme(QObject):
 
 
 def protect(window):
-    """Require exclusion before a top-level Freefall surface can be shown."""
+    """Require exclusion before a top-level Xenode Ease surface can be shown."""
     if sys.getwindowsversion().build < 19041:
         raise RuntimeError("Capture exclusion requires Windows 10 build 19041 or newer")
     hwnd = ct.c_void_p(int(window.winId()))
@@ -96,5 +96,5 @@ def protect(window):
     user = ct.windll.user32
     if not (user.SetWindowDisplayAffinity(hwnd, 0x11) and
             user.GetWindowDisplayAffinity(hwnd, ct.byref(affinity)) and affinity.value == 0x11):
-        raise RuntimeError("Unable to exclude Freefall from screen capture")
+        raise RuntimeError("Unable to exclude Xenode Ease from screen capture")
     return hwnd

@@ -20,12 +20,12 @@ The accounts and individual models below still require live validation. Model li
 
 ## Suggested text defaults
 
-These picks were checked against provider documentation for interactive assistant use. The account catalog remains authoritative for availability, and Freefall does not silently switch if the selected model disappears.
+These picks were checked against provider documentation for interactive assistant use. The account catalog remains authoritative for availability, and Xenode Ease does not silently switch if the selected model disappears.
 
 | Provider | Suggested model |
 |---|---|
 | Gemini | Gemini Helium with low thinking for everyday requests. [Google choosing guide](https://aistudio.google.com/docs/choosing-a-model) |
-| OpenAI | GPT-6.1 Terra, described by OpenAI as suited to precise computer use. Not yet tested live in Freefall. [OpenAI models](https://developers.openai.com/api/docs/models) |
+| OpenAI | GPT-6.1 Terra, described by OpenAI as suited to precise computer use. Not yet tested live in Xenode Ease. [OpenAI models](https://developers.openai.com/api/docs/models) |
 | Claude | Haiku 5.5 for interactive latency and routing. [Claude models](https://platform.claude.com/docs/en/models/overview) |
 | xAI | Grok 4.7, xAI's current chat recommendation. [Grok models](https://docs.grok.com/developers/models) |
 | OpenRouter | Gemini Helium using the explicit Google model ID. [OpenRouter model](https://openrouter.ai/google/gemini-helium) |
@@ -41,6 +41,6 @@ Azure, Bedrock, Vertex Express and custom endpoints use a model or deployment ID
 
 ## Microsoft Foundry, for temporary testing
 
-Tick **Temporary testing: use Microsoft Foundry (Luna)** in Settings → Models and choose a project `.env` file that holds `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT_LUNA`. Freefall remembers the path, reads the file when it signs in, and keeps the short-lived token in memory. It never copies or logs the secret. Untick the box to return to the previous provider.
+Tick **Temporary testing: use Microsoft Foundry (Luna)** in Settings → Models and choose a project `.env` file that holds `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_DEPLOYMENT_LUNA`. Xenode Ease remembers the path, reads the file when it signs in, and keeps the short-lived token in memory. It never copies or logs the secret. Untick the box to return to the previous provider.
 
-Gemini Live turns speech into text with the saved Gemini key, and Foundry plans the task. If Gemini Live fails, Freefall says so and sends each phrase to a deployment named `whisper` on the same Azure resource, at most 3 a minute.
+Gemini Live turns speech into text with the saved Gemini key, and Foundry plans the task. If Gemini Live fails, Xenode Ease says so and sends each phrase to a deployment named `whisper` on the same Azure resource, at most 3 a minute.

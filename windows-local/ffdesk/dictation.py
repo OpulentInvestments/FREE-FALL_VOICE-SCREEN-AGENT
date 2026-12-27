@@ -56,7 +56,7 @@ def said(words):
 
 
 def vocabulary():
-    """The part of Freefall that keeps the user's own words, when it is there."""
+    """The part of Xenode Ease that keeps the user's own words, when it is there."""
     try:
         from ffdrive import memory
         return memory if hasattr(memory, "words") else None

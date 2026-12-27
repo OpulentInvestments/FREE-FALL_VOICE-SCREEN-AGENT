@@ -1,4 +1,4 @@
-"""Panel-only confirmation adapter for Freefall Windows 0.3."""
+"""Xenode Ease confirmation adapter for the upstream Freefall 0.3 brain."""
 import asyncio, json, os, sys, subprocess, secrets
 from pathlib import Path
 from freefall.server.session import Session

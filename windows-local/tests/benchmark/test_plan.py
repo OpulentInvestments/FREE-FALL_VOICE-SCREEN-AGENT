@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-ui = runpy.run_path(str(ROOT / "FreefallDesk.pyw"))
+ui = runpy.run_path(str(ROOT / "ffdesk" / "main.py"))
 from ffdesk import continuous, plan as planning, runtime
 from ffdrive import cloud, media, mind, names, nowplaying, research, steps as hands, winutil
 from PySide6.QtCore import QTimer

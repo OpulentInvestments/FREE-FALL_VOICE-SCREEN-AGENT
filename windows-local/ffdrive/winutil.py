@@ -1,4 +1,4 @@
-"""Win32 helpers for Freefall Drive on Windows (ctypes only, no new dependencies).
+"""Win32 helpers for Xenode Ease Drive on Windows (ctypes only, no new dependencies).
 
 Everything works in physical pixels: the process is per-monitor DPI aware v2
 (freefall._win32.ensure_dpi_aware), so window rects, monitor rects, the cursor
@@ -605,7 +605,7 @@ def window_at(x: int, y: int) -> Window | None:
 
 def floats(front: Window | None, own: int = 0) -> list[Window]:
     """The small windows that stay on top of `front`, front first: a film in its own little window, a call, a timer. They belong to nobody's
-    work and lie over it. `own`: the process of Freefall itself."""
+    work and lie over it. `own`: the process of Xenode Ease itself."""
     if not front:
         return []
     l, t, r, b = monitor_rect_for(front.hwnd)
@@ -749,12 +749,12 @@ def wait_for_app(hwnd, stopped, told) -> bool:
     return True
 
 
-PERMITTED: set[str] = set()         # programs that the user has opened to Freefall with a yes. It lasts until Freefall is closed
+PERMITTED: set[str] = set()         # programs that the user has opened to Xenode Ease with a yes. It lasts until Xenode Ease is closed
 UNREACHABLE = {"consent.exe", "logonui.exe", "lockapp.exe"}      # Windows lets no program work there, whatever anybody allows
 
 
 def liftable(w: Window | None) -> str:
-    """What the user should know before their yes opens this window to Freefall. "" when it is open already, or when no yes can open it."""
+    """What the user should know before their yes opens this window to Xenode Ease. "" when it is open already, or when no yes can open it."""
     if not w or w.exe in PERMITTED or w.exe in UNREACHABLE or not (w.exe in SHELL_EXES or w.exe in PROTECTED_EXES or w.cls in PROTECTED_CLASSES) or is_elevated(w.pid):
         return ""
     return "What is typed there runs on this PC" if w.exe in SHELL_EXES else "It guards passwords or the safety of this PC, and what stands there then goes to the AI"
@@ -765,12 +765,12 @@ def protected_reason(w: Window | None) -> str | None:
         return None
     if w.exe not in PERMITTED or w.exe in UNREACHABLE:
         if w.exe in PROTECTED_EXES or w.cls in PROTECTED_CLASSES:
-            return f"{w.app} is a security or credential window; Freefall never operates it"
+            return f"{w.app} is a security or credential window; Xenode Ease never operates it"
         if w.exe in SHELL_EXES:
             return f"{w.app} is a command shell; Drive never types into shells"
     el = is_elevated(w.pid)
     if el:
-        return f"{w.app} runs as administrator; Windows (UIPI) blocks input to it and Freefall will not bypass UAC"
+        return f"{w.app} runs as administrator; Windows (UIPI) blocks input to it and Xenode Ease will not bypass UAC"
     return None
 
 
