@@ -56,12 +56,12 @@ These are candidates for the ports, with build and platform-only packages mapped
 
 | Feature | Target | Status |
 | --- | --- | --- |
-| Single-line command validation, normalization and structured rejection | Rust core, command preview screen | Not started |
+| Single-line command validation, normalization and structured rejection | Rust core, command preview screen | Verified in Rust against 27 captured inputs; Windows screen pending |
 | Contextual element IDs and streaming planner parser | Existing Rust lines crate integrated with task state | Not started |
-| Local per-app notes CRUD, limits, matching and v1 file format | Rust core and notes screen | Not started |
-| Legacy per-app notes import without overwriting the source | Rust core and app-data setup | Not started |
+| Local per-app notes CRUD, limits, matching and v1 file format | Rust core and notes screen | Verified storage against 15 captured operations; Windows screen pending |
+| Legacy per-app notes import without overwriting the source | Rust core and app-data setup | Verified portable import, preserving source bytes and existing destination; native Windows path pending |
 | Notes CLI and scoped prompt integration | Rust CLI and planner | Not started |
-| Windows installer, build workflow, resizing, system themes and navigation | Tauri/React, NSIS | Not started |
+| Windows installer, build workflow, resizing, system themes and navigation | Tauri/React, NSIS | Done for the initial two surfaces; Windows build and native UI verification pending |
 | First-run checks, walkthrough, provider choice and consent | Onboarding screen and Rust permission state | Not started |
 | Text command entry, task plan, results, stop and resume | Task screen, commands and progress events | Not started |
 | Tray, shortcuts, hidden status pill, target companion and captions | Tauri and Windows native surfaces | Not started |
@@ -93,6 +93,6 @@ These are candidates for the ports, with build and platform-only packages mapped
 
 ## Baseline and fixtures
 
-The baseline suite was started on Linux with temporary test data. Windows-native GUI, WASAPI, Credential Manager, registry and real installer checks require Windows. The first captured fixtures use synthetic inputs and the actual pre-rewrite command parser and notes store. No provider keys or paid inference were used. See [fixtures](migration/fixtures).
+The baseline suite ran on Linux with temporary test data. It reported 5,206 passed, 49 skipped and one failure. The portable Windows benchmark subset reported 23 passed and 67 subtests passed. Windows-native GUI, WASAPI, Credential Manager, registry and real installer checks require Windows. The first captured fixtures use synthetic inputs and the actual pre-rewrite command parser and notes store. No provider keys or paid inference were used. See [fixtures](migration/fixtures).
 
-Known migration issues: Linux has no Windows GUI or native NSIS runtime in this workspace. Existing background-worker and service integrations need verified Windows replacements before deleting their launch paths. No external behavior bug was changed during the audit.
+Baseline bug: the existing speech stop test rejects “XenodeEase, stop.” in the shared voice path. Preserve the failing test and address the stop grammar in the voice migration. Linux has no Windows GUI or native NSIS runtime in this workspace. Existing background-worker and service integrations need verified Windows replacements before deleting their launch paths. No external behavior bug was changed during the audit.
