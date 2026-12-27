@@ -903,6 +903,7 @@ impl World for Theatre {
         let url = one.told.tabs.iter().find(|tab| tab.active);
         Some(match &one.bar {
             Some(text) => text.clone(),
+            None if stage.clock < one.before.1 => one.before.0.clone(),
             None => url.map_or(String::new(), |tab| tab.url.clone()),
         })
     }

@@ -55,6 +55,12 @@ fn what_is_read_out_goes_into_its_field_as_in_python() {
     same("forms_eyes");
 }
 
+/// “Go to Reddit” while it is open in a tab. See migration/plays/tabs.py.
+#[test]
+fn a_site_that_is_open_comes_to_the_front_as_in_python() {
+    same("tabs");
+}
+
 #[test]
 fn whole_tasks_are_the_same_as_in_python() {
     same("eyes");

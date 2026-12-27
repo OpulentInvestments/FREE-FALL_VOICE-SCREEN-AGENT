@@ -55,6 +55,10 @@ pub struct WindowTold {
     pub inner: Option<Window>,
     /// The tabs of a browser. The page and the title of the one in front are those of the window.
     pub tabs: Vec<TabTold>,
+    /// It does not tell which website a tab shows.
+    pub nameless: bool,
+    /// Seconds in which the address line still shows the tab before.
+    pub late: f64,
     /// Tabs that were closed before.
     pub shut: Vec<TabTold>,
     /// The file of its program. "": the usual place.
@@ -276,6 +280,8 @@ pub struct Win {
     /// The cursor is in the address bar, and this stands in it.
     pub bar: Option<String>,
     pub silent: f64,
+    /// The address of the tab that was in front before, and until when it still stands there.
+    pub before: (String, f64),
     /// The fields with ways of their own, as they are now.
     pub editing: BTreeMap<String, Editing>,
     /// Goes up with every page that is shown: the controls of the one before are gone.
@@ -332,7 +338,11 @@ impl Win {
                 title: tab.title.clone(),
                 rect: place(n),
                 active: tab.active,
-                host: xenode_screen::browser::host_in(&tab.url),
+                host: if self.told.nameless {
+                    String::new()
+                } else {
+                    xenode_screen::browser::host_in(&tab.url)
+                },
             })
             .collect()
     }
@@ -436,6 +446,7 @@ impl Stage {
             chosen: None,
             bar: None,
             silent,
+            before: (String::new(), 0.0),
             editing: BTreeMap::new(),
             load: 0,
         };
@@ -752,9 +763,12 @@ impl Stage {
 
     /// Another tab comes to the front.
     pub fn choose(&mut self, hwnd: isize, n: usize) {
+        let clock = self.clock;
         let Some(win) = self.win_mut(hwnd) else {
             return;
         };
+        let old = win.active().map_or(String::new(), |tab| tab.url.clone());
+        win.before = (old, clock + win.told.late);
         // What was filled in stays in the tab that is left
         for (k, tab) in win.told.tabs.iter_mut().enumerate() {
             tab.active = k == n;
