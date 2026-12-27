@@ -38,6 +38,15 @@ One program without a web view. It paints its windows itself, dot by dot, and Wi
 | `crates/task` | A task as a process of its own: its lines to the desk, stop, wait, words in between, and its end | `host`, the task half of `runtime` |
 | `crates/thinker` | The way to the AI for a task: a model directly, or the Codex app that keeps the conversation | `codex service_group`, the asking half of `plan` |
 | `crates/theatre` | An invented Windows for tests: windows, pages, a browser with tabs, Notepad, keys, a clock. Python plays the same pieces on it | |
+| `crates/ear` | Listening as a process of its own: finds each phrase and has it written down by Sarvam, a speech server or this PC. What is secret stays here | `local_ear far_ear sarvam_ear` |
+| `crates/sound` | The microphone without the sound of the loudspeaker, whether somebody speaks, the speech model of this PC and the recogniser of Windows | `microphone silero speech indic_ear windows_ear` |
+| `crates/secrets` | Logins, sealed by Windows in the same file format as before, new passwords, codes of authenticators | the store of `vault` |
+| `crates/reading` | Reads words in pictures with two small networks | `reading` |
+| `crates/chess`, `crates/board` | The rules and the next move; the board on the screen and the game on it | `chess stockfish`, `chessboard chesstable` |
+| `crates/program`, `crates/reflex` | The small programs that the AI writes, in a safe part of Python; what they see and do sixty times a second | `program`, `reflex` |
+| `crates/moving` | Takes over the things from the app before. It only copies | new |
+| `crates/update` | Looks for new versions, and takes only signed ones | new |
+| `crates/group` | Ends a process with everything that it has started | `service_group` |
 | `crates/home` | The folder with the things of the user, notes such as `.env.local`, safe writing | |
 | `crates/memory` | What the user has told it, and moves that worked | `memory habits` |
 | `crates/cloud` | Lines to the AI: 47 providers, keys, answers word by word, the plan | `cloud openline foundry office cloud_worker` |
@@ -212,7 +221,8 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | The agent that sees the screen, on the invented one: each question with its guide, pictures and effort, each key, each event and each result | | 598 pieces | 598 | 0 |
 | The task process: plain commands, single steps, tasks | | 66 pieces | 66 | 0 |
 | Requests to the model through the real Codex app and without it | | 20 scenes, 56 requests | 56 | 0 |
-| Conversations with the desk: every log line, every order to a task process, every word that is shown or said | | 138 conversations | 131 | 7: they need numbers on the screen (stage 9) and passwords (stage 8) |
+| Conversations with the desk: every log line, every order to a task process, every word that is shown or said, what is remembered, what lies in the file with the logins, the numbers on the screen | | 2,103 conversations | 2,103 | 0 |
+| Conversations made up by chance, the last run, not kept | | 1,200 | 1,193 | 7: five are equal times at the edge of a second of the test clock, two are a word that was read out as a password before and is covered in the log since then |
 
 Stops, measured with real task processes from the word at the desk: the last movement comes after 57 ms at most, and the process is gone after 76 ms (`crates/desk/tests/stops.rs`). "Open Notepad and write …" goes from the field to the text on the paper in `crates/desk/tests/whole.rs`.
 
@@ -224,13 +234,31 @@ Pieces: `migration/play.py` gives the live Python app an invented Windows (`crat
 
 Pictures: `XENODE_PICTURES` and `XENODE_SHOW_IN` in `crates/fixtures/src/pictures.rs`. The 32 pictures of `port-reference` are drawn by `crates/desk/tests/reference.rs` and laid beside the others by `migration/beside.py`.
 
+## Not the same as Python, on purpose
+
+- The product has the name in `src-tauri/tauri.conf.json`. "Xenode Ease, ..." in front works like "Freefall, ...". "Freefall" as a word of the user stays.
+- **A saved password is covered in later tasks as well.** When a page shows it after signing in, Python sends it to the AI with the next question.
+- A word that was read out is covered in every question, picture, event and log line from the moment in which it is written.
+- In view mode the plan itself begins nothing. In Python only the microphone and the field look at that.
+- Keys and buttons are let go of after every end of a task process that nobody expected.
+- After a crash no task is named that was over.
+- When both apps run, only the old one has the shortcuts and the microphone.
+- The buttons for yes and no go away at once after an answer. Python takes up to half a second.
+- How sure a read line is can differ in the third digit, because Intel's library decides ties by its last bit.
+- Where the live Python app crashes, Rust does what was meant: "ask first" in the middle of a task, "chess move" with only a sign behind it, a note of the last task that cannot be read.
+
 ## What only the user can try
 
 On the real screen nothing has been pressed, typed or photographed yet.
 
+0. The first start beside the Python app: does the line name everything that came over, do the logins open, are the shortcuts free after the Python app is closed.
 1. **Black boxes over passwords.** `cargo run --release -p xenode-screen --example boxes`: a small window with an invented password opens for a second, one picture is taken of it, and the dots are looked at. It touches neither mouse nor keyboard.
 2. Typing into Notepad, WhatsApp and the calculator; dragging; Escape and a click while a task runs.
 3. Whether the pointer glides as it does now.
+4. The microphone with Sarvam: a sentence with a pause in it, "Stop" in the middle of a task, a song from the loudspeaker meanwhile, "Hey" and the name after a rest, the lock screen, dictation into Notepad and WhatsApp.
+5. "Show numbers" and "Show grid" in a real app, and a click by number. "Log me in" on a page of their own.
+6. A chess site: is the board found, does the arrow lie right.
+7. The plan against the real account, and an answer from the real AI.
 
 ## From the first Rust slices
 
