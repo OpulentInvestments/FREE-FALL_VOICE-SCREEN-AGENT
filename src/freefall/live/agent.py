@@ -46,7 +46,7 @@ LIVE_PROMPT = f"""You are Freefall, a voice and screen assistant on the user's {
     "Windows PC" if sys.platform == "win32" else "Mac"
 }. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
 
-{_DEFAULT_TURN}
+{_DEFAULT_TURN} Finish the request. Never say thanks, thank you, welcome, or you're welcome.
 
 Tools:
 - act(lines): run Freefall command lines in order, one per item:
@@ -199,13 +199,18 @@ class LiveMetrics:
     speech_events: list[tuple[float, bool]] = field(default_factory=list)
 
 
-def voiced(pcm: bytes, threshold: float = 0.01) -> bool:
-    """Cheap energy check on PCM16LE (RMS over full scale)."""
+def voiced(pcm: bytes, threshold: float = 0.004) -> bool:
+    """Cheap energy check on PCM16LE (RMS over full scale).
+
+    The whole chunk is scanned: a 40 ms Live packet is short, but the phone
+    page can send longer buffers whose speech starts after a quiet lead-in.
+    0.004 is about -48 dBFS, so a quiet Mac mic still counts as speech.
+    """
     import array
     import math
 
     a = array.array("h")
-    a.frombytes(pcm[: len(pcm) // 2 * 2][:4800])  # first 100 ms is plenty
+    a.frombytes(pcm[: len(pcm) // 2 * 2])
     if not a:
         return False
     return math.sqrt(sum(x * x for x in a[::4]) / len(a[::4])) / 32768 > threshold
@@ -374,6 +379,10 @@ class LiveAgent:
         self.denials = 0
         self.last_act_t: float | None = None
         self.agent_text = ""
+        # Survives turn_complete, which clears agent_text. The phone call
+        # waits on this so a finished reply is not lost between polls.
+        self.last_reply = ""
+        self.turns_done = 0
         self.user_text = ""
         self.closed = False
         # Full-duplex models (gemini-live-duplex-1) send no `interrupted` and
@@ -455,6 +464,15 @@ class LiveAgent:
         try:
             self.audio_q.put_nowait(pcm)
         except asyncio.QueueFull:
+            # Drop the oldest packet so a stall cannot hide the speech that just arrived.
+            try:
+                self.audio_q.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+            try:
+                self.audio_q.put_nowait(pcm)
+            except asyncio.QueueFull:
+                pass
             self.audio_overrun = True
             self.metrics.dropped_audio_chunks += 1
 
@@ -473,9 +491,14 @@ class LiveAgent:
             pcm = await self.audio_q.get()
             if pcm is None:
                 return
+            now = self.s.clock.now()
+            # Speaker audio coming back into the mic is not the user.
+            # Skip this packet only: returning would kill the mic for the rest of the session.
+            if now < self.playing_until + PLAYBACK_SLACK_S:
+                continue
             self.metrics.audio_s += len(pcm) / 2 / 24000
-            if voiced(pcm):
-                self.last_voice_t = self.s.clock.now()
+            if voiced(pcm, threshold=0.004):
+                self.last_voice_t = now
             try:
                 await self.backend.send_audio(pcm, 24000)
             except asyncio.CancelledError:
@@ -686,6 +709,11 @@ class LiveAgent:
                     self._cancelled_calls.add(cid_str)
                     task.cancel()
         elif ev.kind == "transcript_in":
+            from ..speech_guard import is_courtesy, is_echo
+
+            if ev.final and (is_courtesy(ev.text) or is_echo(ev.text, self.last_reply)):
+                self.trace.append({"t": round(s.clock.now(), 3), "ignored_echo": ev.text[-80:]})
+                return
             text = (self.user_text + ev.text) if not ev.final else ev.text
             # A final transcript is the whole utterance, so the next partial
             # starts a new caption, even with no speech start in between.
@@ -708,6 +736,10 @@ class LiveAgent:
             if self.heard_stop:
                 return
             self.agent_text += ev.text
+            if ev.final and self.agent_text.strip():
+                from ..speech_guard import clean_reply
+
+                self.last_reply = clean_reply(self.agent_text) or self.agent_text.strip()
             await s.emit("live.transcript", role="agent", text=self.agent_text[-400:], final=False)
         elif ev.kind == "audio_out":
             if self.speak and not self.heard_stop:
@@ -734,15 +766,18 @@ class LiveAgent:
             self.echo.note(self.agent_text, s.clock.now(), played=self._reply_played)
             self._reply_played = False
             self.agent_text = ""
+            self.last_reply = ""
             self.playing_until = NOT_PLAYING
             self.metrics.interrupts += 1
             await s.emit("live.activity", who="agent", active=False, interrupted=True)
         elif ev.kind == "turn_complete":
             if self.agent_text.strip():
+                self.last_reply = self.agent_text.strip()
                 self.echo.note(self.agent_text, s.clock.now(), played=self._reply_played)
                 self.trace.append({"t": round(s.clock.now(), 3), "agent": self.agent_text[-200:]})
                 await s.emit("live.transcript", role="agent", text=self.agent_text[-400:], final=True)
             self.agent_text = ""
+            self.turns_done += 1
             self._reply_played = False
         elif ev.kind == "usage" and ev.usage:
             self.metrics.usage.add(ev.usage)
@@ -767,6 +802,7 @@ class LiveAgent:
             # as the user talking over the reply.
             self.echo.note(self.agent_text, s.clock.now(), played=self._reply_played)
             self.agent_text = ""
+            self.last_reply = ""
             self._reply_played = False
             self.metrics.interrupts += 1
             self.trace.append({"t": round(s.clock.now(), 3), "barge_in": True})
@@ -811,6 +847,7 @@ class LiveAgent:
         self.heard_stop = True
         self.playing_until = NOT_PLAYING
         self.agent_text = ""
+        self.last_reply = ""
         self.trace.append({"t": round(s.clock.now(), 3), "spoken_stop": True})
         await s.emit("live.activity", who="agent", active=False, interrupted=True)
         await s.stop()

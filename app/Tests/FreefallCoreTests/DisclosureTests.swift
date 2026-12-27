@@ -14,7 +14,7 @@ import Testing
     @Test func voiceThatStaysOnTheMacIsNotListedAsSent() {
         #expect(Disclosure.firstRun(recipients: ["OpenAI"], voiceLocal: true)
             == "Freefall sends your screen, plus the text and controls of the app you ask Freefall to use, even when another window covers it, to OpenAI, while it is running. Your voice stays on this Mac.")
-        // Live is refused while voice stays local, so its company is not a recipient.
+        // Voice stays local, so cloud Live is not used and its company is not a recipient.
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: "gemini-live:gemini-4-live", openAIKey: true, voiceLocal: true)
             == ["Anthropic", "OpenAI"])
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: "gemini-live:gemini-4-live", openAIKey: true)

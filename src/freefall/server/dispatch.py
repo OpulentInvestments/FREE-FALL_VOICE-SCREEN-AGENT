@@ -37,6 +37,26 @@ from ..platforms import resolve_platform
 from ..act.keys import normalize_key
 from ..safety.gate import MODIFIER_KEYS, SafetyGate, _unside
 from ..tasks.routines import Recording
+from ..types import Frame
+
+# Lines that do not look at the screenshot. `open "Safari"` can run before
+# the first frame arrives, or while Screen Recording is still off.
+_FRAMELESS = frozenset({"open", "wait", "say", "done", "note", "press", "type", "hold", "release", "task"})
+
+
+def _frameless(cmd: Command) -> bool:
+    return cmd.verb in _FRAMELESS
+
+
+def line_frameless(line: str) -> bool:
+    cmd = parse_line(line)
+    return isinstance(cmd, Command) and _frameless(cmd)
+
+
+def _blank_frame(clock) -> Frame:
+    buf = BytesIO()
+    Image.new("RGB", (8, 8), "black").save(buf, "JPEG")
+    return Frame(buf.getvalue(), 8, 8, clock.now(), seq=0)
 
 
 def target(cmd, frame):
@@ -384,11 +404,17 @@ class WireSink(Executor):
             # The brain refuses these first; this holds even if a caller skips it.
             return ExecResult(cmd, error="guide_mode: Guide never acts")
         if cmd.verb == "say":
+            from ..speech_guard import clean_reply
+
+            spoken = clean_reply(cmd.args.get("text") or "")
+            if not spoken:
+                return ExecResult(cmd)
+            cmd.args["text"] = spoken
             self.say_open = False  # the complete line replaces the streamed words
-            if self.quiet and not must_say(cmd.args["text"]):
-                self.held_says.append(cmd.args["text"])
+            if self.quiet and not must_say(spoken):
+                self.held_says.append(spoken)
             else:
-                await s.emit("say", text=cmd.args["text"])
+                await s.emit("say", text=spoken)
         if cmd.verb == "task":
             await s.publish_tasks()
         if s.local:
@@ -1734,8 +1760,22 @@ class SessionBrain(Brain):
         whose control the table no longer names alone)."""
         if frame is None:
             frame = self.ring.newest()
-        if not frame or not lines:
+        skipped = []
+        if not lines:
             raise ValueError("need a frame and at least one command")
+        if not frame:
+            # Opening an app does not need a screenshot. Clicks and scrolls do.
+            kept = []
+            for line in lines:
+                cmd = parse_line(line)
+                if isinstance(cmd, Command) and _frameless(cmd):
+                    kept.append(line)
+                else:
+                    skipped.append(line)
+            if not kept:
+                raise ValueError("need a frame and at least one command")
+            lines = kept
+            frame = _blank_frame(self.clock)
         if any(not isinstance(line, str) for line in lines):
             # A batch is text. Refuse a number or a null here, where the caller
             # can see which of its lines was not a string, instead of letting the
@@ -1775,7 +1815,7 @@ class SessionBrain(Brain):
         with self.acting():
             try:
                 for i, cmd in enumerate(commands, 1):
-                    if self.elements:
+                    if self.elements and frame.seq:
                         # The gate names what a pixel click lands on from this
                         # table (`_plan`, then the name and dialog floors). A
                         # direct command has no task words for the offline
@@ -1801,6 +1841,8 @@ class SessionBrain(Brain):
                 await self._let_go_bounded("direct commands ended")
                 self.gate.untasked = False
                 self._user_pointed = False
+        if skipped:
+            self.confirmed.extend(f"{line} (error: need a frame)" for line in skipped)
         return self.confirmed
 
     async def _release_after_stalled_move(self):

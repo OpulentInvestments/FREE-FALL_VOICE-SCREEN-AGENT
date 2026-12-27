@@ -18,6 +18,7 @@ LANGUAGES = {
     "ja": "Japanese",
     "ko": "Korean",
     "ru": "Russian",
+    "ur": "Urdu",
     "it": "Italian",
     "nl": "Dutch",
     "pl": "Polish",

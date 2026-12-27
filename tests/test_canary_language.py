@@ -60,7 +60,7 @@ def test_parakeet_keeps_its_own_language_detection(runtime):
 
 
 # Settings > Voice > Language (BrainLaunch.Voice.languages); "" is Detect automatically.
-SETTINGS = ["", "en", "es", "fr", "de", "pt", "ar", "hi", "zh", "ja", "ko", "ru"]
+SETTINGS = ["", "en", "es", "fr", "de", "pt", "ar", "hi", "zh", "ja", "ko", "ru", "ur"]
 
 
 def whisper_tokens(tmp_path, monkeypatch, *extra):
@@ -92,3 +92,11 @@ def test_whisper_uses_its_own_language_tokens_per_utterance(runtime, monkeypatch
     calls = runtime.load_model.return_value.recognize.call_args_list
     # A code the model has no token for ("zz", "yue" on Small) detects, as auto does.
     assert [call.kwargs.get("language") for call in calls] == ["fr", None, "mr", None, "haw", cantonese, None]
+
+
+@pytest.mark.parametrize("spec", ["whisper:small", "whisper:turbo"])
+def test_whisper_uses_the_picked_language(runtime, spec):
+    recognize(spec, "ur")
+    assert runtime.load_model.return_value.recognize.call_args.kwargs["language"] == "ur"
+    recognize(spec, "auto")
+    assert "language" not in runtime.load_model.return_value.recognize.call_args.kwargs

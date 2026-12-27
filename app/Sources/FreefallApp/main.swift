@@ -121,6 +121,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         state.shortcutsChanged = { [weak self] in self?.registerShortcuts() }
         registerShortcuts()
         state.recordStatus()  // what `freefall-client doctor` reports for this app, not for a terminal
+        // Ask on every launch, including the first run, so Freefall requests
+        // Microphone, Speech Recognition, Screen Recording, Input Monitoring,
+        // and Accessibility before anything else.
+        PermissionsModel.askMissing()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.state.recordStatus()
+        }
         // Look for a signed-in Codex CLI up front, so a user on the Demo model
         // or without a key is offered the ChatGPT plan without opening Settings.
         // A provider the user never chose is the first model that works here
@@ -354,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationWillTerminate(_ n: Notification) {
         state.session?.close()
         state.cancelChatGPTSignIn?()  // a `codex login` still waiting stops with the app
-        state.brain.stop()  // only stops a brain this app started
+        if !state.systemService { state.brain.stop() }  // the system service stays up
         SecureFieldMask.restoreManualAccessibility()  // Electron apps and browsers go back as they were
     }
 
@@ -433,6 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func show(_ name: String) {
         popover.performClose(nil)
         if let w = windows[name] {
+            placeOnMainScreen(w)
             w.makeKeyAndOrderFront(nil)
             NSApp.activate()  // macOS 14 cooperative activation
             return
@@ -460,6 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         w.isReleasedWhenClosed = false
         w.center()
+        placeOnMainScreen(w)
         windows[name] = w
         if name == "drive" {
             // The one-time Drive step must be seen: macOS 14 cooperative
@@ -471,6 +480,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         w.makeKeyAndOrderFront(nil)
         NSApp.activate()  // macOS 14 cooperative activation
         if name == "drive" { w.orderFrontRegardless() }
+    }
+
+    /// Keep Settings and History on the menu-bar display, not a second screen
+    /// below it where the window is easy to lose.
+    func placeOnMainScreen(_ w: NSWindow) {
+        guard let screen = NSScreen.screens.first else { return }
+        let visible = screen.visibleFrame
+        var frame = w.frame
+        frame.origin.x = visible.midX - frame.width / 2
+        frame.origin.y = visible.midY - frame.height / 2
+        w.setFrame(frame, display: true)
     }
 }
 

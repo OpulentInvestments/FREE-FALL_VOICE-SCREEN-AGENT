@@ -466,7 +466,7 @@ def _all_interfaces(host: str | None) -> bool:
 CLOSE_HANDSHAKE_S = 1.0  # see serve(): fits the shutdown in cli.SHUTDOWN_GRACE_S
 
 
-async def serve(host, port, cfg, on_listening=None, allow_remote=False):
+async def serve(host, port, cfg, on_listening=None, allow_remote=False, phone=False, phone_port=8766):
     check_serve_host(host, port, allow_remote)
     # Off loopback, every connection proves the token (check_serve_host
     # refused to get here without one).
@@ -491,18 +491,25 @@ async def serve(host, port, cfg, on_listening=None, allow_remote=False):
         **ws_keepalive,
         **auth,
     ):
+        phone_server = None
         if sys.platform == "win32":
             control = await _start_windows_control(hub, path)
         else:
             control = await _start_unix_control(hub, path)
         async with control:
             try:
+                if phone:
+                    from ..phone import start_phone
+
+                    phone_server = await start_phone(hub, port=phone_port)
                 # Only now is the port really ours: saying so earlier printed
                 # "listening" before a port already in use failed the bind (#1048).
                 if on_listening is not None:
                     on_listening()
                 await asyncio.Future()
             finally:
+                if phone_server is not None:
+                    await phone_server.stop()
                 # While the apps are still connected: held input is let go.
                 await hub.stop_sessions()
                 # Before the control server closes: it would wait for them.

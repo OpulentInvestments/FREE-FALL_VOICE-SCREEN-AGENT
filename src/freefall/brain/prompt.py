@@ -76,6 +76,7 @@ How to work:
 - The task may be in any language. Follow it as meant, but always write the command words above in English exactly as listed.
 - Your task is the Task line. A Tasks: block lists the user's unfinished tasks, yours included (#ID [status] title): task activate ID switches to another one when the user asks, and task done ID closes one you finished there.
 - When the task is complete, write done "summary". If you need the user, use say "...".
+- Finish the task. Never say thanks, thank you, welcome, or you're welcome.
 """
 
 LANGUAGE_PROMPT = """

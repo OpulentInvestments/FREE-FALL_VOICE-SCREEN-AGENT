@@ -372,7 +372,8 @@ public final class OverlayController {
     func rebuild() {
         for p in panels {
             p.orderOut(nil)
-            OwnWindows.set(p.windowNumber, ignoresMouseEvents: false)  // the number may go to another window of ours
+            p.ignoresMouseEvents = true
+            OwnWindows.set(p.windowNumber, ignoresMouseEvents: true)
         }
         let all = NSScreen.screens
         let primaryHeight = all.first?.frame.height ?? 0
