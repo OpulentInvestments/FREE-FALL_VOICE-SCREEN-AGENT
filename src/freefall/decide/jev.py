@@ -14,6 +14,7 @@ from uuid import uuid4
 import httpx
 
 from ..providers._http import client
+from ..providers.base import ProviderError, parse_retry_after
 from .base import MalformedDecision
 from .structured import answers, levels, validate
 
@@ -98,10 +99,19 @@ class JevDecider:
         response = await client(self.base_url).post(
             f"{self.base_url}/{path}", json=body, headers=headers, timeout=DECIDE_TIMEOUT
         )
-        response.raise_for_status()
+        label = "OpenRouter Decisions" if self.openrouter else "System One"
+        if response.status_code in (408, 429) or response.status_code >= 500:
+            # Busy, rate limited or down: a failed decider, not an answer.
+            raise ProviderError(
+                f"{label} answered HTTP {response.status_code}",
+                status=response.status_code,
+                retry_after=parse_retry_after(response.headers.get("retry-after")),
+            )
+        if response.status_code >= 400:
+            raise MalformedDecision(f"{label} answered HTTP {response.status_code}")
         try:
             reply = response.json()
-        except ValueError:
+        except (ValueError, RecursionError):
             raise MalformedDecision("System One reply is not JSON") from None
         return systemone_answers(questions, reply, self.name, start)
 
