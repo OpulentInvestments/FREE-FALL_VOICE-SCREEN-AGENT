@@ -15,6 +15,7 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+LONG = {"it is waited for ever", "a command that never ends"}  # they take minutes under this watch, and show nothing new
 
 
 def key(code):
@@ -32,6 +33,8 @@ def play(root, dll, name, out):
 
     def some():
         for one in every()[int(nth or 0) :: int(parts or 1)]:
+            if one[0] in LONG:
+                continue
             often.clear()
             sys.monitoring.restart_events()
             yield one
@@ -54,6 +57,11 @@ def play(root, dll, name, out):
         times = often[code, at] = often.get((code, at), 0) + 1
         return watch.DISABLE if len(ways) > 1 or times > 300 else None  # enough of it for this piece
 
+    def start(code, at):
+        if file(code):
+            ran.setdefault(code, set())
+        return watch.DISABLE
+
     def line(code, number):
         if file(code):
             ran.setdefault(code, set()).add(number)
@@ -61,7 +69,8 @@ def play(root, dll, name, out):
 
     watch.register_callback(3, watch.events.BRANCH, branch)
     watch.register_callback(3, watch.events.LINE, line)
-    watch.set_events(3, watch.events.BRANCH | watch.events.LINE)
+    watch.register_callback(3, watch.events.PY_START, start)
+    watch.set_events(3, watch.events.BRANCH | watch.events.LINE | watch.events.PY_START)
     sys.argv = ["play.py", root, dll, name]
     try:
         runpy.run_path(str(HERE / "play.py"), run_name="__main__")
@@ -103,7 +112,7 @@ def tell(root, files, *notes):
             if mine not in ran:
                 told.add((code.co_firstlineno, code.co_qualname, "never called", lines[code.co_firstlineno - 1].strip()))
                 continue
-            for number in {at[2] for at in code.co_lines() if at[2]} - ran[mine]:
+            for number in {at[2] for at in code.co_lines() if at[2]} - {code.co_firstlineno, *ran[mine]}:
                 told.add((number, code.co_qualname, "never ran", lines[number - 1].strip()))
             for step in dis.get_instructions(code):
                 if "POP_JUMP" not in step.opname and step.opname != "FOR_ITER":
