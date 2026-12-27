@@ -87,6 +87,9 @@ fn stopped(name: &str, after: u64, act: impl FnOnce(&Body) -> Done<Outcome>) -> 
 
 #[test]
 fn a_stop_ends_everything_within_a_tenth_of_a_second() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     let long = "All of this is written letter by letter. ".repeat(200);
     let place = |x, y| Place {
         x,

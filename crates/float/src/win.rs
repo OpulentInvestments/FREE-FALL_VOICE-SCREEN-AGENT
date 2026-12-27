@@ -1287,6 +1287,9 @@ mod tests {
 
     #[test]
     fn the_clock_waits_as_long_as_it_should() {
+        if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+            return; // it looks at the clock, and runs alone later
+        }
         let clock = Clock::new().expect("a clock");
         let began = clock.now();
         for _ in 0..5 {

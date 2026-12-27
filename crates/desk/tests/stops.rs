@@ -407,6 +407,9 @@ fn main() {
     if env::args().any(|one| one == TASK) {
         std::process::exit(child());
     }
+    if env::var_os("XENODE_NO_CLOCK").is_some() {
+        return println!("left out: it looks at the clock, and runs alone later");
+    }
     fs::create_dir_all(folder()).expect("a folder");
     let tests: [(&str, fn()); 3] = [
         ("a stop works everywhere", a_stop_works_everywhere),

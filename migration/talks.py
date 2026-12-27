@@ -111,6 +111,10 @@ import talking  # noqa: E402
 for module in list(sys.modules.values()):
     if getattr(module, "__name__", "").startswith("ffdesk.") and hasattr(module, "QTimer"):
         module.QTimer = Timer
+# No Codex app is started for a conversation, and nobody looks into the Start menu of the user
+codex.find = lambda *a: None
+codex.Agent.warm = lambda self: None
+launcher.start_apps = lambda *a, **k: {}
 themes.preferences = lambda: (False, False, True, False)
 caption.protect = overlay.protect = status.protect = lambda window: None
 runtime.load_settings = lambda: dict(runtime.DEFAULTS, **dict(cloud_provider="local", cloud_models=dict(local="model-1"), cloud_endpoints=dict(local="http://127.0.0.1:9/v1"), local_direct_tasks=True, onboarded=True, called="Ada", ear_server="sarvam"))
