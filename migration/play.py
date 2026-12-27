@@ -350,7 +350,8 @@ from ffdrive import agent, bench, eyes, ground, habits, memory, names, reading, 
 bench.load = lambda: None
 window_actions._grab = eyes.glance
 ctypes.windll.user32.LockWorkStation = lambda: stage("lock")
-habits.load, habits.save = lambda: [], lambda kept: None  # nothing is known by heart, and nothing is learned
+if NAME != "fast":
+    habits.load, habits.save = lambda: [], lambda kept: None
 
 # With the setting “ask first” the live app breaks off here: `words` has two meanings there. This is what was meant
 last_words = eyes.Eyes.words
@@ -452,7 +453,9 @@ def begin(piece):
             now.stopped = True
 
     voice.heard, voice.picture = heard, None
-    folder = Path(tempfile.gettempdir()) / "xenode-plays"
+    folder = Path(tempfile.gettempdir()) / f"xenode-plays-{os.getpid()}"
+    if NAME == "fast":
+        os.environ["FFBENCH_HABITS"] = str(folder / "habits.json")
     shutil.rmtree(folder, ignore_errors=True)
     memory.FOLDER, memory.FILE, memory.WORDS = folder, folder / "memory.json", folder / "words.txt"
 

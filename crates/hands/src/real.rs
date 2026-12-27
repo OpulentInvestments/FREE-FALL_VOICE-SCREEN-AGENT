@@ -156,7 +156,43 @@ fn thread_of(hwnd: isize) -> u32 {
     unsafe { GetWindowThreadProcessId(handle(hwnd), None) }
 }
 
+struct LocalReader;
+
+fn picture(view: xenode_screen::dots::View<'_>) -> xenode_reading::Picture<'_> {
+    let (dots, stride) = view.raw();
+    xenode_reading::Picture::new(dots, view.wide, view.high, stride)
+}
+
+impl xenode_screen::reader::Reader for LocalReader {
+    fn texts(
+        &self,
+        view: xenode_screen::dots::View,
+        digits: bool,
+    ) -> Result<Vec<(String, Box4)>, String> {
+        Ok(xenode_reading::texts(picture(view), digits)?
+            .into_iter()
+            .map(|line| (line.text, line.place))
+            .collect())
+    }
+
+    fn lines(
+        &self,
+        views: &[xenode_screen::dots::View],
+        digits: bool,
+    ) -> Result<Vec<String>, String> {
+        let pictures: Vec<_> = views.iter().copied().map(picture).collect();
+        Ok(xenode_reading::lines(&pictures, digits)?
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect())
+    }
+}
+
 impl World for Real {
+    fn reader(&self) -> Option<Arc<dyn xenode_screen::reader::Reader>> {
+        xenode_reading::able().then(|| Arc::new(LocalReader) as _)
+    }
+
     fn now(&self) -> f64 {
         self.began.elapsed().as_secs_f64()
     }

@@ -344,3 +344,112 @@ fn only_what_fits_the_request_is_given() {
     assert!(found.len() <= 8);
     assert!(found.iter().map(String::len).sum::<usize>() <= 600);
 }
+
+fn practice<'a>(pixels: &'a [u8]) -> xenode_memory::habits::Move<'a> {
+    xenode_memory::habits::Move {
+        place: "game.exe|targets",
+        title: "Targets",
+        words: "Play this for me",
+        what: "hit the targets",
+        code: "click(1, 2)",
+        seconds: 0.,
+        scale: (0.9, 0.9),
+        size: (1366, 893),
+        shot: Some(pixels),
+        took: 2.,
+    }
+}
+
+#[test]
+fn learned_moves_require_the_same_screen_and_wish() {
+    use xenode_memory::habits::{at_once, keep};
+    let _home = Own::new();
+    let pixels = [20; 1024];
+    let mut clock_changed = pixels;
+    clock_changed[..4].fill(200);
+    let m = practice(&pixels);
+    keep(&m).expect("saved");
+    for words in [
+        m.words,
+        "play it again please",
+        "Can you do that once more?",
+    ] {
+        assert!(at_once(m.place, words, m.size, Some(&clock_changed)).is_ok());
+    }
+    for words in ["What does this page say?", "play some music"] {
+        assert_eq!(
+            at_once(m.place, words, m.size, m.shot).unwrap_err(),
+            "words"
+        );
+    }
+    assert_eq!(
+        at_once("another place", m.words, m.size, m.shot).unwrap_err(),
+        "new"
+    );
+    assert_eq!(
+        at_once(m.place, m.words, (800, 600), m.shot).unwrap_err(),
+        "size"
+    );
+    assert!(
+        at_once(m.place, m.words, m.size, Some(&[200; 1024]))
+            .unwrap_err()
+            .starts_with("looks ")
+    );
+}
+
+#[test]
+fn practice_replaces_old_moves_and_remembers_the_words() {
+    use xenode_memory::habits::*;
+    let _home = Own::new();
+    let mut m = practice(&[80; 100]);
+    m.words = "Whack all of them";
+    keep(&m).expect("saved");
+    m.words = "Beat this";
+    m.code = "click(3, 4)";
+    keep(&m).expect("replaced");
+    let all = known(m.place);
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0]["code"], m.code);
+    assert_eq!(all[0]["runs"], 2);
+    assert!(at_once(m.place, "whack all of them", m.size, m.shot).is_ok());
+    went(&all[0], false);
+    assert_eq!(
+        at_once(m.place, m.words, m.size, m.shot).unwrap_err(),
+        "failed"
+    );
+    went(&all[0], true);
+    assert!(at_once(m.place, m.words, m.size, m.shot).is_ok());
+    went(&all[0], false);
+    went(&all[0], false);
+    assert!(known(m.place).is_empty());
+}
+
+#[test]
+fn advice_is_replaced_by_a_working_move_and_storage_is_bounded() {
+    use xenode_memory::habits::*;
+    let _home = Own::new();
+    let mut m = practice(&[80; 100]);
+    remember(
+        m.place,
+        &[
+            ("click(1, 1)".into(), "it broke off".into()),
+            ("click(2, 2)".into(), "then it ended".into()),
+        ],
+    );
+    assert!(tale(m.place).contains("click(1, 1)\n-> it broke off"));
+    assert!(known(m.place).is_empty());
+    keep(&m).expect("saved");
+    assert!(tale(m.place).is_empty());
+    m.code = "type('password: invented')";
+    assert!(keep(&m).is_none());
+    for n in 0..89 {
+        keep(&Move {
+            place: &format!("game.exe|room {n}"),
+            ..practice(&[80; 100])
+        })
+        .expect("saved");
+    }
+    assert_eq!(load().len(), 80);
+    assert_eq!(clear(), 80);
+    assert!(load().is_empty());
+}

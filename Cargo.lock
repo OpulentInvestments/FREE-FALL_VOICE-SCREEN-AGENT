@@ -1166,6 +1166,8 @@ dependencies = [
 name = "xenode-agent"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "flate2",
  "serde",
  "serde_json",
  "xenode-board",
@@ -1342,6 +1344,7 @@ dependencies = [
  "xenode-fixtures",
  "xenode-mind",
  "xenode-py",
+ "xenode-reading",
  "xenode-screen",
  "xenode-secrets",
  "xenode-theatre",
@@ -1460,6 +1463,7 @@ dependencies = [
  "xenode-mind",
  "xenode-program",
  "xenode-py",
+ "xenode-reading",
  "xenode-screen",
  "xenode-theatre",
 ]
@@ -1521,6 +1525,7 @@ dependencies = [
  "xenode-memory",
  "xenode-mind",
  "xenode-py",
+ "xenode-reflex",
  "xenode-secrets",
  "xenode-theatre",
 ]

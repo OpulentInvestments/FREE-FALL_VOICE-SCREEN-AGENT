@@ -13,6 +13,7 @@ xenode-hands = { path = "../hands" }
 xenode-mind = { path = "../mind" }
 xenode-program = { path = "../program" }
 xenode-py = { path = "../py" }
+xenode-reading = { path = "../reading" }
 xenode-screen = { path = "../screen" }
 
 [dev-dependencies]

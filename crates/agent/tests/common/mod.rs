@@ -389,7 +389,15 @@ fn memo(told: &Value) -> Memo {
 
 /// Do the task of this piece, from the first look to the end.
 pub fn work(stage: &Arc<Theatre>, desk: &Arc<Pretend>, play: &Play) -> Done<Outcome> {
-    let (args, own) = (&play.args, play.piece.own);
+    work_with_args(stage, desk, play.piece.own, &play.args)
+}
+
+pub fn work_with_args(
+    stage: &Arc<Theatre>,
+    desk: &Arc<Pretend>,
+    own: u32,
+    args: &Value,
+) -> Done<Outcome> {
     let task = args["task"].as_str().expect("a task");
     let world: Arc<dyn World> = stage.clone();
     let mut ahead = Ahead::default();

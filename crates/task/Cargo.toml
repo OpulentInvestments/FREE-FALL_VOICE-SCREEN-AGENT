@@ -19,6 +19,7 @@ xenode-home = { path = "../home" }
 xenode-memory = { path = "../memory" }
 xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
+xenode-reflex = { path = "../reflex" }
 
 [target.'cfg(windows)'.dev-dependencies]
 xenode-chess = { path = "../chess" }

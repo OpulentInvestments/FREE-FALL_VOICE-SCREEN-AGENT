@@ -208,5 +208,10 @@ fn hooks(control: &Arc<Control>) -> Guard {
 pub fn run() -> i32 {
     fault::quiet(|_| {});
     let world: Arc<dyn World> = Arc::new(Real::new());
+    if world.reader().is_some() {
+        thread::spawn(|| {
+            let _ = xenode_reflex::warm();
+        });
+    }
     serve(world, std::io::stdin(), Box::new(std::io::stdout()), hooks)
 }

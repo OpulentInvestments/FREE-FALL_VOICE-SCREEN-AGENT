@@ -21,6 +21,20 @@ use fingers::No;
 use xenode_hands::Halt;
 use xenode_screen::Unseen;
 
+/// Exercise the image filters and local OCR before the first program needs them.
+pub fn warm() -> Result<(), String> {
+    xenode_reading::load()?;
+    let mut sample = dots::Dots::new(160, 120, [0; 4]);
+    for row in &mut sample.dots.as_chunks_mut::<160>().0[40..80] {
+        row[50..90].fill([255; 4]);
+    }
+    let view = sample.view();
+    let foreground = dots::apart(view, dots::ground(view), dots::APART);
+    parts::blobs(&foreground, 6.0, 2);
+    colour::only(view, &colour::Wanted::of("green"))?;
+    xenode_reading::warm()
+}
+
 /// Why something in a program ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Stop {

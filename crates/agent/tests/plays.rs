@@ -6,7 +6,7 @@ mod common;
 
 use common::{Pretend, crc, work};
 use serde_json::json;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use xenode_theatre::{
     Theatre,
     play::{self, told, written},
@@ -22,6 +22,9 @@ fn same(name: &str) {
     if std::env::var("XENODE_PLAYS").is_ok_and(|only| only != name) {
         return;
     }
+    // The memory folder belongs to the process. Only one group may reset it at a time.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _guard = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let folder = common::own_folder();
     play::all(name, |play| {
         _ = std::fs::remove_dir_all(&folder);
@@ -34,6 +37,7 @@ fn same(name: &str) {
         };
         (stage.log().into_iter().map(written).collect(), out)
     });
+    _ = std::fs::remove_dir_all(folder);
 }
 
 /// Made-up claims about days, prices, senders, numbers, saved files and sent messages: Rust believes and doubts the same ones, in the same words.

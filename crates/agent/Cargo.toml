@@ -22,4 +22,6 @@ xenode-reflex = { path = "../reflex" }
 xenode-screen = { path = "../screen" }
 
 [dev-dependencies]
+base64 = "0.22"
+flate2 = "1"
 xenode-theatre = { path = "../theatre" }
