@@ -3367,7 +3367,7 @@ class Brain:
         # The pending zooms belong to one planner request. Compare visible
         # bounds on the source frame, since different regions can look alike.
         label = f"inspect {box}"
-        if self._inspect_source is frame and any(crop.label == label for crop in self.extra_images):
+        if any(crop.label == label and crop.meta.get("inspect_of") is frame for crop in self.extra_images):
             return
         try:
             img = Image.open(BytesIO(frame.jpeg))
@@ -3379,7 +3379,14 @@ class Brain:
             crop.convert("RGB").save(buf, "JPEG", quality=80)
             self._inspect_source = frame
             self.extra_images.append(
-                Frame(jpeg=buf.getvalue(), width=crop.width, height=crop.height, t=frame.t, label=label)
+                Frame(
+                    jpeg=buf.getvalue(),
+                    width=crop.width,
+                    height=crop.height,
+                    t=frame.t,
+                    label=label,
+                    meta={"inspect_of": frame},
+                )
             )
         except Exception as exc:
             self.feedback.append(f"inspect failed: {exc}")

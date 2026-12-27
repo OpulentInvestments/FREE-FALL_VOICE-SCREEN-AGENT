@@ -89,6 +89,27 @@ def test_inspect_keeps_the_same_bounds_on_a_different_frame():
         brain.tasks.close()
 
 
+def test_inspect_deduplicates_each_region_on_its_own_source_frame():
+    brain, _ = guide_brain([])
+    try:
+        first = brain.ring.newest()
+        second = Frame(frame(color="black")[13:], first.width, first.height, first.t)
+        a = parse_line("inspect 4 5 10 8")
+        b = parse_line("inspect 40 20 30 22")
+        brain._inspect(a, first)
+        brain._inspect(b, second)
+        brain._inspect(a, second)
+        assert len(brain.extra_images) == 3
+        brain._inspect(a, first)
+        brain._inspect(b, second)
+        assert len(brain.extra_images) == 3
+        old, other, new = brain.extra_images
+        assert old.label == new.label != other.label
+        assert old.jpeg != new.jpeg
+    finally:
+        brain.tasks.close()
+
+
 def test_outside_inspect_does_not_report_an_unrelated_edge_control():
     brain, _ = guide_brain(["inspect 180 120 20 10\n", 'say "OK"\n'])
     brain.ring.newest().display = DisplayGeometry(1, 0, 0, 128, 96)
