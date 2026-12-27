@@ -1,13 +1,16 @@
 //! Microsoft Foundry, signed in with the .env file of an existing project. The file is read when a request is made. Nothing from it is copied,
 //! shown or logged except the endpoint and the name of the deployment.
 
-use crate::{Trouble, error::NO_ACCESS};
+use crate::{Trouble, error::NO_ACCESS, exchange::agent, http, line::Line};
+use serde_json::Value;
 use std::{
     collections::HashMap,
+    io,
     path::{Path, PathBuf},
-    sync::RwLock,
+    sync::{Mutex, PoisonError, RwLock},
+    time::{Duration, Instant},
 };
-use xenode_py::re;
+use xenode_py::{re, url::urlencode};
 
 const NAMES: [&str; 5] = [
     "AZURE_TENANT_ID",
@@ -78,4 +81,124 @@ pub fn config(file: Option<&Path>) -> Result<Config, Trouble> {
         model,
         base: format!("{}/openai/v1", place.trim_end_matches('/')),
     })
+}
+
+// ---- signing in
+
+const SCOPE: &str = "https://cognitiveservices.azure.com/.default";
+
+/// A short-lived token, kept in the memory of this process only.
+struct Token {
+    value: String,
+    until: Instant,
+    file: Option<PathBuf>,
+}
+
+static TOKEN: Mutex<Option<Token>> = Mutex::new(None);
+
+/// The token was refused: the next question signs in again.
+pub fn forget() {
+    *TOKEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
+/// Sign in anew some minutes before it has to be, so that nobody waits for that while they want something. The old token counts until then.
+pub fn renew() {
+    let soon = |one: &Token| {
+        one.until
+            .saturating_duration_since(Instant::now())
+            .as_secs()
+            < 900
+    };
+    if TOKEN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(soon)
+    {
+        _ = token(true);
+    }
+}
+
+pub fn token(anew: bool) -> Result<String, Trouble> {
+    let file = CHOSEN.read().ok().and_then(|one| one.clone());
+    let mut kept = TOKEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(one) = kept
+        .as_ref()
+        .filter(|one| one.file == file && Instant::now() < one.until && !anew)
+    {
+        return Ok(one.value.clone());
+    }
+    let values = config(None)?;
+    let form = urlencode(&[
+        ("client_id", values.client.as_str()),
+        ("client_secret", values.secret.as_str()),
+        ("scope", SCOPE),
+        ("grant_type", "client_credentials"),
+    ]);
+    let ask = || -> io::Result<(u16, Vec<u8>)> {
+        let host = "login.microsoftonline.com";
+        let mut line = Line::connect(host, true, Duration::from_secs(15))?;
+        let headers = [
+            ("Content-Type", "application/x-www-form-urlencoded"),
+            ("User-Agent", &agent()),
+        ];
+        let path = format!("/{}/oauth2/v2.0/token", values.tenant);
+        http::ask(
+            &mut line,
+            "POST",
+            host,
+            &path,
+            &headers,
+            Some(form.as_bytes()),
+        )?;
+        let mut reply = http::answer(&mut line, false)?;
+        let raw = reply.read(&mut line, 65536)?;
+        Ok((reply.status, raw))
+    };
+    let odd = || {
+        Trouble::new(
+            "The Microsoft sign-in did not answer as expected.",
+            "bad_json",
+        )
+    };
+    let (status, raw) = ask().map_err(|_| Trouble {
+        lost: true,
+        ..Trouble::new("There is no internet at the moment.", "network")
+    })?;
+    match status {
+        200..=299 => {}
+        429 | 500.. => {
+            return Err(Trouble {
+                http: Some(status),
+                ..Trouble::new(
+                    "The Microsoft sign-in is too busy at the moment.",
+                    "overloaded",
+                )
+            });
+        }
+        0..400 => {
+            return Err(Trouble::new(
+                "The Microsoft sign-in was sent somewhere else.",
+                "bad_json",
+            ));
+        }
+        _ => {
+            return Err(gone(
+                "Microsoft sign-in failed. Check the Foundry .env file.",
+            ));
+        }
+    }
+    // A hotel's Wi-Fi answers with a page of its own
+    let result: Value = serde_json::from_slice(&raw).map_err(|_| odd())?;
+    let value = result["access_token"].as_str().ok_or_else(odd)?.to_owned();
+    let life = result["expires_in"].as_u64().or(result["expires_in"]
+        .as_str()
+        .and_then(|one| one.parse().ok()));
+    *kept = Some(Token {
+        value: value.clone(),
+        until: Instant::now()
+            + Duration::from_secs(life.unwrap_or(600).saturating_sub(300).max(60)),
+        file,
+    });
+    Ok(value)
 }

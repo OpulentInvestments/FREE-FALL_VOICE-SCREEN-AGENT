@@ -14,6 +14,21 @@ pub fn round_to(x: f64, digits: usize) -> f64 {
     }
 }
 
+/// `sum(…)` of numbers with a point. Since 3.12 Python keeps what gets lost with each step, and adds it at the end.
+pub fn sum(all: impl IntoIterator<Item = f64>) -> f64 {
+    let (mut sum, mut lost) = (0.0f64, 0.0f64);
+    for one in all {
+        let next = sum + one;
+        lost += if sum.abs() >= one.abs() {
+            (sum - next) + one
+        } else {
+            (one - next) + sum
+        };
+        sum = next;
+    }
+    if lost.is_finite() { sum + lost } else { sum }
+}
+
 /// `repr(x)`: the shortest digits that give the same number again, always with a point or an exponent.
 pub fn repr(x: f64) -> String {
     if x.is_nan() {

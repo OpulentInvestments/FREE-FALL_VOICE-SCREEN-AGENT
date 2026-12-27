@@ -36,7 +36,8 @@ use windows::{
     core::{BOOL, HSTRING, PCWSTR, Result, w},
 };
 use xenode_glass::{
-    Area, Point, area, at, look,
+    Area, Point, area, at,
+    look::{self, Bloom, Mood},
     paint::{Canvas, Painter, Picture},
 };
 
@@ -638,6 +639,25 @@ impl Stage for Desktop {
         }
     }
 
+    fn badge(&mut self, piece: Piece, set: &str) {
+        let Some(handle) = self.window(piece).map(|one| one.handle) else {
+            return;
+        };
+        for (which, side) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            // SAFETY: the window is ours. The icon that it had before is not used any more.
+            unsafe {
+                let Some(new) = icon(set, GetSystemMetrics(side)) else {
+                    continue;
+                };
+                let (which, new) = (WPARAM(which as usize), LPARAM(new.0 as isize));
+                let old = SendMessageW(handle, WM_SETICON, Some(which), Some(new));
+                if old.0 != 0 {
+                    _ = DestroyIcon(HICON(old.0 as *mut c_void));
+                }
+            }
+        }
+    }
+
     fn drag(&mut self, piece: Piece) {
         if let Some(window) = self.windows.get(&piece) {
             let (mut p, mut r) = (POINT::default(), RECT::default());
@@ -974,6 +994,59 @@ pub fn undress() {
     }
 }
 
+/// The blossom as a sign for the tray and for windows, so many pixels wide.
+pub fn icon(set: &str, side: i32) -> Option<HICON> {
+    // Painted four times as large, and then made smaller: so its fine parts stay
+    let large = side * 4;
+    let mut canvas = Canvas::new(large, large).ok()?;
+    let all = canvas.whole();
+    canvas.paint(all, large as f64 / 84.0, |p| {
+        let how = Bloom {
+            still: true,
+            ..Bloom::new(Mood::Working, set)
+        };
+        look::blossom(p, at(42.0, 42.0), 74.0, 1.0, how);
+    });
+    let from = canvas.dots();
+    let mut dots = Vec::with_capacity((side * side) as usize);
+    for y in 0..side {
+        for x in 0..side {
+            let mut sum = [0u32; 4];
+            for b in 0..4 {
+                for a in 0..4 {
+                    let dot = from[((y * 4 + b) * large + x * 4 + a) as usize];
+                    for (n, one) in sum.iter_mut().enumerate() {
+                        *one += dot >> (24 - 8 * n) & 255;
+                    }
+                }
+            }
+            let [a, r, g, b] = sum;
+            let part = |one: u32| (one * 255 / a.max(1)).min(255);
+            dots.push((a / 16) << 24 | part(r) << 16 | part(g) << 8 | part(b));
+        }
+    }
+    picture(&dots, side, None).ok()
+}
+
+/// An icon, or a pointer with its tip at this place. The colours are as they are, without their alpha in them.
+fn picture(dots: &[u32], side: i32, tip: Option<u32>) -> Result<HICON> {
+    // SAFETY: the bitmaps are made from memory of the right size and released again.
+    unsafe {
+        let colour = CreateBitmap(side, side, 1, 32, Some(dots.as_ptr().cast()));
+        let mask = CreateBitmap(side, side, 1, 1, None);
+        let handle = CreateIconIndirect(&ICONINFO {
+            fIcon: tip.is_none().into(),
+            xHotspot: tip.unwrap_or(0),
+            yHotspot: tip.unwrap_or(0),
+            hbmMask: mask,
+            hbmColor: colour,
+        });
+        _ = DeleteObject(colour.into());
+        _ = DeleteObject(mask.into());
+        handle
+    }
+}
+
 /// The pointer of Windows gets the look of the agent's. Nothing is written down for good: a restart, `undress`, or signing in again always
 /// brings the usual ones back.
 fn dressed(ratio: f64) -> Result<bool> {
@@ -992,20 +1065,9 @@ fn dressed(ratio: f64) -> Result<bool> {
             a << 24 | part(16).min(255) << 16 | part(8).min(255) << 8 | part(0).min(255)
         })
         .collect();
-    // SAFETY: the bitmaps are made from memory of the right size and released again. The copies belong to Windows from then on.
+    let handle = picture(&dots, side, Some(tip))?;
+    // SAFETY: the copies belong to Windows from then on.
     unsafe {
-        let colour = CreateBitmap(side, side, 1, 32, Some(dots.as_ptr().cast()));
-        let mask = CreateBitmap(side, side, 1, 1, None);
-        let handle = CreateIconIndirect(&ICONINFO {
-            fIcon: false.into(),
-            xHotspot: tip,
-            yHotspot: tip,
-            hbmMask: mask,
-            hbmColor: colour,
-        });
-        _ = DeleteObject(colour.into());
-        _ = DeleteObject(mask.into());
-        let handle = handle?;
         let mut worn = false;
         for shape in POINTERS {
             if let Ok(copy) = CopyIcon(handle) {

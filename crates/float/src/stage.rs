@@ -187,6 +187,8 @@ pub trait Stage {
     fn raise(&mut self, piece: Piece);
     /// What the taskbar calls it.
     fn title(&mut self, piece: Piece, title: &str);
+    /// Its sign in the taskbar: the blossom in these colours.
+    fn badge(&mut self, piece: Piece, set: &str);
     /// From now on it goes with the mouse, until its button is let go.
     fn drag(&mut self, piece: Piece);
     /// Where it is now, after it went with the mouse.

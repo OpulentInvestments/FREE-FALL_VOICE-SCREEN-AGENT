@@ -1,6 +1,7 @@
 //! What Windows wants for its windows: light or dark, with or without movement. And the colours that the user has picked.
 
 use crate::{Desk, world::Wishes};
+use xenode_float::stage::Piece;
 use xenode_glass::colours;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,6 +57,9 @@ impl Desk {
         let now = self.now;
         self.float.dress(wear, now);
         self.tray();
+        if self.window.is_some() {
+            self.float.stage.badge(Piece::Sheet, &self.theme.set);
+        }
         self.redo();
     }
 }

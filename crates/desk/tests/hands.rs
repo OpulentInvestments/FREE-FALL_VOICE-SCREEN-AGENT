@@ -214,7 +214,7 @@ fn a_line_is_filled_in() {
     key(&mut life, Key::Home);
     write(&mut life, "Hi. ");
     assert_eq!(typed(&life, "fact"), "Hi. My name is Asha");
-    life.world.0.borrow_mut().clipboard = "!!".into();
+    life.stage.0.borrow_mut().clipboard = "!!".into();
     key(&mut life, Key::End);
     life.desk.input(
         Piece::Sheet,
@@ -241,7 +241,7 @@ fn a_line_is_filled_in() {
             ctrl: true,
         },
     );
-    assert_eq!(life.world.0.borrow().clipboard, "Hi. My name is Asha!!");
+    assert_eq!(life.stage.0.borrow().clipboard, "Hi. My name is Asha!!");
     write(&mut life, "Likes tea");
     key(&mut life, Key::Enter);
     assert_eq!(xenode_memory::load().facts, ["Likes tea"]);
@@ -266,7 +266,7 @@ fn a_key_that_was_pasted_does_not_come_out_again() {
             },
         );
     }
-    assert_eq!(life.world.0.borrow().clipboard, "");
+    assert_eq!(life.stage.0.borrow().clipboard, "");
 }
 
 #[test]

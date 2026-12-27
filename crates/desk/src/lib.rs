@@ -5,20 +5,25 @@
 #![cfg(windows)]
 
 pub mod account;
+pub mod app;
 pub mod brain;
 pub mod clock;
 pub mod listener;
 pub mod log;
 pub mod menu;
 pub mod own;
+pub mod parts;
 pub mod plans;
 pub mod settings;
 pub mod setup;
 pub mod signin;
 pub mod store;
+pub mod system;
 pub mod theme;
 mod tips;
+pub mod tray;
 pub mod voice;
+pub mod watch;
 pub mod welcome;
 pub mod window;
 pub mod world;
@@ -149,6 +154,24 @@ impl Desk {
         self.paint_menu();
         self.float.flush(self.now);
         self.clock.next().min(floats).min(window)
+    }
+
+    /// Something was changed in the settings of Windows.
+    pub fn look_again(&mut self) {
+        self.wear();
+    }
+
+    /// Somebody has started the app once more: this one shows itself.
+    pub fn knocked(&mut self) {
+        if self.listener.asleep {
+            self.wake();
+        }
+        self.type_something();
+    }
+
+    /// What it is doing, for whoever has to start it again after a crash.
+    pub fn doing(&self) -> String {
+        String::new()
     }
 
     // ---- what the user does

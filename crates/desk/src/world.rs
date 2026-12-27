@@ -74,8 +74,6 @@ pub trait World {
     fn start(&mut self, on: bool) -> io::Result<()>;
     /// A page, a folder or a file, with whatever Windows opens it with.
     fn open(&mut self, what: &str);
-    fn copy(&mut self, text: &str);
-    fn paste(&self) -> String;
     /// Say this with the voice of Windows. False: there is no loudspeaker, or no voice.
     fn speak(&mut self, text: &str) -> bool;
     /// Whether it still talks.
@@ -87,13 +85,12 @@ pub trait World {
     fn tray(&mut self, tip: &str, set: &str);
     /// Ctrl, Alt and this key work everywhere from now on, as the shortcut with this number. False: another program has it.
     fn shortcut(&mut self, number: usize, key: u32) -> bool;
-    /// The user chooses a file. "" when they do not.
-    fn choose_file(&mut self, title: &str) -> Option<PathBuf>;
     /// Whether the speech model is on this PC.
     fn speech_model(&self) -> bool;
     /// Whether this PC can read what is on the screen by itself. Quick reflexes need that.
     fn reads(&self) -> bool;
-    /// These three take a while, so they are only handed over here: they run beside the desk.
+    /// These four take a while, so they are only handed over here: they run beside the desk. The first one: the user chooses a file, or none.
+    fn choose_file(&self, title: &str) -> Box<dyn FnOnce() -> Option<PathBuf> + Send>;
     fn servers(&self) -> Box<dyn FnOnce() -> Vec<Home> + Send>;
     fn ask(
         &self,

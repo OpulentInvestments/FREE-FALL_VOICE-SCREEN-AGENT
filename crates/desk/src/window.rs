@@ -181,6 +181,7 @@ impl Desk {
         if !stage.shown(Piece::Sheet) {
             window.since = self.now;
             stage.title(Piece::Sheet, &window.sheet.title);
+            stage.badge(Piece::Sheet, &self.theme.set);
             stage.place(Piece::Sheet, window.area);
             if !stage.show(Piece::Sheet) {
                 // While the PC is locked Windows does not keep it out of pictures. It is tried again
@@ -332,9 +333,9 @@ impl Desk {
             match did {
                 Did::Close => return self.close_window(),
                 Did::Drag => self.float.stage.drag(Piece::Sheet),
-                Did::Copy(text) => self.world.copy(&text),
+                Did::Copy(text) => self.float.stage.copy(&text),
                 Did::Paste(id) => {
-                    let text = self.world.paste();
+                    let text = self.float.stage.paste();
                     let (wear, now) = (self.wear_of(), self.now);
                     if let Some(window) = &mut self.window {
                         let did = window.sheet.paste(&id, &text, &wear, now);

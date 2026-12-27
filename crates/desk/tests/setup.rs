@@ -454,7 +454,7 @@ fn a_key_is_kept_in_windows_and_never_on_the_page() {
     let mut life = life();
     keys::invent(&[]);
     open(&mut life, "AI model");
-    life.world.0.borrow_mut().clipboard = "OPENAI_API_KEY=\"sk-example-4711\"\n".into();
+    life.stage.0.borrow_mut().clipboard = "OPENAI_API_KEY=\"sk-example-4711\"\n".into();
     life.world
         .0
         .borrow_mut()

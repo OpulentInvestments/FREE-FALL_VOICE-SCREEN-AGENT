@@ -189,6 +189,8 @@ impl Stage for Memory {
         self.0.borrow_mut().titles.insert(piece, title.to_owned());
     }
 
+    fn badge(&mut self, _: Piece, _: &str) {}
+
     fn drag(&mut self, piece: Piece) {
         self.0.borrow_mut().drags = Some(piece);
     }

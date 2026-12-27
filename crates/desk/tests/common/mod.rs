@@ -29,7 +29,6 @@ pub struct Outside {
     pub reads: bool,
     pub homes: Vec<Home>,
     pub opened: Vec<String>,
-    pub clipboard: String,
     pub file: Option<PathBuf>,
     /// What was said aloud, whether it still is, and how it sounds.
     pub spoken: Vec<String>,
@@ -61,7 +60,6 @@ impl Default for Invented {
             reads: true,
             homes: Vec::new(),
             opened: Vec::new(),
-            clipboard: String::new(),
             file: None,
             spoken: Vec::new(),
             speaks: false,
@@ -106,14 +104,6 @@ impl World for Invented {
         self.0.borrow_mut().opened.push(what.to_owned());
     }
 
-    fn copy(&mut self, text: &str) {
-        self.0.borrow_mut().clipboard = text.to_owned();
-    }
-
-    fn paste(&self) -> String {
-        self.0.borrow().clipboard.clone()
-    }
-
     fn speak(&mut self, text: &str) -> bool {
         self.0.borrow_mut().spoken.push(text.to_owned());
         true
@@ -144,8 +134,9 @@ impl World for Invented {
         world.lets
     }
 
-    fn choose_file(&mut self, _: &str) -> Option<PathBuf> {
-        self.0.borrow().file.clone()
+    fn choose_file(&self, _: &str) -> Box<dyn FnOnce() -> Option<PathBuf> + Send> {
+        let file = self.0.borrow().file.clone();
+        Box::new(move || file)
     }
 
     fn speech_model(&self) -> bool {

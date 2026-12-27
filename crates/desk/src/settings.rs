@@ -1214,7 +1214,7 @@ impl Desk {
             }
             ("about", "copy") => {
                 let text = self.diagnostics();
-                self.world.copy(&text);
+                self.float.stage.copy(&text);
                 self.tell_window("Copied.");
             }
             ("about", "quit") => self.question(

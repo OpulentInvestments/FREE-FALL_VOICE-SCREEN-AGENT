@@ -1,9 +1,23 @@
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+//! One program with several tasks. Started just like that it watches the app and starts it again after a crash; `--watched` is the app itself.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod desktop;
-mod microphone;
-mod services;
+use std::process::ExitCode;
 
-fn main() -> Result<(), tauri::Error> {
-    desktop::run()
+#[cfg(windows)]
+fn main() -> ExitCode {
+    use xenode_desk::{app, watch};
+    let code = match std::env::args().nth(1).as_deref() {
+        Some(watch::WATCHED | "--plain") => {
+            watch::note_problems();
+            app::run().unwrap_or(1)
+        }
+        _ => watch::watch().unwrap_or(1),
+    };
+    ExitCode::from(code.clamp(0, 255) as u8)
+}
+
+#[cfg(not(windows))]
+fn main() -> ExitCode {
+    eprintln!("There is only a version for Windows so far.");
+    ExitCode::FAILURE
 }

@@ -1,29 +1,16 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Xenode Ease",
+  "mainBinaryName": "Xenode Ease",
   "version": "0.1.0",
   "identifier": "com.xenodelabs.ease.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "frontendDist": "blank"
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Xenode Ease",
-        "width": 570,
-        "height": 340,
-        "minWidth": 420,
-        "minHeight": 225,
-        "contentProtected": true
-      }
-    ],
+    "windows": [],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
-      "devCsp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:1420; base-uri 'none'; object-src 'none'"
+      "csp": "default-src 'none'"
     }
   },
   "bundle": {

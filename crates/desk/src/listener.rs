@@ -81,6 +81,11 @@ impl Desk {
         self.status("Asleep");
     }
 
+    pub(crate) fn wake(&mut self) {
+        self.listener.asleep = false;
+        self.status("Listening");
+    }
+
     /// Whether it is found out in every phrase which language it is. Only Sarvam can do that.
     pub fn any_language(&self) -> bool {
         self.pays_for_the_ear() && self.s.on_or("speech_auto", true)

@@ -9,6 +9,7 @@ use crate::{
     world::{Ask, Home},
 };
 use serde_json::Value;
+use std::path::Path;
 use xenode_cloud::{
     endpoint, foundry, keys, provider,
     providers::{FIRST, read_catalog, write_catalog},
@@ -625,18 +626,23 @@ impl Desk {
     }
 
     fn brain_choose_file(&mut self) {
-        let Some(file) = self
+        let work = self
             .world
-            .choose_file("The settings file of your Foundry project")
-        else {
-            return;
-        };
-        let found = foundry::config(Some(&file))
+            .choose_file("The settings file of your Foundry project");
+        self.aside(work, |desk, file| {
+            if let Some(file) = file {
+                desk.brain_file(&file);
+            }
+        });
+    }
+
+    fn brain_file(&mut self, file: &Path) {
+        let found = foundry::config(Some(file))
             .and_then(|one| Ok((endpoint(FOUNDRY, &one.base)?, one.model)));
         match found {
             Err(problem) => self.brain_tell(&problem.detail, true),
             Ok((base, model)) => {
-                foundry::choose(Some(file.clone()));
+                foundry::choose(Some(file.to_owned()));
                 self.s
                     .put("foundry_env", file.to_string_lossy().into_owned());
                 self.s.put_of("cloud_endpoints", FOUNDRY, base);
@@ -916,7 +922,7 @@ impl Desk {
         let (plan, adding, has_key, has_models) =
             (one.plan, one.adding, one.has_key(), one.has_models());
         if has_key && re!(r"paste(?: (?:it|this|that|(?:the|my) key))?(?: here)?").is(key) {
-            let key = self.world.paste();
+            let key = self.float.stage.paste();
             self.write_line("ai/key", key.bare());
             self.brain_save_key();
             return true;

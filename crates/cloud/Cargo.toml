@@ -1,6 +1,6 @@
 [package]
 name = "xenode-cloud"
-description = "The AI providers: who there is, where they are, and the keys in the Credential Manager of Windows"
+description = "The AI providers: who there is, where they are, the keys in the Credential Manager of Windows, and everything that is asked there"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,29 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+jpeg-encoder = "0.7"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 serde_json = { workspace = true }
+sha1 = "0.10"
+sha2 = "0.10"
 xenode-home = { path = "../home" }
 xenode-py = { path = "../py" }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Security_Credentials",
+    "Win32_System_Registry",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+sha1 = "0.10"
+base64 = "0.22"
+xenode-fixtures = { path = "../fixtures" }
