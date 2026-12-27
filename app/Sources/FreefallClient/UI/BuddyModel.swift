@@ -130,8 +130,12 @@ public final class BuddyModel: ObservableObject {
     public var followPointer = true
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
+    /// Global frame of the conversation log's close button (for click routing).
+    public var logCloseRect: CGRect?
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
+    /// Hides the conversation log (the Settings toggle turns it back on).
+    public var onCloseLog: (() -> Void)?
 
     var flight: Flight?
     var landing: [(Double, () -> Void)] = []

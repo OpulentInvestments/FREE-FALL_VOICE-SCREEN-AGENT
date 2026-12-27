@@ -559,6 +559,7 @@ final class AppState: ObservableObject {
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
+        overlay.model.onCloseLog = { [weak self] in self?.conversationLog = false }
     }
 
     /// macOS's own shortcut table and enabled keyboards (read-only preferences).

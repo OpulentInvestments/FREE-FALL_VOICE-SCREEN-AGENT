@@ -8,6 +8,22 @@ struct ConversationLogView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Spacer()
+                Button {
+                    model.onCloseLog?()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.Palette.ink3)
+                        .frame(width: 16, height: 16)
+                        .floatingSurface(Circle(), material: .regularMaterial)
+                }
+                .buttonStyle(.plain)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: LogCloseFrameKey.self, value: g.frame(in: .named("overlay")))
+                })
+            }
             ForEach(model.log.suffix(7)) { entry in
                 HStack(alignment: .top, spacing: 6) {
                     Circle()
@@ -24,6 +40,7 @@ struct ConversationLogView: View {
                 .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), material: .regularMaterial)
                 .accessibilityHidden(true)
             }
+            .allowsHitTesting(false)
         }
     }
 }
