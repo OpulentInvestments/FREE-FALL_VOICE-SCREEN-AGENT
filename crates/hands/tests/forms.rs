@@ -121,11 +121,21 @@ fn act(stage: &Theatre, body: &Body, play: &Play) -> Result<Value, String> {
 
 #[test]
 fn a_page_is_filled_in_as_in_python() {
+    same("forms");
+}
+
+/// Pages that were made at random. See migration/plays/formchance.py.
+#[test]
+fn any_page_is_filled_in_as_in_python() {
+    same("formchance");
+}
+
+fn same(name: &str) {
     let _one = ONE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let folder = own_folder();
-    play::all("forms", |play| {
+    play::all(name, |play| {
         let (stage, body) = play::open(&play.piece, vec![]);
         let result = act(&stage, &body, play);
         assert_eq!(result.is_err(), play.problem.is_some(), "{}", play.title);

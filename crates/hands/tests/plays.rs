@@ -47,7 +47,8 @@ fn click(body: &Body, args: &Value) -> Done<Value> {
     Ok(named::click(body, &wish)?.map_or(Value::Null, told))
 }
 
-fn run(body: &Body, args: &Value) -> Done<Value> {
+/// What was said, as commands, and the window that was named after a question.
+fn chain(body: &Body, args: &Value) -> (Vec<Item>, String) {
     let apps = body.world.apps(true);
     let said = text(args, "text");
     let (chain, instead) = continuation(said, Some(&apps));
@@ -55,6 +56,11 @@ fn run(body: &Body, args: &Value) -> Done<Value> {
         .or_else(|| plan(said, Some(&apps)))
         .or_else(|| Some(vec![Item::Plan(Box::new(router::parse(said, &apps)?))]))
         .expect("nobody understands this");
+    (chain, instead)
+}
+
+fn run(body: &Body, args: &Value) -> Done<Value> {
+    let (chain, instead) = chain(body, args);
     let route = |plan: &router::Plan| {
         assert_eq!(plan.kind, "open_app");
         body.run_open(&plan.app)
@@ -321,13 +327,15 @@ fn the_hands_do_what_the_python_app_does() {
 /// “Switch to Notepad” by itself, and “go back to edge”: with the eyes on, no such command reaches the hands. The list `AT_ONCE` of the Python app
 /// leaves them out, so the agent does them with its order `switch`, and the runner of Rust does not have them.
 fn only_switches(play: &Play) -> bool {
-    let switched = play.log.iter().any(|line| {
-        let told = line[2]["line"].as_str().unwrap_or("");
-        line[1] == "action"
-            && line[2]["status"] == "ok"
-            && told.to_lowercase().starts_with("switch to")
-    });
-    play.act == "run" && switched
+    if play.act != "run" {
+        return false;
+    }
+    let (_, body) = play::open(&play.piece, vec![]);
+    let switches = |one: &Item| match one {
+        Item::Op(op) => op.kind == "focus",
+        Item::Plan(plan) => plan.kind == "switch",
+    };
+    chain(&body, &play.args).0.iter().any(switches)
 }
 
 /// See migration/plays/rules.py.
@@ -341,7 +349,7 @@ fn what_the_tests_of_the_python_app_ask() {
         }
         act(play)
     });
-    assert_eq!(without, 7);
+    assert_eq!(without, 8);
 }
 
 /// See migration/plays/chance.py: windows, pages, stops and the hand of the user, all of it at random.
