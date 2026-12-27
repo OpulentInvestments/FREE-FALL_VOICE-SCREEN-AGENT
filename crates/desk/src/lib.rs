@@ -47,6 +47,7 @@ use world::World;
 use xenode_cloud::office;
 use xenode_float::{Act, Facts, Float, Input, caption::Spot, stage::Piece, stage::Stage};
 use xenode_glass::look::Mood;
+pub use xenode_mind::product::PRODUCT;
 use xenode_mind::{called::Called, product, withheld::withheld};
 use xenode_py::{number::round_to, text::Str};
 

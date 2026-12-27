@@ -1,6 +1,7 @@
 //! Real windows of Windows, on a desktop of their own that nobody sees. The user's screen, mouse and keyboard are left alone.
 #![cfg(windows)]
 
+use serde_json::{Map, Value, json};
 use std::{ffi::c_void, thread};
 use windows::{
     Win32::{
@@ -14,9 +15,9 @@ use xenode_float::{
     Act, Float, PRODUCT,
     field::Shape,
     stage::Piece,
-    win::{Clock, Desktop, Event, Happened, messages},
+    win::{Clock, Desktop, Event, Handles, Happened, messages},
 };
-use xenode_glass::look::Mood;
+use xenode_glass::{Point, at, look::Mood};
 
 /// Do something on a desktop that only exists for it.
 fn unseen(name: &str, then: impl FnOnce() + Send + 'static) {
@@ -50,13 +51,14 @@ struct App {
     float: Float,
     clock: Clock,
     happened: Happened,
+    handles: Handles,
 }
 
 impl App {
     fn new() -> App {
         let mut desktop = Desktop::new().expect("the stage");
         desktop.harmless = true; // the pointer of Windows is the same on every desktop
-        let happened = desktop.happened();
+        let (happened, handles) = (desktop.happened(), desktop.handles());
         let clock = Clock::new().expect("a clock");
         let mut float = Float::new(Box::new(desktop));
         float.begin(clock.now());
@@ -64,6 +66,7 @@ impl App {
             float,
             clock,
             happened,
+            handles,
         }
     }
 
@@ -217,5 +220,197 @@ fn it_costs_little() {
             listens < 15.0 && works < 25.0,
             "{listens:.1} % and {works:.1} %"
         );
+    });
+}
+
+/// A window of somebody else, in which the user works.
+fn somebody_else() -> HWND {
+    // SAFETY: a plain window of a class that Windows has itself. It ends together with its desktop.
+    unsafe {
+        let window = CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            windows::core::w!("STATIC"),
+            windows::core::w!("Somebody else"),
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            0,
+            0,
+            GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("a window");
+        _ = SetActiveWindow(window);
+        window
+    }
+}
+
+fn name(piece: Piece) -> &'static str {
+    match piece {
+        Piece::Pill => "pill",
+        Piece::Stop => "stop",
+        Piece::Catch => "catch",
+        Piece::Field => "field",
+        Piece::Caption => "caption",
+        Piece::Glass(_) => "glass",
+        Piece::Sheet => "sheet",
+        _ => "?",
+    }
+}
+
+/// What kind of window it is, as migration/windows.py asks it of the Python app.
+fn about(window: HWND, other: HWND) -> Value {
+    // SAFETY: plain questions about a window of ours.
+    unsafe {
+        let style = WINDOW_EX_STYLE(GetWindowLongW(window, GWL_EXSTYLE) as u32);
+        let mut kept = 0;
+        GetWindowDisplayAffinity(window, &mut kept).expect("an answer");
+        let owned = GetWindow(window, GW_OWNER).is_ok_and(|one| !one.is_invalid());
+        let press = (WM_LBUTTONDOWN << 16 | HTCLIENT) as isize;
+        let press = SendMessageW(
+            window,
+            WM_MOUSEACTIVATE,
+            Some(WPARAM(other.0 as usize)),
+            Some(LPARAM(press)),
+        );
+        json!({
+            "topmost": style.contains(WS_EX_TOPMOST),
+            "through": style.contains(WS_EX_TRANSPARENT),
+            "tool": style.contains(WS_EX_TOOLWINDOW),
+            "layered": style.contains(WS_EX_LAYERED),
+            "never_active": style.contains(WS_EX_NOACTIVATE),
+            "taskbar": style.contains(WS_EX_APPWINDOW)
+                || !style.contains(WS_EX_TOOLWINDOW) && !owned,
+            "photographed": kept != WDA_EXCLUDEFROMCAPTURE.0,
+            "press": press.0 & 15,
+        })
+    }
+}
+
+#[test]
+fn they_are_the_same_kind_of_windows_and_clicks_go_the_same_way() {
+    unseen("kinds", || {
+        let recorded: Vec<Value> =
+            serde_json::from_str(include_str!("../../../migration/fixtures/windows.json"))
+                .expect("JSON");
+        let other = somebody_else();
+        let mut app = App::new();
+        let mut wrong = Vec::new();
+        let mut look = |app: &mut App, name_of_it: &str, points: &[(&str, Point)]| {
+            app.run(0.35);
+            let screen = app.float.stage.monitors()[0];
+            let handles = app.handles.borrow();
+            let shown: Vec<_> = handles
+                .iter()
+                // SAFETY: a plain question about a window of ours.
+                .filter(|one| unsafe { IsWindowVisible(*one.1) }.as_bool())
+                .collect();
+            let windows: Map<String, Value> = shown
+                .iter()
+                .map(|(piece, window)| (name(**piece).to_owned(), about(**window, other)))
+                .collect();
+            let clicks: Map<String, Value> = points
+                .iter()
+                .map(|(place, point)| {
+                    let (x, y) = screen.physical(*point);
+                    let there = below(x, y);
+                    let who = shown.iter().find(|one| *one.1 == there);
+                    let who = who.map_or("somebody else", |one| name(*one.0));
+                    ((*place).to_owned(), who.into())
+                })
+                .collect();
+            // SAFETY: a plain question about this thread.
+            let still = unsafe { GetActiveWindow() } == other;
+            let mut mine = json!({"name": name_of_it, "windows": windows, "clicks": clicks});
+            if name_of_it != "the settings" {
+                mine["active"] = if still { "somebody else" } else { "ours" }.into();
+            }
+            let theirs = recorded.iter().find(|one| one["name"] == name_of_it);
+            let mut theirs = theirs.expect("this moment was recorded").clone();
+            // The one difference, and it is meant: a click on the microphone, the gear, Yes or No leaves the keyboard with the window in which
+            // the user works. In the Python app it goes to the field
+            if let Some(field) = theirs["windows"].get_mut("field") {
+                field["press"] = MA_NOACTIVATE.into();
+            }
+            for part in ["windows", "clicks", "active"] {
+                if mine[part] != theirs[part] {
+                    wrong.push(format!(
+                        "{name_of_it}: {}\n   Python {}",
+                        mine[part], theirs[part]
+                    ));
+                }
+            }
+        };
+        let places = |app: &App| {
+            let (pill, k) = (&app.float.pill, app.float.pill.k);
+            let (corner, r) = (at(pill.area.x as f64, pill.area.y as f64), pill.pill());
+            let stop = pill.button();
+            vec![
+                ("blossom", pill.centre()),
+                ("words", corner + at(r.x + 16.0 * k, r.centre().y)),
+                (
+                    "button",
+                    at(
+                        stop.x as f64 + stop.w as f64 / 2.0,
+                        stop.y as f64 + stop.h as f64 / 2.0,
+                    ),
+                ),
+                ("beside the blossom", pill.centre() + at(60.0 * k, 0.0)),
+                (
+                    "below the pill",
+                    corner + at(r.centre().x, r.bottom() + 16.0 * k),
+                ),
+            ]
+        };
+        let middle = |r: xenode_glass::Area| {
+            at(r.x as f64 + r.w as f64 / 2.0, r.y as f64 + r.h as f64 / 2.0)
+        };
+        (app.float.facts.active, app.float.facts.wanted) = (true, true);
+        app.float.arrange(app.clock.now());
+        let all = places(&app);
+        look(&mut app, "it listens", &all);
+        app.float.facts.busy = true;
+        app.float.arrange(app.clock.now());
+        let all = places(&app);
+        look(&mut app, "it works", &all);
+        let answer = "Saved for Thursday, 21 January at 1:30 AM.";
+        app.float.present(answer, true, app.clock.now());
+        let place = middle(app.float.caption.area);
+        look(&mut app, "it answers", &[("answer", place)]);
+        app.float.caption.away();
+        app.float.arrange(app.clock.now());
+        app.run(0.1);
+        let screen = app.float.stage.monitors()[0];
+        let place = middle(screen.area);
+        let half = |many: i32| (many as f64 * screen.ratio) as i32 / 2;
+        app.float.facts.buddy = false; // its pointer would stay for a while
+        let circle = json!({"kind": "circle", "name": "a", "x": half(screen.area.w), "y": half(screen.area.h), "radius": 200, "color": "red", "filled": true});
+        app.float.ink(&circle, app.clock.now());
+        look(&mut app, "it draws", &[("drawing", place)]);
+        app.float.wipe(app.clock.now());
+        (
+            app.float.facts.active,
+            app.float.facts.wanted,
+            app.float.facts.busy,
+        ) = (false, false, false);
+        app.float.arrange(app.clock.now());
+        app.run(0.35);
+        let mut all = places(&app);
+        all.push(("field", middle(app.float.field.area)));
+        look(&mut app, "it rests", &all);
+        app.float.facts.asks = true;
+        app.float.arrange(app.clock.now());
+        app.run(0.35);
+        let place = middle(app.float.field.area);
+        let blossom = app.float.pill.centre();
+        let all = [
+            ("no", place - at(40.0, 0.0)),
+            ("yes", place + at(40.0, 0.0)),
+            ("blossom", blossom),
+        ];
+        look(&mut app, "it asks", &all);
+        assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
     });
 }

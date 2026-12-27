@@ -1,7 +1,9 @@
-"""Pictures of the pieces that float over everything, made by the Python app: python migration/pieces.py ROOT OUT [plain]
+"""Pictures of the pieces that float over everything, made by the Python app: python migration/pieces.py ROOT OUT [plain] [reference]
 
 Like scenes.py, but whole pieces in certain moments: the pill with its words, the field while something is typed, an answer that is being
 written, something that is drawn. The clock is set by hand, the desk behind them is invented, and no window is opened.
+
+`reference`: the moments of the pictures in port-reference, one file for each, in the folder OUT, with the letters of the real app.
 """
 
 import json
@@ -35,14 +37,14 @@ class Clock:
 class Screen:
     """A screen of this size, in steps of Qt."""
 
-    def __init__(self, k):
-        self.g = QRect(0, 0, round(1920 * k), round(1080 * k))
+    def __init__(self, k, g=None):
+        self.g, self.bar = g or QRect(0, 0, round(1920 * k), round(1080 * k)), 0 if g else 48
 
     def geometry(self):
         return self.g
 
     def availableGeometry(self):
-        return self.g.adjusted(0, 0, 0, -48)
+        return self.g.adjusted(0, 0, 0, -self.bar)
 
 
 class Screens:
@@ -132,6 +134,16 @@ scene("thing", "larger", before=dict(word, size=20), thing=dict(word, size=34), 
 scene("thing", "one more word", before=dict(word), thing=dict(word, text="Look here now"), at=0.12)
 scene("thing", "goes", thing=dict(word), at=5.0, gone=0.1)
 scene("thing", "at 1.5", ratio=1.5, thing=dict(word, x=360, y=90, size=45), at=5.0)
+if "reference" in sys.argv[3:]:
+    scenes.clear()
+    # Qt without Windows has a screen of 800 x 800, and takes the pill itself for what lies under its glass
+    for look, words in (("listening", "Listening"), ("hearing", "Open my calendar and"), ("working", "Clicking Save"), ("waiting", "Waiting for you"), ("asleep", "Asleep"), ("error", "No internet")):
+        scene("pill", look, ratio=2, says=[[words, look, 0.0]], at=0.9, own=True)
+    for shape in ("rest", "open", "ask"):
+        scene("field", shape, ratio=2, shape=shape)
+    scene("caption", "short", ratio=2, text="Saved for Thursday, 21 January at 1:30 AM.", at=1.9)
+    scene("caption", "long", ratio=2, text=long, at=1.9)
+    scene("caption", "list", ratio=2, lines=["1. Example one", "2. Example two", "3. Example three"], at=1.9)
 
 
 def behind():
@@ -170,7 +182,7 @@ def image(wide, high, ratio):
 
 
 def draw(one):
-    Clock.now, Screens.now = 100.0, Screen(one["k"])
+    Clock.now, Screens.now = 100.0, Screen(one["k"], QRect(0, 0, 800, 800) if "reference" in sys.argv[3:] else None)
     ratio, d = one["ratio"], desk()
     if one["piece"] == "pill":
         s = d.pill
@@ -181,6 +193,12 @@ def draw(one):
             s.say(words, look)
         s.wide, s.behind, d.overlay.away = s.aim, behind() if one.get("behind") else None, one.get("away", False)
         Clock.now += one["at"]
+        for _ in range(3 if one.get("own") else 0):
+            made, p = image(s.width(), s.height(), 1)
+            s.draw(p, Clock.now)
+            p.end()
+            part = made.copy(s.pill().toAlignedRect().adjusted(-6, -6, 6, 6))
+            s.behind = part.scaled(14, 4, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         made, p = image(s.width(), s.height(), ratio)
         s.draw(p, Clock.now)
     elif one["piece"] == "field":
@@ -244,6 +262,17 @@ def draw(one):
 
 
 pictures = [draw(one) for one in scenes]
+if "reference" in sys.argv[3:]:
+    for one, made in zip(scenes, pictures):
+        ground = QImage(made.size(), QImage.Format_RGB32)
+        ground.fill(QColor("#6f7f95"))
+        p = QPainter(ground)
+        p.drawImage(0, 0, made)
+        p.end()
+        ground.save(f"{OUT}/{one['name'].replace('caption', 'answer').replace(' ', '-')}.png")
+    print(len(pictures), "pictures with", theme.family() or "the typeface of Windows")
+    sys.stdout.flush()
+    os._exit(0)
 WIDE, x, y, line = 1600, 0, 0, 0
 for one, made in zip(scenes, pictures):
     w, h = made.width(), made.height()

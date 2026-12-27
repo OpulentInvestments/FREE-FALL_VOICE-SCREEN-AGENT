@@ -10,7 +10,7 @@ use std::{fs::File, io::BufReader, path::PathBuf};
 const CLEARLY: u8 = 16;
 
 /// Red, green, blue and alpha, already multiplied with their alpha, as they are painted.
-type Dot = [u8; 4];
+pub type Dot = [u8; 4];
 
 pub struct Pictures {
     name: String,
@@ -113,7 +113,30 @@ impl Pictures {
     }
 }
 
-fn read(file: &str) -> (usize, Vec<Dot>) {
+/// What is painted, with a colour behind it.
+pub fn on_ground(dots: &[u32], ground: [u32; 3]) -> Vec<Dot> {
+    dots.iter()
+        .map(|dot| {
+            let left = 255 - (dot >> 24);
+            let part = |n: usize| {
+                let own = dot >> (16 - 8 * n) & 255;
+                (own + (ground[n] * left + 127) / 255).min(255) as u8
+            };
+            [part(0), part(1), part(2), 255]
+        })
+        .collect()
+}
+
+/// How far two pictures are from each other.
+pub fn far(mine: &[Dot], theirs: &[Dot]) -> u64 {
+    mine.iter()
+        .zip(theirs)
+        .map(|(a, b)| (0..3).map(|n| a[n].abs_diff(b[n]) as u64).sum::<u64>())
+        .sum()
+}
+
+/// How wide a picture is, and its dots.
+pub fn read(file: &str) -> (usize, Vec<Dot>) {
     let mut decoder = png::Decoder::new(BufReader::new(File::open(file).expect("the pictures")));
     decoder.set_transformations(png::Transformations::EXPAND);
     let mut reader = decoder.read_info().expect("a PNG");
@@ -131,7 +154,7 @@ fn read(file: &str) -> (usize, Vec<Dot>) {
     (info.width as usize, dots)
 }
 
-fn write(file: PathBuf, wide: usize, dots: &[Dot]) {
+pub fn write(file: PathBuf, wide: usize, dots: &[Dot]) {
     let place = File::create(file).expect("a place to write to");
     let mut encoder = png::Encoder::new(place, wide as u32, (dots.len() / wide) as u32);
     encoder.set_color(png::ColorType::Rgba);

@@ -11,6 +11,12 @@ pub fn part(name: &str) -> Option<PathBuf> {
         .find(|place| place.exists())
 }
 
+/// From now on the app writes with the typeface of Xenode, when its file is on this PC. It is a bought one, so it is no part of the source. Without
+/// it the app writes as Windows does.
+pub fn take_typeface() {
+    xenode_glass::text::typeface(part("fonts/SuisseIntl-Regular.ttf"));
+}
+
 /// Whether the speech model for the languages of India is there: the model itself, and the program that runs it.
 pub fn speech_model() -> bool {
     part("indic/transcribe.dll").is_some()

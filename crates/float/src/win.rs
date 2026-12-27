@@ -108,8 +108,12 @@ struct Window {
     canvas: Option<Canvas>,
 }
 
+/// Which window belongs to which piece.
+pub type Handles = Rc<RefCell<BTreeMap<Piece, HWND>>>;
+
 pub struct Desktop {
     windows: BTreeMap<Piece, Window>,
+    handles: Handles,
     happened: Happened,
     monitors: Vec<Monitor>,
     dressed: bool,
@@ -134,6 +138,7 @@ impl Desktop {
         }
         let mut desktop = Desktop {
             windows: BTreeMap::new(),
+            handles: Handles::default(),
             happened: Happened::default(),
             monitors: Vec::new(),
             dressed: false,
@@ -167,6 +172,7 @@ impl Desktop {
     fn window(&mut self, piece: Piece) -> Option<&mut Window> {
         if !self.windows.contains_key(&piece) {
             let made = self.make(piece).ok()?;
+            self.handles.borrow_mut().insert(piece, made.handle);
             self.windows.insert(piece, made);
         }
         self.windows.get_mut(&piece)
@@ -228,9 +234,9 @@ impl Desktop {
         screen_at(&self.monitors, middle)
     }
 
-    /// The window of a piece, for tests.
-    pub fn handle(&self, piece: Piece) -> Option<HWND> {
-        self.windows.get(&piece).map(|one| one.handle)
+    /// The windows of all pieces that were shown so far, also later on. For tests.
+    pub fn handles(&self) -> Handles {
+        self.handles.clone()
     }
 }
 

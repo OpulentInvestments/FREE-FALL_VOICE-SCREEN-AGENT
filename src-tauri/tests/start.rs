@@ -15,6 +15,7 @@ use windows::{
     },
     core::{BOOL, HSTRING, PWSTR},
 };
+use xenode_desk::PRODUCT;
 
 struct Unseen {
     desktop: HDESK,
@@ -50,7 +51,10 @@ impl Unseen {
     }
 
     fn start(&self, args: &str) -> Program {
-        let line = format!("\"{}\" {args}", env!("CARGO_BIN_EXE_xenode-desktop"));
+        // Another one can be tried as well: the release build, or the installed one
+        let own = env!("CARGO_BIN_EXE_xenode-desktop").to_owned();
+        let program = std::env::var("XENODE_PROGRAM").unwrap_or(own);
+        let line = format!("\"{program}\" {args}");
         let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
         let mut desktop: Vec<u16> = self.name.encode_utf16().chain([0]).collect();
         // The surroundings of this process, with the folder and without what would touch the whole PC
@@ -181,6 +185,12 @@ fn the_first_start_shows_the_welcome_and_ends_when_it_is_closed() {
     // SAFETY: a plain question.
     unsafe { GetWindowDisplayAffinity(welcome, &mut now).expect("asked") };
     assert_eq!(now, WDA_EXCLUDEFROMCAPTURE.0);
+    // A window like any other: it is in the taskbar, and others may lie over it
+    // SAFETY: a plain question.
+    let style = WINDOW_EX_STYLE(unsafe { GetWindowLongW(welcome, GWL_EXSTYLE) } as u32);
+    assert!(style.contains(WS_EX_APPWINDOW), "{style:?}");
+    let others = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+    assert_eq!(style & others, WINDOW_EX_STYLE(0), "{style:?}");
     close(welcome);
     assert_eq!(app.ends(10), Some(0));
     let log = std::fs::read_dir(place.folder.join("logs/activity"))
@@ -196,7 +206,7 @@ fn afterwards_there_is_only_the_blossom() {
     let own = "{\"onboarded\": true, \"cloud_provider\": \"openai\"}";
     std::fs::write(place.folder.join("desk-settings.json"), own).expect("written");
     let app = place.start("--watched");
-    let blossom = place.wait("Xenode Ease");
+    let blossom = place.wait(PRODUCT);
     std::thread::sleep(Duration::from_millis(400));
     assert!(!place.windows().iter().any(|one| one.1.contains("Welcome")));
     // It is not in the taskbar and never takes the keyboard
@@ -218,7 +228,7 @@ fn it_is_started_again_after_a_crash() {
     )
     .expect("written");
     let watcher = place.start("");
-    let first = place.wait("Xenode Ease");
+    let first = place.wait(PRODUCT);
     let of = |window: HWND| {
         let mut process = 0;
         // SAFETY: a plain question about a window.

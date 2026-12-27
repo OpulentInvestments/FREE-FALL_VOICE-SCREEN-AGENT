@@ -249,7 +249,8 @@ impl Field {
         Look {
             font: self.font(),
             ink: PAPER,
-            quiet: QUIET,
+            // The style of the line wins over the grey that Python sets for it: half of the ink
+            quiet: PAPER.solid(128.0 / 255.0),
             chosen: rgb(0x5a, 0x5a, 0x64),
             chosen_ink: PAPER,
             secret: false,

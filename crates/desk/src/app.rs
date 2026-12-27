@@ -69,6 +69,7 @@ pub fn run() -> Result<i32> {
         return Ok(0);
     };
     let (system, errands) = System::new()?;
+    crate::parts::take_typeface();
     let signs = system.tray_events();
     let mut desktop = Desktop::new()?;
     // For tests: nothing that is the same for the whole PC is touched

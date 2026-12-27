@@ -1,8 +1,9 @@
 """The settings and the welcome of the Python app: each widget with its place, pictures, and what is read aloud.
 
-    python migration/sheets.py ROOT OUT [plain] [some] [scale=1.5] [only=NAME] [packages=FOLDER]
+    python migration/sheets.py ROOT OUT [plain] [some] [scale=1.5] [only=NAME] [packages=FOLDER] [reference]
 
-`some`: only a few of the pictures, as in this repository.
+`some`: only a few of the pictures, as in this repository. `reference`: the moments of the pictures in port-reference, one file for each, in the
+folder OUT. Those were painted without Windows, so their letters look a little different. These have the letters of the real app.
 
 The desk behind them is invented. Keys, memories, the registry and the network are replaced, and no window appears: Qt lays them out unseen.
 """
@@ -25,8 +26,8 @@ sys.path.append(MORE.get("packages") or os.path.join(ROOT, "app/brain/python/Lib
 
 from types import SimpleNamespace as NS  # noqa: E402
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal  # noqa: E402
-from PySide6.QtGui import QImage, QPainter  # noqa: E402
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal  # noqa: E402
+from PySide6.QtGui import QColor, QImage, QPainter  # noqa: E402
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QLineEdit, QWidget  # noqa: E402
 
 app = QApplication([])
@@ -71,7 +72,7 @@ class Theme(QObject):
 
     def __init__(self, dark, scheme="lavender"):
         super().__init__()
-        self.dark, self.scheme, self.reduce, self.high, self.solid = dark, scheme, True, False, False
+        self.dark, self.scheme, self.reduce, self.high, self.solid = dark, scheme, "reference" not in sys.argv[3:], False, False
 
 
 class Listener:
@@ -186,6 +187,19 @@ moment("Welcome 1 loads", "w0", s=dict(onboarded=False), state="Getting ready…
 moment("Welcome 2 needs a key", "w1", s=dict(onboarded=False, cloud_provider="openai"))
 moment("Welcome 3 at home", "w2", s=dict(onboarded=False, cloud_provider="local", plan="local", cloud_endpoints=dict(local="http://127.0.0.1:11434/v1")), homes=[("Ollama", "http://127.0.0.1:11434/v1", ["qwen3-vl:8b"])], starts=True)
 moment("Welcome 3 of the plan", "w2", s=dict(onboarded=False, cloud_provider="freefall", plan="paid"), settings=OFFICE, connected=True, keys=dict(freefall="x"))
+if "reference" in sys.argv[3:]:
+    moments.clear()
+    model = "accounts/fireworks/models/deepseek-v4p1-flash-1214"
+    own = dict(called="Nova", cloud_models=dict(fireworks=model), sight={f"fireworks|{model}": "pixels"}, talk_key=74, ear_far=True, pause=0, caption_size=15)
+    # As high as on a screen with room enough
+    kit.QApplication = NS(screenAt=lambda at: None, primaryScreen=lambda: NS(availableGeometry=lambda: QRect(0, 0, 2560, 1440)))
+    more = dict(model=True, in_file=["fireworks"], settings=dict(FREEFALL_PAID_PLAN="1"), memory=dict(FACTS, commands={}))
+    for dark in (True, False):
+        look = "dark" if dark else "light"
+        for n, name in enumerate(settings.Settings.names):
+            moment(f"settings-{look}-{n + 1}-{name.replace(' ', '-')}", n, dark, dict(own, look=look), **more)
+        for n in range(3):
+            moment(f"welcome-{look}-{n + 1}", f"w{n}", dark, dict(own, look=look, onboarded=False), state="Getting ready…", **more)
 
 
 def pump(seconds=0.05):
@@ -325,6 +339,18 @@ for one in moments:
     w.deleteLater()
     pump(0.02)
 
+if "reference" in sys.argv[3:]:
+    for one, made in zip(moments, pictures):
+        ground = QImage(made.size(), QImage.Format_RGB32)
+        ground.fill(QColor("#6f7f95"))
+        made.setDevicePixelRatio(1)
+        p = QPainter(ground)
+        p.drawImage(0, 0, made)
+        p.end()
+        ground.save(f"{OUT}/{one['name']}.png")
+    print(len(pictures), "pictures with", theme.family() or "the typeface of Windows")
+    sys.stdout.flush()
+    os._exit(0)
 if "some" in sys.argv[3:]:
     pictures = [one if fact["name"] in KEPT else None for fact, one in zip(facts, pictures)]
 chosen = [(fact, one) for fact, one in zip(facts, pictures) if one]
