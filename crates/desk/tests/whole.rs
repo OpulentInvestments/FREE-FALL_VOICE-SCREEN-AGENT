@@ -602,6 +602,9 @@ fn main() {
     if env::args().nth(1).as_deref() == Some(TASK) {
         std::process::exit(child());
     }
+    if env::var_os("XENODE_NO_CLOCK").is_some() {
+        return println!("left out: it looks at the clock, and runs alone later");
+    }
     _ = fs::create_dir_all(folder());
     // SAFETY: nothing else runs yet.
     unsafe {

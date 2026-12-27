@@ -16,6 +16,9 @@ fn close(window: HWND) {
 
 #[test]
 fn the_first_start_shows_the_welcome_and_ends_when_it_is_closed() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     let place = Unseen::new("welcome");
     let began = Instant::now();
     let app = place.start("--watched");
@@ -43,6 +46,9 @@ fn the_first_start_shows_the_welcome_and_ends_when_it_is_closed() {
 
 #[test]
 fn afterwards_there_is_only_the_blossom() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     let place = Unseen::new("blossom");
     let own = "{\"onboarded\": true, \"cloud_provider\": \"openai\"}";
     std::fs::write(place.folder.join("desk-settings.json"), own).expect("written");
@@ -62,6 +68,9 @@ fn afterwards_there_is_only_the_blossom() {
 
 #[test]
 fn it_is_started_again_after_a_crash() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     let place = Unseen::new("crash");
     std::fs::write(
         place.folder.join("desk-settings.json"),

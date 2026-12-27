@@ -407,6 +407,9 @@ fn main() {
     if env::args().any(|one| one == TASK) {
         std::process::exit(child());
     }
+    if env::var_os("XENODE_NO_CLOCK").is_some() {
+        return println!("left out: it looks at the clock, and runs alone later");
+    }
     fs::create_dir_all(folder()).expect("a folder");
     // SAFETY: nothing else runs yet. The task processes find the things of this test, and never those of the user.
     unsafe { env::set_var("XENODE_HOME", common::folder()) };

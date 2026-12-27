@@ -119,6 +119,9 @@ fn below(x: i32, y: i32) -> HWND {
 
 #[test]
 fn the_windows_are_there_and_nobody_can_photograph_them() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     unseen("windows", || {
         let mut app = App::new();
         app.float.arrange(app.clock.now());
@@ -154,6 +157,9 @@ fn the_windows_are_there_and_nobody_can_photograph_them() {
 
 #[test]
 fn it_is_typed_with_real_messages() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     unseen("typing", || {
         let mut app = App::new();
         app.float.arrange(app.clock.now());
@@ -192,6 +198,9 @@ fn it_is_typed_with_real_messages() {
 
 #[test]
 fn it_costs_little() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     unseen("cost", || {
         let used = || {
             let mut times = [FILETIME::default(); 4];
@@ -291,6 +300,9 @@ fn about(window: HWND, other: HWND) -> Value {
 
 #[test]
 fn they_are_the_same_kind_of_windows_and_clicks_go_the_same_way() {
+    if std::env::var_os("XENODE_NO_CLOCK").is_some() {
+        return; // it looks at the clock, and runs alone later
+    }
     unseen("kinds", || {
         let recorded: Vec<Value> =
             serde_json::from_str(include_str!("../../../migration/fixtures/windows.json"))

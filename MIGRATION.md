@@ -34,6 +34,9 @@ One program without a web view. It paints its windows itself, dot by dot, and Wi
 | `crates/lines` | What the model is shown and what it may answer: the list of the screen, the guides, the parser | `listed`, and the text parts of `agent`, `eyes`, `research` |
 | `crates/screen` | What is on the screen: windows, the controls in them through UI Automation, pictures with the dots of Pillow. It only looks | `uia a11y parity`, the questions of `winutil`, the small pictures of `eyes` |
 | `crates/hands` | What a person does with mouse and keyboard, with a look before each move: click, type, notes, drag, windows, tabs, starting apps, and the watch that stops everything. `World` is the door to Windows | `ground steps pointer strokes switching`, the doing half of `names router window_actions launcher winutil` |
+| `crates/agent` | The AI that sees the screen: what it is shown, what it answers, what comes of it, and what may be told to the user | `eyes agent` |
+| `crates/task` | A task as a process of its own: its lines to the desk, stop, wait, words in between, and its end | `host`, the task half of `runtime` |
+| `crates/thinker` | The way to the AI for a task: a model directly, or the Codex app that keeps the conversation | `codex service_group`, the asking half of `plan` |
 | `crates/theatre` | An invented Windows for tests: windows, pages, a browser with tabs, Notepad, keys, a clock. Python plays the same pieces on it | |
 | `crates/home` | The folder with the things of the user, notes such as `.env.local`, safe writing | |
 | `crates/memory` | What the user has told it, and moves that worked | `memory habits` |
@@ -62,7 +65,7 @@ Decisions
 | 2 | Floating UI, Settings and Welcome | Done |
 | 3 | `screen`: windows, UI Automation, capture | Done |
 | 4 | `hands`, stop and take-over | Done |
-| 5 | `cloud`, Codex and the agent loop | Next |
+| 5 | `cloud`, Codex and the agent loop | Done |
 | 6 | `ear` with Sarvam, always listening | Open |
 | 7 | Tabs, messages, dictation, research, reading, calendar | Open |
 | 8 | Passwords and codes, memory, styles, languages, name, local speech model | Open |
@@ -78,7 +81,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | File | Lines | Rust | State |
 | --- | --- | --- | --- |
 | `a11y.py` | 144 | `screen::access` | done |
-| `agent.py` | 2064 | `lines::proof` | part: `worded`, `proof_of`, `looks`, `choice`. The agent itself is stage 5 |
+| `agent.py` | 2064 | `agent`, `lines::proof` | done, without the loop without eyes (`Agent.run`, its guide and its own lines), which nobody can choose any more |
 | `bench.py` | 178 | | not ported: a switch for benchmark runs of the Python app |
 | `browser_actions.py` | 300 | `mind::browser_actions`, `screen::browser` | done, without the older commands for tabs, which the app does not reach |
 | `called.py` | 259 | `mind::called` | done |
@@ -86,19 +89,19 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `chessboard.py` | 488 | | open, stage 9 |
 | `chesstable.py` | 524 | | open, stage 9 |
 | `cloud.py` | 1454 | `cloud`, `mind::withheld` | done. Requests to a real provider were never sent from Rust |
-| `cloud_drive.py` | 480 | `mind::privacy` | part: covers and veils. The provider is stage 5 |
+| `cloud_drive.py` | 480 | `mind::privacy`, `thinker::model` | done, without `Provider` of the old planner loop |
 | `cloud_worker.py` | 84 | `cloud::exchange` | done: the line lives in the process itself, so there is no worker |
-| `consent.py` | 64 | | open, stage 7 |
+| `consent.py` | 64 | `mind::consent` | done |
 | `dictate.py` | 886 | | open, stage 7 |
 | `documents.py` | 175 | | open, stage 7 |
 | `downloads.py` | 162 | | open, stage 7 |
 | `evidence.py` | 190 | | not ported: a second proof of the old planner loop. For the wheel the picture tells it |
-| `eyes.py` | 5311 | `lines::proof` | part: `told_of`, `pressable`, `wrong_length`. The rest is stages 5, 7 and 9 |
+| `eyes.py` | 5311 | `agent`, `lines::proof` | part: `say_it` and `on_takecode` are stage 8, `on_fast`, `by_heart` and `on_chess` stage 9 |
 | `far_ear.py` | 401 | | open, stage 6 |
 | `foundry.py` | 112 | `cloud::foundry` | done, never tried against Azure |
 | `ground.py` | 122 | `hands::ground` | done |
 | `habits.py` | 176 | `memory::habits` | done |
-| `host.py` | 2655 | | open, stage 5 |
+| `host.py` | 2655 | `task` | done for what the app of today can reach: plain commands, steps, the agent. The planner loop without eyes (`run_drive`, `plan_and_do`, `documents`, `sequence`, `evidence`) is not ported. `.scratch/routes.py` has sent 7,348 requests through it: none gets there |
 | `indic_ear.py` | 241 | | open, stage 8 |
 | `intent.py` | 359 | `mind::intent` | done, without `State`, `Operation` and `Goal` of the planner without eyes |
 | `launcher.py` | 346 | `mind::launcher`, `hands::launching`, `hands::startmenu` | done. The Start menu is asked directly and not through PowerShell: a third of a second instead of two, and new apps are known at once |
@@ -147,12 +150,12 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `account.py` | 486 | `desk::account` | done, tested against an invented office only |
 | `brain.py` | 638 | `desk::brain` | done |
 | `caption.py` | 252 | `float::caption` | done |
-| `codex.py` | 725 | | open, stage 5 |
+| `codex.py` | 725 | `thinker::codex`, `thinker::server`, `thinker::bridge` | done, tested with the real Codex app and a stand-in model |
 | `colours.py` | 172 | `glass::colours` | done |
 | `common.py` | 246 | `kit::voice`, `desk::window` | done |
 | `continuous.py` | 749 | | open, stage 6 |
 | `cursors.py` | 105 | `float::win` | done, never tried on the real pointer |
-| `desk.py` | 374 | `desk` | part: the pieces, the windows, the tray. The task is stage 5 |
+| `desk.py` | 374 | `desk`, `desk::tasks` | done |
 | `dictation.py` | 707 | | open, stage 7 |
 | `field.py` | 328 | `float::field`, `float::entry` | done |
 | `glass.py` | 529 | `glass::look` | done |
@@ -162,13 +165,13 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `microphone.py` | 330 | | open, stage 6 |
 | `overlay.py` | 781 | `float::overlay`, `float::thing` | done |
 | `own.py` | 273 | `desk::own` | part: questions and wishes about the app. What needs the ear is stage 6 |
-| `plan.py` | 2004 | | open, stage 5 |
+| `plan.py` | 2004 | `desk::plan`, `desk::place` | done, without what only runs with `eyes: false` (`think`, `apply`, `look`, the research steps) |
 | `plans.py` | 264 | `desk::plans` | done |
 | `private.py` | 1181 | | open, stage 8 |
 | `reach.py` | 1106 | | open, stage 9 |
 | `remember.py` | 445 | | open, stage 8 |
-| `runtime.py` | 937 | `desk::store`, `desk::app`, `desk::tray` | part: settings, the loop, the tray, the shortcuts. Windows and tasks are stages 3 to 5 |
-| `service_group.py` | 51 | | open, stage 5 |
+| `runtime.py` | 937 | `desk::store`, `desk::app`, `desk::tray`, `desk::tasks`, `task::worker` | done |
+| `service_group.py` | 51 | `thinker::group` | done |
 | `settings.py` | 1019 | `desk::settings` | done |
 | `setup.py` | 525 | `desk::setup` | done |
 | `signin.py` | 144 | `desk::signin` | done, never tried with a real finger or face |
@@ -206,6 +209,14 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | What is handed to `SendInput`, byte for byte | 7 | 50 | 50 | 0 |
 | Tabs, the address and scrolling in a real Edge on a desktop that nobody sees | 5 | 34 steps | 34 | 0 |
 | One window read by both at the same time: a page in Edge (113 controls) and a classic window (54) | 18 | 2 windows | 2 | 0 |
+| The agent that sees the screen, on the invented one: each question with its guide, pictures and effort, each key, each event and each result | | 598 pieces | 598 | 0 |
+| The task process: plain commands, single steps, tasks | | 66 pieces | 66 | 0 |
+| Requests to the model through the real Codex app and without it | | 20 scenes, 56 requests | 56 | 0 |
+| Conversations with the desk: every log line, every order to a task process, every word that is shown or said | | 138 conversations | 131 | 7: they need numbers on the screen (stage 9) and passwords (stage 8) |
+
+Stops, measured with real task processes from the word at the desk: the last movement comes after 57 ms at most, and the process is gone after 76 ms (`crates/desk/tests/stops.rs`). "Open Notepad and write …" goes from the field to the text on the paper in `crates/desk/tests/whole.rs`.
+
+Conversations: `migration/talks.py` runs the desk of the live Python app with a clock of its own and writes down its state after each step. `crates/desk/tests/talks.rs` has the same conversations.
 
 Pieces: `migration/play.py` gives the live Python app an invented Windows (`crates/theatre`, as a library) and writes down what it does with the pieces of `migration/plays`. The Rust tests play the same pieces in the same process and compare every line. A stop is measured in `crates/hands/tests/stop.rs` with a real clock.
 
