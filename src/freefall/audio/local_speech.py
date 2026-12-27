@@ -289,6 +289,22 @@ def ca_problem() -> str | None:
     return None
 
 
+def _check_install_space(folder: Path, model: LocalModel) -> None:
+    """Reject a definite shortfall before copying or requesting the first file."""
+    try:
+        free = shutil.disk_usage(folder).free
+        # Count only absent files. Existing files may be reusable or need
+        # replacing, and the actual writes still handle changes in free space.
+        needed = sum(size for name, (_, size, _) in model.files.items() if not (folder / name).exists())
+    except OSError:
+        return
+    if free < needed:
+        raise LocalSpeechError(
+            f"Not enough disk space for the speech model. Missing files need {needed} bytes, "
+            f"{free} bytes are free. Free at least {needed - free} more bytes and try again."
+        )
+
+
 def install(
     spec: str,
     progress: Callable[[float], None] = lambda _: None,
@@ -306,6 +322,7 @@ def install(
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise LocalSpeechError(f"Cannot create the speech model folder: {exc.strerror or exc}") from exc
+    _check_install_space(folder, model)
     total = sum(size for _, size, _ in model.files.values())
     done = 0
     client = http
