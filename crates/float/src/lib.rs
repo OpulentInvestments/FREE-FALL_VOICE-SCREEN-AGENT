@@ -12,6 +12,7 @@ pub mod overlay;
 pub mod pill;
 pub mod stage;
 pub mod thing;
+pub mod win;
 
 use caption::{Caption, Spot, There};
 use entry::{After, Key};
@@ -250,6 +251,22 @@ impl Float {
     }
 
     // ---- where everything is
+
+    /// There are other screens now, or they have another size.
+    pub fn screens(&mut self) {
+        let before = self.stage.monitors();
+        self.stage.look_again();
+        let now = self.stage.monitors();
+        if before == now {
+            return;
+        }
+        for n in 0..before.len().max(now.len()) {
+            self.stage.hide(Piece::Glass(n)); // it comes back with its new size when there is something on it
+        }
+        if self.stage.shown(Piece::Pill) {
+            self.place();
+        }
+    }
 
     pub fn place(&mut self) {
         let screen = self.screen();

@@ -151,6 +151,9 @@ pub struct Front {
 }
 
 pub trait Stage {
+    /// The screens have changed.
+    fn look_again(&mut self) {}
+    /// The main screen is the first one.
     fn monitors(&self) -> Vec<Monitor>;
     /// Where the pointer of Windows is.
     fn pointer(&self) -> Point;
