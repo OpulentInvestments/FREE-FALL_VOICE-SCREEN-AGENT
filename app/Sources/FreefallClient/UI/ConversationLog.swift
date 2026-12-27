@@ -6,7 +6,9 @@ import SwiftUI
 ///
 /// The column is width-capped (the overlay caps it at 360 pt) so a long
 /// transcript cannot stretch it across the screen; rows fold to two lines
-/// and a tap on a row opens it back up. The close button sits pinned to the
+/// and the header's chevron button opens them all back up. The column itself
+/// is click-through except for its two header buttons, so the dock and the
+/// windows behind it keep taking clicks. The close button sits pinned to the
 /// column's top-right and stays on screen at any length.
 struct ConversationLogView: View {
     @ObservedObject var model: BuddyModel
@@ -15,6 +17,19 @@ struct ConversationLogView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Spacer()
+                Button {
+                    model.toggleExpandAll()
+                } label: {
+                    Image(systemName: model.expandedLog.isEmpty ? "chevron.down.square" : "chevron.up.square")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Theme.Palette.ink3)
+                        .frame(width: 16, height: 16)
+                        .floatingSurface(Circle(), material: .regularMaterial)
+                }
+                .buttonStyle(.plain)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: LogExpandFrameKey.self, value: g.frame(in: .named("overlay")))
+                })
                 Button {
                     model.onCloseLog?()
                 } label: {
@@ -46,23 +61,17 @@ struct ConversationLogView: View {
                 .padding(.vertical, 5)
                 .padding(.horizontal, 10)
                 .floatingSurface(RoundedRectangle(cornerRadius: 12, style: .continuous), material: .regularMaterial)
-                .background(GeometryReader { g in
-                    Color.clear.preference(key: LogRowFrameKey.self, value: [entry.id: g.frame(in: .named("overlay"))])
-                })
                 .accessibilityHidden(true)
             }
         }
         .background(GeometryReader { g in
             Color.clear.preference(key: LogFrameKey.self, value: g.frame(in: .named("overlay")))
         })
-        .onPreferenceChange(LogRowFrameKey.self) { model.logRowRects = $0 }
     }
 }
 
-/// Global (overlay-space) frames of the log rows, for click routing.
-struct LogRowFrameKey: PreferenceKey {
-    static var defaultValue: [UUID: CGRect] = [:]
-    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
-        for (k, v) in nextValue() { value[k] = v }
-    }
+/// Global (overlay-space) frame of the log header's expand/collapse button.
+struct LogExpandFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
 }

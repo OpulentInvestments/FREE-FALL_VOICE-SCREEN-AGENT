@@ -68,12 +68,15 @@
 - **构建**:`cd app && bash scripts/bundle.sh` → `app/build/Freefall.app`;
   部署 = quit → rm -rf /Applications/Freefall.app → cp -R → open -a(app 监督进程拉起 brain)。
 - **点击路由**:overlay 是 screen-saver 级 click-through NSPanel,所有可点区域
-  (pill、×、日志行)都必须进 `OwnWindows.setTakingClicks` 并由 step() 消费,SwiftUI 手势不可靠。
+  (pill、×、展开按钮)都必须进 `OwnWindows.setTakingClicks` 并由 step() 消费,SwiftUI 手势不可靠;
+  按钮矩形要留 ~10pt slack:60 Hz 的 ignoresMouseEvents 翻转会错过「指针刚移入就按下」的那一下。
+  日志行本身 click-through(列底抬到 dock 上方 150pt),dock 与列后窗口保持可点。
 
 ## 验证记录(2026-12-27,Mac Studio / macOS 27)
 
 - 退出夸克网盘:quit 动词执行、进程消失、不重开;免 Now 胶囊。
-- 日志:跨重启保留;点行展开/再点收起;× 隐藏列;限宽 360pt 不随文本拉伸。
+- 日志:跨重启保留;header 展开按钮全展开/全收起;× 隐藏列;限宽 360pt 不随文本拉伸;
+  列抬在 dock 上方,dock 图标与列后窗口均可点。
 - 截图与 run 记录见会话 history(history.json / tasks.sqlite)。
 ### 关闭按钮的再显示
 
