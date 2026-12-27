@@ -39,6 +39,15 @@ pub fn browser_app(image: &str) -> bool {
     ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi"].contains(&stem(image).as_str())
 }
 
+/// A browser's address bar, where new text replaces the address shown.
+pub fn address_bar(e: &AxElement) -> bool {
+    matches!(e.role.as_str(), "field" | "combobox")
+        && [&e.title, &e.label].into_iter().flatten().any(|name| {
+            let name = name.to_lowercase();
+            name.contains("address and search") || name.contains("enter address")
+        })
+}
+
 /// Model replies often arrive inside a Markdown code fence.
 fn json(raw: &str) -> Option<Value> {
     let start = raw.find('{')?;
@@ -814,6 +823,12 @@ mod tests {
         assert_eq!(plan.steps[0].action, StepAction::Type(essay.trim().into()));
         assert!(holds_typed(&essay.replace('\n', "\r"), essay.trim()));
         assert!(!holds_typed(&essay[..200], essay.trim()));
+    }
+    #[test]
+    fn only_a_browser_address_bar_is_replaced() {
+        assert!(address_bar(&el(1, "field", "Address and search bar")));
+        assert!(address_bar(&el(1, "combobox", "Search with Google or enter address")));
+        assert!(!address_bar(&el(1, "field", "Home address")));
     }
     #[test]
     fn a_document_that_grew_is_still_the_same_document() {

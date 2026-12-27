@@ -1193,14 +1193,15 @@ fn to_front(hwnd: HWND) {
     }
 }
 
-/// Appends text at the end of a focused control through the clipboard.
-fn paste_at_end(
+/// Pastes into a focused control: at its end, or over all of it.
+fn paste(
     ax: &mut crate::win::ax::WinAx,
     input: &mut crate::win::input::WinInput,
     target: TargetBinding,
     hwnd: HWND,
     element: &freefall_client_core::protocol::AxElement,
     text: &str,
+    over: bool,
     live: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     to_front(hwnd);
@@ -1210,10 +1211,11 @@ fn paste_at_end(
     if !live() {
         return Err("Computer task stopped.".into());
     }
+    let first = if over { "a" } else { "end" };
     let events = [
         PlannedEvent::KeyDown { key: "ctrl".into() },
-        PlannedEvent::KeyDown { key: "end".into() },
-        PlannedEvent::KeyUp { key: "end".into() },
+        PlannedEvent::KeyDown { key: first.into() },
+        PlannedEvent::KeyUp { key: first.into() },
         PlannedEvent::KeyUp { key: "ctrl".into() },
         PlannedEvent::KeyDown { key: "ctrl".into() },
         PlannedEvent::KeyDown { key: "v".into() },
@@ -1268,14 +1270,22 @@ fn run_step(
             if computer::browser_app(&image) {
                 return Err("Primus does not type into a whole web page.".into());
             }
-            paste_at_end(ax, input, target, hwnd, &current, text, live)?;
+            paste(ax, input, target, hwnd, &current, text, false, live)?;
+            *sent = true;
+        }
+        // Appending to the address shown would make a broken one.
+        StepAction::Type(text)
+            if computer::address_bar(&current)
+                && computer::browser_app(&crate::win::probe::image_path(target.pid).unwrap_or_default()) =>
+        {
+            paste(ax, input, target, hwnd, &current, text, true, live)?;
             *sent = true;
         }
         StepAction::Type(text) => match ax.act(target, &current, &AxAction::Insert(text.clone())) {
             Ok(_) => *sent = true,
             // Many search and address boxes take no value, only keys.
             Err(error) if error.contains("takes no text") => {
-                paste_at_end(ax, input, target, hwnd, &current, text, live)?;
+                paste(ax, input, target, hwnd, &current, text, false, live)?;
                 *sent = true;
             }
             Err(error) => return Err(error),
