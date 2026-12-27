@@ -678,6 +678,44 @@ def test_local_backend_hands_the_run_key_only_to_the_processes_it_starts(tmp_pat
     assert vm.processes == []
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_local_backend_quits_the_app_before_it_stops_the_brain(tmp_path, monkeypatch):
+    """A brain stopped under a running app reads as a lost connection: the
+    app's reconnect toast came on the last case's video right after a correct
+    answer (real-009-multiply). close() quits the app first."""
+    from e2e import local
+
+    order = []
+
+    class Proc:
+        pid = 999999
+
+        def wait(self, timeout=None):
+            return 0
+
+    def run(argv, timeout):
+        if argv[:2] == ["/bin/bash", "-c"] and "Freefall" in argv[2]:
+            order.append("quit app")
+        return tart.Completed(1 if argv[0].endswith("pgrep") else 0, "", "")
+
+    monkeypatch.setattr(local.os, "killpg", lambda pid, sig: order.append("stop brain"))
+    vm = local.LocalMac(
+        marker=_marker(tmp_path),
+        home=tmp_path,
+        run=run,
+        port_open=lambda host, port: False,
+        launch=lambda argv, env, log: Proc(),
+    )
+    vm.close()  # nothing started: nothing quit
+    assert order == []
+    vm.start()
+    vm.close()
+    assert order[0] == "quit app" and order[1:] == ["stop brain", "stop brain"]  # service and brain, after the app
+    quit_cmd = [a for a in vm.commands if a[:2] == ["/bin/bash", "-c"] and "Freefall" in a[2]][0][2]
+    assert 'tell application "Freefall" to quit' in quit_cmd and "pkill -9 -x Freefall" in quit_cmd
+    assert "alarm 8" in quit_cmd  # an app that hangs on quit never holds the run's end
+
+
 def test_agent_service_types_non_ascii_requests_as_unicode_key_events(tmp_path):
     import subprocess
 
@@ -968,6 +1006,59 @@ def test_recheck_fails_on_another_commit_a_missing_field_or_missing_cases(tmp_pa
     _rewrite(res, lambda d: d["cases"][0].update(passed=False))
     assert runner.main([*sel, "--results", str(res)]) == 0  # recorded fine, a failure is not a broken file
     assert runner.main([*sel, "--check", "--results", str(res)]) == 1
+
+
+# ------------------------------------------------------------- --platform
+REAL_SEL = ["--tag", "real", "--platform", "macos"]
+
+
+def _real_by_platform(name: str) -> list[str]:
+    real = suite.select(suite.load() + suite.load(suite.REAL_DIR), tags=["real"])
+    return [c["id"] for c in real if c.get("platform", "macos") == name]
+
+
+def test_platform_narrows_the_real_set_to_that_platforms_cases():
+    chosen = runner.pick(runner.build_parser().parse_args(REAL_SEL))
+    assert [c["id"] for c in chosen] == _real_by_platform("macos")
+    assert len(chosen) >= 133 and {c.get("platform", "macos") for c in chosen} == {"macos"}
+    for other in ("windows", "linux"):
+        picked = runner.pick(runner.build_parser().parse_args(["--tag", "real", "--platform", other]))
+        assert [c["id"] for c in picked] == _real_by_platform(other) and picked
+    # The default 100 have no platform field: they are macOS cases.
+    assert len(runner.pick(runner.build_parser().parse_args(["--platform", "macos"]))) == 100
+
+
+def test_an_unknown_platform_is_refused(capsys):
+    with pytest.raises(SystemExit) as exc:
+        runner.main(["--tag", "real", "--platform", "ios", "--dry-run"])
+    assert exc.value.code == 2 and "invalid choice: 'ios'" in capsys.readouterr().err
+
+
+def _recorded(path: Path, ids: list[str]) -> None:
+    row = {f: "x" for f in runner.ROW_FIELDS}
+    rows = [{**row, "id": i, "passed": True, "checks": [{"passed": True}]} for i in ids]
+    meta = {"freefall_commit": runner.commit(), "command": "python3 scripts/e2e_suite.py " + " ".join(REAL_SEL)}
+    path.write_text(json.dumps({"meta": meta, "cases": rows}))
+
+
+def test_recheck_of_a_macos_only_file_passes_with_platform_macos(tmp_path, capsys):
+    res = tmp_path / "macos-real.json"
+    _recorded(res, _real_by_platform("macos"))
+    assert runner.main([*REAL_SEL, "--check", "--results", str(res)]) == 0
+    n = len(_real_by_platform("macos"))
+    assert f"pass rate {n}/{n} (recorded)" in capsys.readouterr().out
+    # Without the filter the same file misses every Windows and Linux case.
+    assert runner.main(["--tag", "real", "--check", "--results", str(res)]) == 1
+    assert "not in the file" in capsys.readouterr().out
+
+
+def test_recheck_with_platform_macos_fails_when_a_macos_case_is_missing(tmp_path, capsys):
+    res = tmp_path / "macos-real.json"
+    ids = _real_by_platform("macos")
+    _recorded(res, ids[:-1])
+    assert runner.main([*REAL_SEL, "--check", "--results", str(res)]) == 1
+    out = capsys.readouterr().out
+    assert f"1 selected case(s) not in the file: {ids[-1]}" in out
 
 
 def test_a_case_may_not_remove_the_home_folder_or_spawn_outside_it():

@@ -231,6 +231,14 @@ itself with the repo's `.venv` (`make venv`). Results go to
 
 ### What is recorded per case
 
+Through the app the brain logs no `confirm_asked` (the question goes to the
+app's prompt), so `gate_asked` there reads the trace's denied
+`trace_gate_ask` (SCHEMA.md). Before that rule every confirm case failed its
+`gate_asked` check through the app. To re-score recorded app runs under it:
+`python3 scripts/e2e_rescore_asks.py <runs dir>`. A recorded run whose check
+stopped at `gate_asked` never read its end state, so it scores as unknown,
+never as a pass.
+
 `passed`, the agent's record (`asked`, `gate_asked`, `answer`), `gate_asks` (each
 question the gate asked and its answer), `statuses`, `commands`, and
 per step (one turn of the loop):
@@ -263,6 +271,7 @@ python3 scripts/e2e_suite.py --tag real --dry-run                 # list and val
 python3 scripts/e2e_suite.py --tag real --agent oracle --check    # every check fails before, passes after
 python3 scripts/e2e_suite.py --tag compound --agent first-part    # requests of several parts, split or not
 python3 scripts/e2e_suite.py --tag real --have Numbers,network    # apps this machine has beyond the base
+python3 scripts/e2e_suite.py --tag real --platform macos --check --results FILE  # re-check a macOS-only run
 python3 scripts/e2e_taxonomy.py <results.json> --mode background  # the ranked cause table of a recorded run
 ```
 
@@ -279,7 +288,11 @@ Adobe Premiere Pro, network, GNOME), and runs only where both exist; the
 others are listed as skipped. The sim runs every case, so the oracle
 self-test covers all of them. Windows checks are PowerShell
 (`helpers/win_uia.ps1` for UI Automation), Linux checks bash
-(`helpers/atspi_value.py` for AT-SPI).
+(`helpers/atspi_value.py` for AT-SPI). `--platform macos|windows|linux`
+narrows any selection to one platform's cases, after `--tag` (a case with
+no `platform` is macos); a `--results` re-check uses the same narrowed
+selection, so a file from one platform's machines checks clean against
+that platform's cases alone.
 
 Tags: `compound` (several requests in one: 2, 3 and 5 parts, joined by
 "and", "then", commas or a numbered list, in English and French),
@@ -530,6 +543,11 @@ python3 scripts/e2e_suite.py --backend local --live \
   the Mail, Notes, Calendar, Safari and TextEdit data, saved window state,
   the `defaults` the cases set and the clipboard come back from that copy.
   It also refuses to run without the marker.
+- At the end of the run the runner quits the Freefall app first, then stops
+  the agent service and the brain. A brain stopped under a running app reads
+  to the app as a lost connection, and its "Lost the brain. Reconnecting"
+  notice landed on the last case's video right after a correct answer. The
+  next run's first reset quits the app anyway, so no case result changes.
 - `--via app` types every request into the app, the one-request cases too.
   The full-screen CLI gets no element table (the brain takes one only from
   a client limited to one app), so there every Space or Return press has
