@@ -21,7 +21,7 @@ def sent_wav(monkeypatch, rate):
 
     def handler(request):
         body = request.content
-        wav = body[body.index(b"RIFF"):]
+        wav = body[body.index(b"RIFF") :]
         size = int.from_bytes(wav[4:8], "little") + 8
         with wave.open(io.BytesIO(wav[:size])) as w:
             seen["rate"] = w.getframerate()
