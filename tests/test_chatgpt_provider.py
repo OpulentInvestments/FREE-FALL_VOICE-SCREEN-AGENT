@@ -24,6 +24,7 @@ from websockets.asyncio.client import unix_connect
 from websockets.asyncio.server import unix_serve
 
 from freefall.cli import _key_vendor, chatgpt_plan_check
+from freefall.commands import LineParser
 from freefall.config import Config
 from freefall.providers import chatgpt, get_provider, winacl
 from freefall.providers.base import Message, ProviderError
@@ -1085,6 +1086,24 @@ def test_tool_call_lines_stream_out_and_codex_gets_an_answer():
     init = next(m for m in t.sent if m.get("method") == "initialize")["params"]
     assert init["capabilities"] == {"experimentalApi": True}
     assert not any(m.get("method") == "turn/interrupt" for m in t.sent)  # completed turns are not interrupted
+
+
+def test_chat_text_messages_do_not_run_together():
+    """A progress message, then a message with the commands: the first command
+    starts on a line of its own, and a message's own deltas stay joined."""
+
+    async def turn(t):
+        for item, delta in (("a", "I'll open "), ("a", "a new tab."), ("b", "press cmd"), ("b", '+t\ntype "hello"')):
+            await t.from_codex.put(note("item/agentMessage/delta", itemId=item, delta=delta))
+        await t.from_codex.put(note("turn/completed", turn={"id": "U", "status": "completed"}))
+
+    async def consume(p):
+        return [c async for c in p.stream(MSGS, images=[FRAME])]
+
+    chunks, _ = run_memory(turn, consume)
+    assert chunks == ['I\'ll open a new tab.\npress cmd+t\ntype "hello"\n']
+    lines = LineParser(width=1280, height=800).feed("".join(chunks))
+    assert [line.raw for line in lines] == ["press cmd+t", 'type "hello"']
 
 
 def test_a_cancelled_request_is_cancelled_at_every_loop_step():

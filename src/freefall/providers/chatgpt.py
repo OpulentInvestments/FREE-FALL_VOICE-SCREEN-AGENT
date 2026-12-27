@@ -1186,6 +1186,7 @@ class ChatGPTProvider:
         finished = False
         sent_lines = 0
         text: list[str] = []
+        message = None  # the agentMessage the last chat text belongs to
         # Each tool call runs once: Codex can deliver a call again (the same
         # callId), also after a retry (an `error` with willRetry), which
         # continues the reply rather than writing it again. The lines go out
@@ -1258,6 +1259,12 @@ class ChatGPTProvider:
                             f"Codex started a {kind} step, which Freefall does not allow; the step was stopped"
                         )
                 elif method == "item/agentMessage/delta":
+                    # Each message starts on a new line: joined to the one
+                    # before it, its first command would be lost.
+                    item = params.get("itemId")
+                    if text and None not in (item, message) and item != message:
+                        text.append("\n")
+                    message = item
                     text.append(str(params.get("delta") or ""))
                 elif method == "thread/tokenUsage/updated":
                     last = (params.get("tokenUsage") or {}).get("last") or {}
