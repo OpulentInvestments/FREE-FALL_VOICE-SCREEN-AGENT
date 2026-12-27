@@ -725,7 +725,11 @@ def _voice_language_report(cfg: Config) -> tuple[str, str | None] | None:
     if fallback is None:
         return None
     requested = language_name(cfg.stt_language)
-    selected = f"{language_name(fallback)} ({fallback})"
+    selected = (
+        f"{language_name(fallback)} ({fallback})"
+        if fallback
+        else "the speech helper's fixed default (exact language unavailable)"
+    )
     if not requested:
         return f"Auto mode would use {selected}. This model does not detect the language from audio.", None
     warning = (

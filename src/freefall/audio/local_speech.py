@@ -419,7 +419,7 @@ _lock = threading.Lock()  # one load, and one utterance at a time
 
 
 def language_fallback(spec: str, hint: str) -> str | None:
-    """The fixed language used for auto or an unsupported hint, without loading a model."""
+    """The fallback language, "" if the helper owns it, or None if no fallback applies."""
     from .languages import normalize_language
 
     model = MODELS.get(spec)
@@ -432,7 +432,9 @@ def language_fallback(spec: str, hint: str) -> str | None:
     # the user's language preferences have changed since then.
     loaded = _model
     if loaded is not None and loaded.spec == spec:
-        return loaded.options["language"]
+        # The Mac helper keeps the decoder options in its own process.
+        # Today's preferences cannot tell us which default it loaded.
+        return loaded.options["language"] if isinstance(loaded, Model) else ""
     return language(model.languages)
 
 

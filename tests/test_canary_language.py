@@ -2,6 +2,7 @@
 
 import asyncio
 import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -78,6 +79,26 @@ def test_warm_model_keeps_its_language_when_preferences_change(runtime, monkeypa
     assert runtime.load_model.return_value.recognize.call_args.kwargs["language"] == "en"
     line, fix = cli.voice_check(Config(stt=CANARY))
     assert fix is None and "English (en)" in line
+
+
+@pytest.mark.parametrize("hint", ["auto", "zh-CN"])
+def test_running_speech_helper_does_not_expose_the_language_it_loaded(runtime, monkeypatch, hint):
+    # A helper exposes its model name, but the decoder options live in the child.
+    helper = SimpleNamespace(spec=CANARY)
+    monkeypatch.setattr(local_speech, "_model", helper)
+    monkeypatch.setenv("FREEFALL_SPEECH_LANGUAGE", "fr")
+    cfg = Config(stt=CANARY, stt_language=hint)
+    line, fix = cli.voice_check(cfg)
+    notes = " ".join(cli.serve_notes(cfg))
+    for message in (line, notes):
+        assert "speech helper" in message and "exact language unavailable" in message
+        assert "French (fr)" not in message
+    if hint == "zh-CN":
+        assert "Chinese" in line and fix and "--stt-language" in notes
+    else:
+        assert fix is None and "--stt-language" not in notes
+    assert local_speech._model is helper and cfg.stt_language == hint
+    runtime.load_model.assert_not_called()
 
 
 def test_auto_uses_the_current_preference_after_a_failed_load(runtime, monkeypatch):
