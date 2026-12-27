@@ -83,7 +83,8 @@ impl Sheet {
         }
         for film in &win.page.films {
             let [x, y, w, h] = *film;
-            let step = (stage.clock * 100.0) as i32;
+            // 114.04 seconds are 114.03999 when they were added up another way, and that is the same picture
+            let step = (stage.clock * 100.0 + 0.001) as i32;
             self.fill(*film, [grey(step); 3]);
             self.fill([x + step.rem_euclid(w.max(1)), y, 9, h], [0; 3]);
         }

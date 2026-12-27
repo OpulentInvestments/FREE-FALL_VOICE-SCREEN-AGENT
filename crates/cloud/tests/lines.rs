@@ -674,3 +674,43 @@ fn a_model_at_home_is_tested_with_a_picture() {
     };
     assert!(client.generate(&question, &mut |_| {}).is_err());
 }
+
+/// A new line takes more than a second. Nobody waits for that while one is there: also one that is only being looked at is free. The class `Line` of
+/// test_codex.py.
+#[test]
+fn a_line_that_is_being_checked_is_no_busy_one() {
+    let server = Server::new(|_, (_, headers, _), out| {
+        thread::sleep(Duration::from_millis(100));
+        other::greet(headers, out);
+        let mut from = out.try_clone().expect("a second handle");
+        while let Some((kind, data)) = other::frame(&mut from) {
+            if kind == 9 {
+                thread::sleep(Duration::from_millis(400)); // the other side answers after a moment
+                other::put(out, 10, true, &data);
+            }
+        }
+        false
+    });
+    let line = Arc::new(Kept::new(true));
+    assert!(line.is_free());
+    // Somebody begins to speak, and right after it the task begins
+    let both: Vec<_> = (0..2)
+        .map(|_| {
+            let (line, base) = (line.clone(), server.base.clone());
+            thread::spawn(move || line.open(&base, Some(&headers())))
+        })
+        .collect();
+    let (mut seen, mut free) = (0, 0);
+    while !both.iter().all(|one| one.is_finished()) {
+        let opening = line.is_opening();
+        free += usize::from(line.is_free());
+        seen += 1;
+        assert!(line.is_free() || !opening, "it counts as a busy one");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(seen > 20 && free >= seen - 1, "{free} of {seen}");
+    both.into_iter()
+        .for_each(|one| one.join().expect("it is open"));
+    assert!(line.is_open() && line.is_free() && !line.is_opening());
+    assert_eq!(server.lines(), 1, "one line for both");
+}

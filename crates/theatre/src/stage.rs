@@ -5,7 +5,10 @@ use crate::editor::{Editing, Editor};
 use crate::shapes::Shape;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::LazyLock,
+};
 use xenode_hands::{
     input::{Event, Which},
     world::{Playing, Tab},
@@ -417,7 +420,12 @@ impl Stage {
         stage
     }
 
-    pub fn write(&mut self, line: Value) {
+    /// With `XENODE_CLOCK` each line also tells when it was, to find out where two plays begin to differ.
+    pub fn write(&mut self, mut line: Value) {
+        static CLOCK: LazyLock<bool> = LazyLock::new(|| std::env::var("XENODE_CLOCK").is_ok());
+        if *CLOCK && let Value::Array(line) = &mut line {
+            line.push((self.clock).into());
+        }
         self.log.push(line);
     }
 

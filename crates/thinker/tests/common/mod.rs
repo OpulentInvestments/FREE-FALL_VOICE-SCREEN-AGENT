@@ -1,4 +1,5 @@
 //! A server that only exists for these tests, on this PC, with its answers written down beforehand. The same as in migration/think.py.
+#![allow(dead_code)] // each test takes what it needs
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};

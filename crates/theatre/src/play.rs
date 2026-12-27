@@ -144,6 +144,22 @@ fn short(line: &Value) -> String {
     }
 }
 
+/// The same two lines from a little before the place where they part: two questions to the AI begin with the same thousand letters.
+fn parted(a: &str, b: &str) -> (String, String) {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let same = a.iter().zip(&b).take_while(|(a, b)| a == b).count();
+    let from = if same > 300 { same - 80 } else { 0 };
+    let part = |all: &[char]| -> String {
+        let shown = all.iter().skip(from).take(400).collect::<String>();
+        if from > 0 {
+            format!("… {shown}")
+        } else {
+            shown
+        }
+    };
+    (part(&a), part(&b))
+}
+
 /// Where the two did something different: "" when they did the same.
 pub fn differs(play: &Play, log: &[Value], result: &Value) -> String {
     let mut out = String::new();
@@ -151,14 +167,13 @@ pub fn differs(play: &Play, log: &[Value], result: &Value) -> String {
     let at = at.or((play.log.len() != log.len()).then_some(play.log.len().min(log.len())));
     if let Some(at) = at {
         let line = |log: &[Value], n: usize| log.get(n).map_or("nothing more".into(), short);
+        let all =
+            |log: &[Value], n: usize| log.get(n).map_or("nothing more".into(), Value::to_string);
+        let (theirs, ours) = parted(&all(&play.log, at), &all(log, at));
         let before = at
             .checked_sub(1)
             .map_or("the beginning".into(), |n| line(&play.log, n));
-        out += &format!(
-            "  after {before}\n    Python: {}\n    Rust:   {}\n",
-            line(&play.log, at),
-            line(log, at)
-        );
+        out += &format!("  after {before}\n    Python: {theirs}\n    Rust:   {ours}\n");
     }
     if *result != play.result {
         out += &format!(
