@@ -265,6 +265,7 @@ async def next_line_answering(ws, app):
     return m["data"]["cmds"][0]["line"]
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 @pytest.mark.parametrize("refused_by", ["client", "brain"])
 @pytest.mark.parametrize(
     "answer, line",
@@ -306,6 +307,7 @@ def test_a_type_after_a_stale_click_asks_which_app_is_in_front(monkeypatch, refu
         assert 'type "hello" did not run: Mail is in front, not Notes' in seen[2][1]
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_a_type_after_a_click_that_ran_waits_for_the_front_app_report(monkeypatch):
     # The click may bring another app forward a moment later: only a report
     # from after it counts, and the brain does not ask instead.
