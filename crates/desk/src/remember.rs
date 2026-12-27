@@ -4,6 +4,7 @@ use crate::{Desk, own, private, setup};
 use std::sync::LazyLock;
 use xenode_memory::{self as memory, Kind, content};
 use xenode_mind::{
+    launcher::Apps,
     mind::{SKIP, bare, quick, refused},
     onpage, product, router, spelling, window_actions,
 };
@@ -183,24 +184,24 @@ pub fn yours(text: &str) -> String {
     product::theirs(&told)
 }
 
-fn dot(text: &str) -> String {
+pub fn dot(text: &str) -> String {
     let end = text.last().is_some_and(|one| ".!?".contains(one));
     format!("{text}{}", if end { "" } else { "." })
 }
 
-fn sentence(text: &str) -> String {
+pub fn sentence(text: &str) -> String {
     dot(&format!("{}{}", text.head(1).up(), text.cut(1, isize::MAX)))
 }
 
 /// “My doctor” is what “my doctor is Dr. Rao” is about. “My name” is not what “my doctor's name is …” is about.
-fn meant(what: &str, fact: &str) -> bool {
+pub fn meant(what: &str, fact: &str) -> bool {
     let subject = re!(r"\b(?:is|are|was|were|has|have)\b", "i").split_some(fact, 1)[0];
     let wanted = content(what);
     wanted == content(fact) || wanted == content(subject) || bare(what) == bare(fact)
 }
 
 /// Whether another part of the app listens for exactly this, now or while a mode is on.
-fn fixed(key: &str) -> bool {
+pub fn fixed(key: &str) -> bool {
     [
         own::SLEEP,
         own::WAKE,
@@ -219,6 +220,89 @@ fn fixed(key: &str) -> bool {
     .iter()
     .any(|all| all.contains(&key))
         || own::MODES.iter().any(|one| one.0 == key)
+}
+
+/// A request of its own, and not the other half of the last one.
+pub fn complete(text: &str, apps: &Apps) -> bool {
+    fixed(&bare(text))
+        || KEEP.starts(text)
+        || FORGET.starts(text)
+        || COMMAND.iter().any(|way| way.starts(text))
+        || quick(text).is_some_and(|steps| !steps.is_empty())
+        || by_rules(text, apps)
+}
+
+/// Whether the fixed rules carry out this request alone. Text to type is none of these.
+pub fn by_rules(text: &str, apps: &Apps) -> bool {
+    window_actions::plan(text, Some(apps)).is_some()
+        || onpage::clear(text, apps)
+        || router::parse(text, apps).is_some_and(|plan| {
+            !matches!(&*plan.kind, "clarify" | "app_type") && plan.play.is_empty()
+        })
+}
+
+/// Another part of the app takes this phrase, so a command with this name would never run.
+pub fn taken(phrase: &str, apps: &Apps) -> bool {
+    let key = bare(phrase);
+    fixed(&key)
+        || setup::takes(&key)
+        || OPENING.starts(&key)
+        || NUMBER.is(&key)
+        || private::request(phrase).is_some()
+        || by_rules(phrase, apps)
+}
+
+/// What a phrase asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Wish<'t> {
+    /// Somebody else can hear it, or nobody any more.
+    Company(bool),
+    /// All that is known. Or only the commands, or only the words.
+    All(Option<Kind>),
+    /// Only half a sentence: what to ask, and what goes between the halves.
+    Half(&'static str, &'static str),
+    /// The phrase, and what is to be done then.
+    Command(&'t str, &'t str),
+    Word(&'t str),
+    Fact(&'t str),
+    Forget(&'t str),
+    About(&'t str),
+}
+
+/// What `text` asks for. None: it is for somebody else.
+pub fn wish(text: &str) -> Option<Wish<'_>> {
+    let (key, plain) = (bare(text), text.strip(" .!?"));
+    let has = |all: &[&str]| all.contains(&key.as_str());
+    if has(HERE) || has(ALONE) {
+        return Some(Wish::Company(has(HERE)));
+    }
+    if has(KNOW) {
+        return Some(Wish::All(if key.contains("commands") {
+            Some(Kind::Command)
+        } else if key.contains("words") {
+            Some(Kind::Word)
+        } else {
+            None
+        }));
+    }
+    if let Some(found) = COMMAND.iter().find_map(|way| way.full(plain)) {
+        return Some(Wish::Command(found.g(1), found.g(2)));
+    }
+    if let Some((_, asks, between)) = HALF.iter().find(|one| one.0.is(plain)) {
+        return Some(Wish::Half(asks, between));
+    }
+    let other = re!(r" to (?:the|my|a|this)\b", "i");
+    if let Some(found) = WORD.full(plain).filter(|found| !other.has(found.g(1))) {
+        return Some(Wish::Word(found.g(1)));
+    }
+    if let Some(found) = KEEP.full(plain) {
+        let fact = if found.g(1).is_empty() { 2 } else { 1 };
+        return Some(Wish::Fact(found.g(fact)));
+    }
+    if let Some(found) = FORGET.full(plain) {
+        return Some(Wish::Forget(found.g(1)));
+    }
+    ABOUT.full(plain).map(|found| Wish::About(found.g(1)))
 }
 
 fn things(many: usize) -> String {
@@ -269,7 +353,8 @@ impl Desk {
                 self.say("Okay, I won't.");
                 return true;
             }
-            let goes_on = first.low().starts_with("when") || !self.complete(&text);
+            let goes_on = first.low().starts_with("when")
+                || !complete(&text, &self.world.screen().apps(true));
             if goes_on && self.remembers(&format!("{first}{between}{text}")) {
                 return true;
             }
@@ -277,73 +362,41 @@ impl Desk {
         self.remembers(&text)
     }
 
-    /// A request of its own, and not the other half of the last one.
-    fn complete(&self, text: &str) -> bool {
-        fixed(&bare(text))
-            || KEEP.starts(text)
-            || FORGET.starts(text)
-            || COMMAND.iter().any(|way| way.starts(text))
-            || quick(text).is_some_and(|steps| !steps.is_empty())
-            || self.by_rules(text)
-    }
-
-    /// Whether the fixed rules carry out this request alone. Text to type is none of these.
-    fn by_rules(&self, text: &str) -> bool {
-        let apps = self.world.screen().apps(true);
-        window_actions::plan(text, Some(&apps)).is_some()
-            || onpage::clear(text, &apps)
-            || router::parse(text, &apps).is_some_and(|plan| {
-                !matches!(&*plan.kind, "clarify" | "app_type") && plan.play.is_empty()
-            })
-    }
-
     fn remembers(&mut self, text: &str) -> bool {
         let (key, plain) = (bare(text), text.strip(" .!?"));
-        let has = |all: &[&str]| all.contains(&key.as_str());
         let rest = std::mem::take(&mut self.remember.rest);
-        if has(own::MORE) && !rest.is_empty() {
+        if own::MORE.contains(&key.as_str()) && !rest.is_empty() {
             self.tell_some(rest, "");
             return true;
         }
         let own = memory::load().commands.into_iter().find(|one| one.0 == key);
         if let Some((_, request)) = own {
             self.own_command(&request);
-        } else if has(HERE) {
-            self.show(
-                "Okay. From now on, longer and personal answers are only on the screen. Say “you can talk again” when you are alone.",
-                300,
-            );
-            self.quiet(true);
-        } else if has(ALONE) && self.s.on("quiet") {
-            self.quiet(false);
-            self.show("Okay, I talk again.", 300);
-        } else if has(KNOW) {
-            self.tell_all(if key.contains("commands") {
-                Some(Kind::Command)
-            } else if key.contains("words") {
-                Some(Kind::Word)
-            } else {
-                None
-            });
-        } else if let Some(found) = COMMAND.iter().find_map(|way| way.full(plain)) {
-            self.new_command(plain, found.g(1), found.g(2));
-        } else if let Some((_, asks, between)) = HALF.iter().find(|one| one.0.is(plain)) {
-            self.remember.half = Some((self.now, plain.to_owned(), between));
-            self.show(asks, 300);
-        } else if let Some(found) = WORD
-            .full(plain)
-            .filter(|found| !re!(r" to (?:the|my|a|this)\b", "i").has(found.g(1)))
-        {
-            self.new_word(found.g(1));
-        } else if let Some(found) = KEEP.full(plain) {
-            let fact = if found.g(1).is_empty() { 2 } else { 1 };
-            self.new_fact(found.g(fact));
-        } else if let Some(found) = FORGET.full(plain) {
-            return self.forget(found.g(1));
-        } else if let Some(found) = ABOUT.full(plain) {
-            return self.tell_about(found.g(1));
-        } else {
-            return false;
+            return true;
+        }
+        match wish(text) {
+            Some(Wish::Company(true)) => {
+                self.show(
+                    "Okay. From now on, longer and personal answers are only on the screen. Say “you can talk again” when you are alone.",
+                    300,
+                );
+                self.quiet(true);
+            }
+            Some(Wish::Company(false)) if self.s.on("quiet") => {
+                self.quiet(false);
+                self.show("Okay, I talk again.", 300);
+            }
+            Some(Wish::All(only)) => self.tell_all(only),
+            Some(Wish::Half(asks, between)) => {
+                self.remember.half = Some((self.now, plain.to_owned(), between));
+                self.show(asks, 300);
+            }
+            Some(Wish::Command(phrase, request)) => self.new_command(plain, phrase, request),
+            Some(Wish::Word(word)) => self.new_word(word),
+            Some(Wish::Fact(fact)) => self.new_fact(fact),
+            Some(Wish::Forget(what)) => return self.forget(what),
+            Some(Wish::About(what)) => return self.tell_about(what),
+            _ => return false,
         }
         true
     }
@@ -553,7 +606,7 @@ impl Desk {
             return self.new_fact(whole); // “when I say mum, I mean Asha”: that is no command, but good to know
         }
         let key = bare(phrase);
-        if self.taken(phrase, &key) {
+        if taken(phrase, &self.world.screen().apps(true)) {
             return self.say(&format!(
                 "“{}” already means something. Please take other words.",
                 product::theirs(phrase)
@@ -569,16 +622,6 @@ impl Desk {
             dot(&product::theirs(request.strip(" .!?")))
         );
         self.tell(&told, 400);
-    }
-
-    /// Another part of the app takes this phrase, so the command would never run.
-    fn taken(&self, phrase: &str, key: &str) -> bool {
-        fixed(key)
-            || setup::takes(key)
-            || OPENING.starts(key)
-            || NUMBER.is(key)
-            || private::request(phrase).is_some()
-            || self.by_rules(phrase)
     }
 
     /// Like the user's own words, with every question that belongs to them.
