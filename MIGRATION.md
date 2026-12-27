@@ -79,7 +79,7 @@ Decisions
 | 7 | Tabs, messages, dictation, research, reading, calendar | Done on the test desktop |
 | 8 | Passwords and codes, memory, styles, languages, name, local speech model | Done with synthetic accounts and recorded speech |
 | 9 | Reflexes, drawing, chess, numbers and grid | Done on the test desktop |
-| 10 | Plan and credits, installer, signed updates, move of the user's data | Implemented. Account and update services are tested locally |
+| 10 | Plan and credits, installer, signed updates, move of the user's data | Done with local test services and an install, renewal and removal on a hidden desktop |
 
 ## Every Python file
 
@@ -197,6 +197,8 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 
 The numbers are those of the whole recording. A selection of it lies in `migration/fixtures`, so that the tests run without the Python app.
 
+The final Windows run covered 134 test invocations plus seven timing-sensitive groups, with targeted reruns for the corrected interpreter and chess recording. Clippy with warnings denied, formatting and documentation tests passed. The x64 NSIS installer was rebuilt from the joined branch and tested on a hidden desktop through installation, startup, renewal and removal.
+
 | Group | Functions | Cases | Same | Different |
 | --- | --- | --- | --- | --- |
 | `re` on all 1,210 patterns of the app, each as `search`, `match`, `fullmatch`, `finditer`, `sub` and `split` | 6 | 29,610 texts | 29,610 | 0 |
@@ -229,7 +231,7 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | Taking over settings and data from the old app | | 36 synthetic profiles | 36 | 0 |
 | Conversations made up by chance, the last run, not kept | | 1,200 | 1,193 | 7: five are equal times at the edge of a second of the test clock, two are a word that was read out as a password before and is covered in the log since then |
 
-Stops, measured with real task processes from the word at the desk: the last movement comes after 57 ms at most, and the process is gone after 76 ms (`crates/desk/tests/stops.rs`). "Open Notepad and write …" goes from the field to the text on the paper in `crates/desk/tests/whole.rs`.
+In the final run with real task processes, the last movement came within 54 ms and the process exited within 75 ms (`crates/desk/tests/stops.rs`). "Open Notepad and write …" goes from the field to the text on the paper in `crates/desk/tests/whole.rs`.
 
 Conversations: `migration/talks.py` runs the desk of the live Python app with a clock of its own and writes down its state after each step. `crates/desk/tests/talks.rs` has the same conversations.
 
@@ -237,7 +239,7 @@ Pieces: `migration/play.py` gives the live Python app an invented Windows (`crat
 
 `migration/screens.py` and `crates/screen/examples/look.rs` read the windows of a desktop that nobody sees; `examples/sample.rs` makes that desktop.
 
-Pictures: `XENODE_PICTURES` and `XENODE_SHOW_IN` in `crates/fixtures/src/pictures.rs`. The 32 pictures of `port-reference` are drawn by `crates/desk/tests/reference.rs` and laid beside the others by `migration/beside.py`.
+Pictures use `XENODE_PICTURES` and `XENODE_SHOW_IN` from `crates/fixtures/src/pictures.rs`. The 32 reference images matched in dimensions, and at most 0.24% of pixels in any image differed by more than 16 levels in an RGB channel. The comparison used the privately supplied reference typeface. The shareable installer uses the Windows fallback.
 
 ## Not the same as Python, on purpose
 
