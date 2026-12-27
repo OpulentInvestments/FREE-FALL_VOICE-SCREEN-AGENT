@@ -69,7 +69,7 @@ fn edge(name: &str, this: &Value, args: Args, fits: fn(&str, &str) -> bool) -> D
     let some = cut(text(this)?, &args[1..])?;
     let fits = |one: &Text| some.is_some_and(|(some, _)| fits(some, one.as_str()));
     match &args[0] {
-        Value::Str(one) => return Ok(fits(one).into()),
+        Value::Str(one) => Ok(fits(one).into()),
         Value::Tuple(all) => {
             for one in all.iter() {
                 match one {

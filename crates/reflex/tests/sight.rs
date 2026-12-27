@@ -65,13 +65,13 @@ fn paint(wide: usize, high: usize, steps: &Value) -> Dots {
                         }
                     }
                     "noise" => {
-                        for c in 0..3 {
+                        for (c, channel) in dot[..3].iter_mut().enumerate() {
                             let by = (noise(x, y, c, n(1) as u32) % (2 * n(2) as u32 + 1)) as i64;
-                            dot[c] = (dot[c] as i64 + by - n(2)).clamp(0, 255) as u8;
+                            *channel = (i64::from(*channel) + by - n(2)).clamp(0, 255) as u8;
                         }
                     }
                     "dust" => {
-                        if noise(x, y, 0, n(1) as u32) % n(2) as u32 == 0 {
+                        if noise(x, y, 0, n(1) as u32).is_multiple_of(n(2) as u32) {
                             *dot = colour(&step[3]);
                         }
                     }

@@ -117,6 +117,8 @@ kinds! {
     StopIteration "StopIteration" Exception
     TypeError "TypeError" Exception
     ValueError "ValueError" Exception
+    GetSetDescriptor "getset_descriptor" Object
+    MemberDescriptor "member_descriptor" Object
 }
 
 impl Kind {

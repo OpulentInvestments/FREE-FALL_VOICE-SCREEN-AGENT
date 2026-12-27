@@ -10,7 +10,7 @@ use crate::{
     patterns, sets,
     streams::{State, Stream},
     takes, texts,
-    value::{Do, Native, Raised, Stop, Value, Way, named, set_named},
+    value::{Do, Native, NumericAttribute, Raised, Stop, Value, Way, named, set_named},
     work,
 };
 use num_bigint::BigInt;
@@ -115,8 +115,9 @@ pub fn part(value: &Value, name: &str) -> Do<Value> {
         Value::Range(one) if name == "start" => Some(crate::value::whole(one.start)),
         Value::Slice(all) if name == "start" => Some(all[0].clone()),
         Value::Int(_) | Value::Big(_) | Value::Bool(_) | Value::Flag(_) => match name {
-            "real" => big(value).map(|n| n.into_owned().into()),
+            "real" | "numerator" => big(value).map(|n| n.into_owned().into()),
             "imag" => Some(BigInt::ZERO.into()),
+            "denominator" => Some(1_i64.into()),
             "name" if matches!(value, Value::Flag(2)) => Some("IGNORECASE".into()),
             _ => None,
         },
@@ -138,6 +139,17 @@ pub fn part(value: &Value, name: &str) -> Do<Value> {
 
 /// `str.lower`, `dict.fromkeys`
 fn of_kind(kind: Kind, value: &Value, name: &str) -> Option<Value> {
+    let owner = if kind.is(Kind::Int) { Kind::Int } else { kind };
+    let attribute = match (owner, name) {
+        (Kind::Int | Kind::Float | Kind::Complex, "real") => Some(NumericAttribute::Real),
+        (Kind::Int | Kind::Float | Kind::Complex, "imag") => Some(NumericAttribute::Imag),
+        (Kind::Int, "numerator") => Some(NumericAttribute::Numerator),
+        (Kind::Int, "denominator") => Some(NumericAttribute::Denominator),
+        _ => None,
+    };
+    if let Some(attribute) = attribute {
+        return Some(Value::Attribute(owner, attribute));
+    }
     if kind == Kind::Chain && name == "from_iterable" {
         return Some(Value::Native(Rc::new(Native::Bound {
             name: "from_iterable",

@@ -245,6 +245,19 @@ fn write_new(value: &Value, out: &mut String, within: &mut Vec<usize>) -> Do<()>
             _ = write!(out, "<function {} at {}>", one.name(), place(value));
         }
         Value::Native(one) => write_native(one, value, out, within)?,
+        Value::Attribute(kind, name) => {
+            let what = if *kind == Kind::Complex {
+                "member"
+            } else {
+                "attribute"
+            };
+            _ = write!(
+                out,
+                "<{what} '{}' of '{}' objects>",
+                name.name(),
+                kind.name()
+            );
+        }
         Value::Kind(one) => _ = write!(out, "<class '{}'>", one.path()),
         Value::Union(all) => {
             let names: Vec<&str> = all

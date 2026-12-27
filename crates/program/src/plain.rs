@@ -46,7 +46,7 @@ const KINDS: &[Kind] = &[
     Kind::LookupError,
 ];
 
-type What = fn(&mut Run<'_>, Args) -> Do<Value>;
+pub(crate) type What = fn(&mut Run<'_>, Args) -> Do<Value>;
 
 pub fn native(name: &'static str, kind: Kind, what: What) -> Value {
     Value::Native(Rc::new(Native::Plain { name, kind, what }))

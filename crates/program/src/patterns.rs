@@ -263,7 +263,7 @@ fn replace(run: &mut Run<'_>, mut args: Args) -> Do<Value> {
 
 /// The functions of the module.
 pub fn function(name: &str) -> Option<Value> {
-    let what: (&'static str, fn(&mut Run<'_>, Args) -> Do<Value>) = match name {
+    let what: (&'static str, crate::plain::What) = match name {
         "I" | "IGNORECASE" => return Some(Value::Flag(2)),
         "search" => ("search", |run, args| {
             first(run, "search", args, Where::From(false))

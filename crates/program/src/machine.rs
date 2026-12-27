@@ -90,7 +90,7 @@ fn module(name: &str) -> Option<Value> {
     let (_, parts) = crate::clean::MODULES.iter().find(|one| one.0 == name)?;
     let more = (name == "itertools").then_some("count");
     let parts = parts.split(' ').chain(more);
-    Some(Space::new(
+    Some(Space::with_names(
         parts.filter_map(|part| Some((part, what(part)?))),
     ))
 }

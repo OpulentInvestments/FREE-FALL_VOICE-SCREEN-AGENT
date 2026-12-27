@@ -254,7 +254,7 @@ fn common(name: &str, args: Args, start: i64, what: fn(&BigInt, &BigInt) -> BigI
 
 /// The functions of the module, and its numbers.
 pub fn function(name: &str) -> Option<Value> {
-    let (name, what): (&'static str, fn(&mut Run<'_>, Args) -> Do<Value>) = match name {
+    let (name, what): (&'static str, crate::plain::What) = match name {
         "pi" => return Some(PI.into()),
         "tau" => return Some(TAU.into()),
         "e" => return Some(E.into()),

@@ -705,7 +705,35 @@ fn a_conversation_goes_like_in_python() {
                 }
             }
             let theirs = then["events"].as_array().expect("events");
-            let (their_sounds, theirs): (Vec<_>, Vec<_>) = theirs.iter().cloned().partition(sound);
+            let (their_sounds, mut theirs): (Vec<_>, Vec<_>) =
+                theirs.iter().cloned().partition(sound);
+            // The Rust plan enforces view mode even after an emergency stop (see tests/view.rs).
+            // Keep the Python recording intact and check the full refusal on this one divergent turn.
+            if title == "the emergency stop works after: View mode."
+                && *step == json!(["say", "Open Paint."])
+            {
+                let refusal = "I only answer questions now. Say “drive mode” first.";
+                assert!(theirs.iter().any(|event| event[0] == "question"));
+                theirs = vec![
+                    json!(["log", "HEARD   Open Paint."]),
+                    json!(["log", format!("SAYS    {refusal}")]),
+                    json!(["voice", refusal]),
+                ];
+                for key in ["shows", "told", "last"] {
+                    stands.insert(key.into(), refusal.into());
+                }
+                stands.insert("pill".into(), json!(["Listening", "listening"]));
+                stands.insert(
+                    "steps".into(),
+                    json!([["run", "Open Paint.", "failed", refusal]]),
+                );
+                stands.insert(
+                    "before".into(),
+                    json!([["Open Paint.", format!("failed: {refusal}")]]),
+                );
+                stands.insert("over".into(), true.into());
+                stands.insert("works".into(), false.into());
+            }
             let mut differ = vec![];
             let lines = |all: &[Value]| {
                 let mut all: Vec<Value> = all.iter().map(plain).collect();

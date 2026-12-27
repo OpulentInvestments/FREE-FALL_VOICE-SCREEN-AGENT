@@ -411,7 +411,7 @@ fn best(run: &mut Run<'_>, name: &str, args: Args, largest: bool) -> Do<Value> {
 }
 
 pub fn heapq(name: &str) -> Option<Value> {
-    let (name, kind, what): (&'static str, Kind, fn(&mut Run<'_>, Args) -> Do<Value>) = match name {
+    let (name, kind, what): (&'static str, Kind, crate::plain::What) = match name {
         "heappush" => ("heappush", Kind::Builtin, |run, args| {
             let args = takes::some("heappush", args, 2, 2)?;
             let all = heap("heappush() argument 1", &args[0])?;

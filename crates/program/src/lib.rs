@@ -171,7 +171,7 @@ pub fn clock(now: impl Fn() -> f64 + Clone + 'static, wait: Value) -> Value {
             Ok(now().into())
         })
     };
-    value::Space::new([
+    value::Space::with_names([
         ("time", read("perf_counter")),
         ("monotonic", read("monotonic")),
         ("perf_counter", read("perf_counter")),

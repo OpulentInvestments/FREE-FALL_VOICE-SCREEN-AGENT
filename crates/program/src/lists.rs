@@ -607,7 +607,7 @@ fn put_in(run: &mut Run<'_>, all: &mut [Pair], from: usize) -> Do<()> {
     Ok(())
 }
 
-fn sort_pairs(run: &mut Run<'_>, all: &mut Vec<Pair>) -> Do<()> {
+fn sort_pairs(run: &mut Run<'_>, all: &mut [Pair]) -> Do<()> {
     let size = all.len();
     if size < 2 {
         return Ok(());

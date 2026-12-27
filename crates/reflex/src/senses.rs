@@ -195,7 +195,8 @@ impl Reflex {
 
     /// The colour at a place, in dots of the window.
     pub fn color(&mut self, x: f64, y: f64) -> Result<Color, Stop> {
-        (Stop::whole(x)?, Stop::whole(y)?);
+        Stop::whole(x)?;
+        Stop::whole(y)?;
         let inside = |at: f64, most: i32| (at as i64).clamp(0, most as i64 - 1) as i32;
         let (x, y) = (inside(x, self.wide), inside(y, self.high));
         let shot = self.frame(Some(Asked::Color(x, y)), false)?;

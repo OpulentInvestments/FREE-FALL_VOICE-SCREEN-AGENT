@@ -7,7 +7,11 @@ use crate::{
     set::Set,
     value::{Do, Stop, Value, View},
 };
-use std::{cell::Cell, cmp::Ordering};
+use std::{
+    cell::Cell,
+    cmp::Ordering,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cmp {
@@ -362,6 +366,11 @@ pub fn hash(value: &Value) -> Do<i64> {
             return Err(Stop::kind(format!("unhashable type: '{}'", value.kind())));
         }
         Kind(one) => *one as i64 * 1024 + 77_777,
+        Attribute(kind, name) => {
+            let mut hasher = DefaultHasher::new();
+            (kind, name).hash(&mut hasher);
+            hasher.finish() as i64
+        }
         Ellipsis => 88_888,
         Thing(one) => match one.0.hash() {
             Some(hash) => hash,

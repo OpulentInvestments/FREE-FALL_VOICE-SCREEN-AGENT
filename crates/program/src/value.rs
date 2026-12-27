@@ -99,6 +99,8 @@ pub enum Value {
     Function(Rc<Function>),
     /// A function that is there without the program.
     Native(Rc<Native>),
+    /// An attribute read through its type, such as `int.real`.
+    Attribute(Kind, NumericAttribute),
     Kind(Kind),
     /// `int | float`
     Union(Rc<Vec<Kind>>),
@@ -111,6 +113,25 @@ pub enum Value {
     /// `re.IGNORECASE`
     Flag(i64),
     Thing(Rc<Holder>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NumericAttribute {
+    Real,
+    Imag,
+    Numerator,
+    Denominator,
+}
+
+impl NumericAttribute {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Real => "real",
+            Self::Imag => "imag",
+            Self::Numerator => "numerator",
+            Self::Denominator => "denominator",
+        }
+    }
 }
 
 /// A text. Python counts in characters, so it knows how many it has.
@@ -306,7 +327,7 @@ pub fn set_named(all: &RefCell<Names>, name: &str, value: Option<Value>) -> bool
 pub struct Space(pub RefCell<Names>);
 
 impl Space {
-    pub fn new(all: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+    pub fn with_names(all: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
         let all = all.into_iter().map(|(name, value)| (name.into(), value));
         Value::Space(Rc::new(Space(RefCell::new(all.collect()))))
     }
@@ -515,6 +536,8 @@ impl Value {
             Value::Stream(one) => one.kind,
             Value::Function(_) => Kind::Function,
             Value::Native(one) => one.sort(),
+            Value::Attribute(Kind::Complex, _) => Kind::MemberDescriptor,
+            Value::Attribute(..) => Kind::GetSetDescriptor,
             Value::Kind(_) => Kind::Type,
             Value::Union(_) => Kind::Union,
             Value::Raised(one) => one.kind,
@@ -549,6 +572,7 @@ impl Value {
             }
             (Tuple(a), Tuple(b)) => Rc::ptr_eq(a, b) || a.is_empty() && b.is_empty(),
             (Kind(a), Kind(b)) => a == b,
+            (Attribute(a, x), Attribute(b, y)) => a == b && x == y,
             (Flag(a), Flag(b)) => a == b,
             _ => self.address() != 0 && self.address() == other.address(),
         }
@@ -600,9 +624,10 @@ impl Native {
     pub fn sort(&self) -> Kind {
         match self {
             Native::Given { kind, .. } | Native::Plain { kind, .. } => *kind,
-            Native::Bound { this, .. } if matches!(this, Value::Dict(one) if one.kind() == Kind::Counter) => {
-                Kind::Method
-            }
+            Native::Bound {
+                this: Value::Dict(one),
+                ..
+            } if one.kind() == Kind::Counter => Kind::Method,
             Native::Bound { .. } => Kind::Builtin,
             Native::Loose {
                 of: Kind::Counter, ..

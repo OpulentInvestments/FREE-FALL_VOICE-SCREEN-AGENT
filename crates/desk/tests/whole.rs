@@ -6,7 +6,6 @@
 
 mod common;
 #[path = "../../thinker/tests/common/mod.rs"]
-#[allow(dead_code)]
 mod server;
 
 use common::Life;

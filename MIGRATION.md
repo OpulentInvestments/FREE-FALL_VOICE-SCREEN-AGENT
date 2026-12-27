@@ -75,11 +75,11 @@ Decisions
 | 3 | `screen`: windows, UI Automation, capture | Done |
 | 4 | `hands`, stop and take-over | Done |
 | 5 | `cloud`, Codex and the agent loop | Done |
-| 6 | `ear` with Sarvam, always listening | Open |
-| 7 | Tabs, messages, dictation, research, reading, calendar | Open |
-| 8 | Passwords and codes, memory, styles, languages, name, local speech model | Open |
-| 9 | Reflexes, drawing, chess, numbers and grid | Open |
-| 10 | Plan and credits, installer, signed updates, move of the user's data | Open |
+| 6 | `ear` with Sarvam, always listening | Done with recorded speech, simulated audio and local servers |
+| 7 | Tabs, messages, dictation, research, reading, calendar | Done on the test desktop |
+| 8 | Passwords and codes, memory, styles, languages, name, local speech model | Done with synthetic accounts and recorded speech |
+| 9 | Reflexes, drawing, chess, numbers and grid | Done on the test desktop |
+| 10 | Plan and credits, installer, signed updates, move of the user's data | Implemented. Account and update services are tested locally |
 
 ## Every Python file
 
@@ -105,11 +105,11 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `documents.py` | 175 | | not ported: `request` and `draft_request` say no to everything that still arrives with eyes on, the rest belongs to the mode without eyes |
 | `downloads.py` | 162 | | not ported: only the fixed commands of the router, not reachable with eyes on |
 | `evidence.py` | 190 | | not ported: a second proof of the old planner loop. For the wheel the picture tells it |
-| `eyes.py` | 5311 | `agent`, `lines::proof` | part: `say_it` and `on_takecode` are stage 8, `on_fast`, `by_heart` and `on_chess` stage 9 |
+| `eyes.py` | 5311 | `agent`, `lines::proof` | done, including private speech and codes, chess, quick programs and learned moves |
 | `far_ear.py` | 401 | `ear::{server, away, here}` | done |
 | `foundry.py` | 112 | `cloud::foundry` | done, never tried against Azure |
 | `ground.py` | 122 | `hands::ground` | done |
-| `habits.py` | 176 | `memory::habits` | done |
+| `habits.py` | 176 | `memory::habits`, `agent::fast` | done, including learning, replay, expiry after failures and tips |
 | `host.py` | 2655 | `task` | done for what the app of today can reach: plain commands, steps, the agent. The planner loop without eyes (`run_drive`, `plan_and_do`, `documents`, `sequence`, `evidence`) is not ported. `.scratch/routes.py` has sent 7,348 requests through it: none gets there |
 | `indic_ear.py` | 241 | `sound::indic`, `sound::transcribe` | done: 24 of 24 texts of the model |
 | `intent.py` | 359 | `mind::intent` | done, without `State`, `Operation` and `Goal` of the planner without eyes |
@@ -129,9 +129,9 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `openline.py` | 329 | `cloud::exchange`, `cloud::socket` | done |
 | `parity.py` | 341 | `screen::capture` | done. `FrameGate`, `Tables`, `enable_layout` and the numbered snapshots belong to the old planner loop, which the app does not reach any more |
 | `pointer.py` | 186 | `hands::pointer` | done, never tried on the real screen |
-| `program.py` | 383 | | open, stage 9 |
+| `program.py` | 383 | `program` | done, including cancellation and interpreter limits |
 | `reading.py` | 182 | `reading` | done: the same boxes and texts on 113 pictures. How sure a line is can differ in the third digit |
-| `reflex.py` | 1410 | | open, stage 9 |
+| `reflex.py` | 1410 | `reflex`, `hands::real`, `task::serve` | done, with OCR warm-up and whole programs on the test desktop |
 | `research.py` | 220 | `lines::research` | done for the texts. Fetching from Wikipedia belongs to the planner without eyes |
 | `router.py` | 1152 | `mind::router`, `hands::launching` | done: `parse`, and starting apps. The other routes belong to the mode without eyes, which nobody can choose |
 | `sarvam_ear.py` | 265 | `ear::sarvam`, `ear::wire` | done, never against the real service |
@@ -221,7 +221,12 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | The agent that sees the screen, on the invented one: each question with its guide, pictures and effort, each key, each event and each result | | 598 pieces | 598 | 0 |
 | The task process: plain commands, single steps, tasks | | 66 pieces | 66 | 0 |
 | Requests to the model through the real Codex app and without it | | 20 scenes, 56 requests | 56 | 0 |
-| Conversations with the desk: every log line, every order to a task process, every word that is shown or said, what is remembered, what lies in the file with the logins, the numbers on the screen | | 2,103 conversations | 2,103 | 0 |
+| Conversations with the desk, including sign-in while a task waits | | 2,244 conversations | 2,243 | 1 intentional View mode refusal |
+| Programs run by the Python and Rust interpreters | | 705 programs, 6,683 printed lines | 705 | 0 |
+| Reflex senses and hands, and whole programs through the reflex engine | | 55 games, 78 programs | 133 | 0 in the tested comparisons |
+| Quick programs and learned moves through whole tasks | | 21 tasks in 16 scenarios | 21 | 0 |
+| Chess on invented boards and drawings at 100, 125 and 150% scale | | 63 games, 196 drawing scenarios | 259 | 0 |
+| Taking over settings and data from the old app | | 36 synthetic profiles | 36 | 0 |
 | Conversations made up by chance, the last run, not kept | | 1,200 | 1,193 | 7: five are equal times at the edge of a second of the test clock, two are a word that was read out as a password before and is covered in the log since then |
 
 Stops, measured with real task processes from the word at the desk: the last movement comes after 57 ms at most, and the process is gone after 76 ms (`crates/desk/tests/stops.rs`). "Open Notepad and write …" goes from the field to the text on the paper in `crates/desk/tests/whole.rs`.
@@ -245,6 +250,9 @@ Pictures: `XENODE_PICTURES` and `XENODE_SHOW_IN` in `crates/fixtures/src/picture
 - When both apps run, only the old one has the shortcuts and the microphone.
 - The buttons for yes and no go away at once after an answer. Python takes up to half a second.
 - How sure a read line is can differ in the third digit, because Intel's library decides ties by its last bit.
+- Quick programs have memory and recursion limits, and `finally` cannot swallow a stop or timeout. The interpreter implements the supported program language, with limited `bytes` methods and value comparison for float identity.
+- Drawing immediately after an erase shows the new drawing. A drawing at the screen origin is kept.
+- If a browser stops exposing its tabs after Ctrl+W, Rust reports that it could not verify closure.
 - Where the live Python app crashes, Rust does what was meant: "ask first" in the middle of a task, "chess move" with only a sign behind it, a note of the last task that cannot be read.
 
 ## What only the user can try
@@ -259,6 +267,9 @@ On the real screen nothing has been pressed, typed or photographed yet.
 5. "Show numbers" and "Show grid" in a real app, and a click by number. "Log me in" on a page of their own.
 6. A chess site: is the board found, does the arrow lie right.
 7. The plan against the real account, and an answer from the real AI.
+8. A quick program on a real window, then the same task again to exercise learned moves and OCR.
+
+The Python hook test for a synthetic active Qt modal has no direct Rust counterpart. Settings uses a modeless native sheet, and Welcome handles its own voice commands. The generic Qt modal fallback is outside the Rust test coverage.
 
 ## From the first Rust slices
 
