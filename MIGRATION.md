@@ -100,6 +100,6 @@ Baseline bug: the existing speech stop test rejects “XenodeEase, stop.” in t
 
 ## Verification and Windows handoff
 
-- Portable rewrite checks run from the repository root. The Windows desktop workflow runs the requested commands in order and uploads the NSIS installer before attempting a startup smoke check.
+- Portable rewrite checks run from the repository root. The Windows desktop workflow runs the requested commands in order and uploads the NSIS installer before exercising the native webview with synthetic command, notes and history records.
 - Manual Windows checks for the current slices: launch the installed app, resize to the minimum window size, toggle system light and dark, and navigate by keyboard. Exercise accepted, rejected, and unrecognized command lines. Import synthetic app notes once, add and remove notes, clear notes, and confirm the original file stays intact. Open a synthetic task database, search and inspect a task, and verify that the database remains byte-for-byte unchanged. Exercise the missing/corrupt data and loading states.
 - Remaining Python is the baseline implementation. It is retained pending parity, with no packaged Python sidecar. The requested `git ls-files` pattern lists 549 tracked paths. All still-unverified features remain open in the checklist.

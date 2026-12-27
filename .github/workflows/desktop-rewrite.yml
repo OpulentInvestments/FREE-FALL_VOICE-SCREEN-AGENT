@@ -37,25 +37,5 @@ jobs:
           name: xenode-ease-windows-x64
           path: target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
           if-no-files-found: error
-      - name: Launch the packaged desktop binary
-        shell: pwsh
-        run: |
-          $app = Start-Process -FilePath "target/x86_64-pc-windows-msvc/release/xenode-desktop.exe" -PassThru
-          try {
-            $deadline = (Get-Date).AddSeconds(25)
-            do {
-              Start-Sleep -Milliseconds 500
-              $app.Refresh()
-              if ($app.HasExited) { throw "Desktop exited during startup ($($app.ExitCode))" }
-              if ($app.MainWindowHandle -ne 0) {
-                Write-Host "Desktop opened: $($app.MainWindowTitle)"
-                exit 0
-              }
-            } while ((Get-Date) -lt $deadline)
-            throw "The Windows runner never exposed a desktop window."
-          } finally {
-            if (-not $app.HasExited) {
-              if ($app.CloseMainWindow()) { [void] $app.WaitForExit(5000) }
-              if (-not $app.HasExited) { Stop-Process -Id $app.Id }
-            }
-          }
+      - name: Exercise the packaged Windows app
+        run: node scripts/test-desktop.mjs target/x86_64-pc-windows-msvc/release/xenode-desktop.exe
