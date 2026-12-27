@@ -170,7 +170,7 @@ pub fn differs(play: &Play, log: &[Value], result: &Value) -> String {
 }
 
 /// Play all pieces of a name, and hold them against the Python app.
-pub fn all(name: &str, act: impl Fn(&Play) -> (Vec<Value>, Value)) {
+pub fn all(name: &str, mut act: impl FnMut(&Play) -> (Vec<Value>, Value)) {
     let only = std::env::var("XENODE_ONLY").unwrap_or_default();
     let mut wrong = vec![];
     let plays = load(name);
