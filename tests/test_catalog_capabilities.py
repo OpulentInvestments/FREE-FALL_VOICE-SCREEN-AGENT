@@ -53,21 +53,20 @@ def test_invalid_output_skips_only_that_row(vendor, outputs):
     assert catalog.parse(vendor, {"data": data}) == [catalog.Model("b", "b", False, False)]
 
 
-@pytest.mark.parametrize("vendor,section", [("openrouter", "architecture"), ("vercel", "modalities")])
-@pytest.mark.parametrize("value", ["invalid", ["image"], False, []])
-def test_malformed_vendor_section_skips_only_that_row(vendor, section, value):
-    data = [{"id": "bad", section: value}, row(vendor, ["image"], ["tools"], ["text"])]
-    assert catalog.parse(vendor, {"data": data}) == [catalog.Model("a", "a", True, True)]
+@pytest.mark.parametrize("vendor", ["openrouter", "vercel"])
+def test_malformed_output_does_not_count_as_a_valid_response(vendor):
+    with pytest.raises(catalog.CatalogError, match="malformed"):
+        catalog.parse(vendor, {"data": [row(vendor, ["image"], ["tools"], "no-text")]})
 
 
-def test_filtered_catalog_from_network_and_cache(tmp_path):
+@pytest.mark.parametrize("vendor", ["openrouter", "vercel"])
+def test_filtered_catalog_from_network_and_cache(tmp_path, vendor):
     cfg = Config(data_dir=str(tmp_path))
-    data = [
-        row("openrouter", ["image"], ["tools"], ["text"]),
-        {"id": "bad", "architecture": {"input_modalities": "no-image"}, "supported_parameters": {"tools": False}},
-    ]
-    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"data": data}))
+    good = row(vendor, ["image"], ["tools"], ["text"])
+    bad = row(vendor, "no-image", {"tools": False}, ["text"])
+    bad["id"] = "bad"
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"data": [good, bad]}))
     for source in ("network", "cache"):
-        result = catalog.load("openrouter", cfg, transport=transport)
+        result = catalog.load(vendor, cfg, transport=transport)
         assert result.source == source
         assert [m.id for m in result.filtered(vision=True, tools=True)] == ["a"]
