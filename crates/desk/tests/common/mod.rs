@@ -57,7 +57,11 @@ pub struct Outside {
     pub held: Option<Work>,
     pub answer: Arc<Mutex<Option<Result<Value, String>>>>,
     holds: bool,
+    /// Starts real task processes, on an invented screen.
+    pub workers: Option<Workers>,
 }
+
+pub type Workers = Rc<dyn Fn(u64) -> io::Result<Box<dyn Worker>>>;
 
 pub type Events = Rc<RefCell<Vec<Value>>>;
 
@@ -161,6 +165,7 @@ impl Default for Invented {
             held: None,
             answer: Arc::default(),
             holds: false,
+            workers: None,
         })))
     }
 }
@@ -180,6 +185,10 @@ impl World for Invented {
     }
 
     fn worker(&mut self, number: u64) -> io::Result<Box<dyn Worker>> {
+        let workers = self.0.borrow().workers.clone();
+        if let Some(start) = workers {
+            return start(number);
+        }
         let events = self.0.borrow().events.clone();
         Ok(Box::new(Pretend {
             number,

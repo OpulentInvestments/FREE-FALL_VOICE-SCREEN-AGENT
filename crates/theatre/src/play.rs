@@ -26,8 +26,14 @@ pub struct Play {
 
 /// migration/fixtures/plays-NAME.json
 pub fn load(name: &str) -> Vec<Play> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
-    let path = folder.join(format!("plays-{name}.json"));
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let file = format!("plays-{name}.json");
+    // Whoever has recorded more keeps it somewhere else
+    let theirs = std::env::var("XENODE_FIXTURES").map(|folder| Path::new(&folder).join(&file));
+    let path = theirs
+        .ok()
+        .filter(|path| path.exists())
+        .unwrap_or_else(|| own.join(&file));
     let text = std::fs::read_to_string(&path).expect("there are no pieces of this name");
     serde_json::from_str(&text).expect("the pieces cannot be read")
 }

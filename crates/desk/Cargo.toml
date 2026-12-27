@@ -55,3 +55,7 @@ xenode-mind = { path = "../mind" }
 xenode-task = { path = "../task" }
 xenode-theatre = { path = "../theatre" }
 xenode-thinker = { path = "../thinker" }
+
+[[test]]
+name = "stops"
+harness = false

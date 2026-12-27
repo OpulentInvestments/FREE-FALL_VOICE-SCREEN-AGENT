@@ -299,3 +299,19 @@ fn old_days_go_and_all_of_it_can_be_deleted() {
     assert_eq!(life.desk.clear_log(), 46);
     assert_eq!(files(), 1);
 }
+
+#[test]
+fn nobody_ends_in_the_mode_without_eyes() {
+    let mut life = Life::new(json!({"eyes": false}));
+    life.desk.log.live = true;
+    life.desk.begin_log();
+    assert_eq!(life.desk.s.get("eyes"), &json!(true));
+    let all = text(&life);
+    assert_eq!(all.matches("eyes: false").count(), 1, "{all}");
+    drop(life); // its folder goes with it
+    // With the usual settings there is no such line
+    let mut life = Life::new(json!({"eyes": true}));
+    life.desk.log.live = true;
+    life.desk.begin_log();
+    assert!(!text(&life).contains("eyes: false"));
+}
