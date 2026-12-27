@@ -132,6 +132,15 @@ public final class BuddyModel: ObservableObject {
     public var pillRect: CGRect?
     /// Global frame of the conversation log's close button (for click routing).
     public var logCloseRect: CGRect?
+    /// Global frame of the whole conversation log column (rows take clicks).
+    public var logRect: CGRect?
+    /// Global frames of the log rows, for click routing (tap opens a row).
+    public var logRowRects: [UUID: CGRect] = [:]
+    /// Rows the user tapped open (tap again folds them back).
+    @Published public var expandedLog: Set<UUID> = []
+    public func toggleLogRow(_ id: UUID) {
+        if expandedLog.contains(id) { expandedLog.remove(id) } else { expandedLog.insert(id) }
+    }
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
     /// Hides the conversation log (the Settings toggle turns it back on).
