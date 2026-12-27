@@ -36,6 +36,12 @@ the bound app), guide (explain, point and draw; the client refuses every
 acting command itself) and drive (needs the app's consent flow, so the
 headless binaries refuse it).
 
+During a Background task the clients normally capture about once a second.
+After a successful click, keystroke or accessibility action they check for
+the result after about 250 ms. For actions in quick succession, they allow
+about 500 ms for the last change to appear while continuing to listen for
+commands and stops.
+
 ## Linux client
 
 ```
@@ -44,13 +50,9 @@ freefall-linux [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--
 freefall-linux stop     stop the running client (see "Stop on any desktop")
 ```
 
-Use `--private APP --window-title TITLE` to target one open window of an
-app, including apps that run several windows in one process. The exact title
-must identify one visible AT-SPI window of the app. Freefall uses that
-window's accessibility controls and a synthetic blank frame. This works
-without screen sharing on X11 and Wayland. Use dry-run to check the
-available controls and Background mode to act through them. Closing or
-hiding the selected window ends the run.
+The Linux and Windows clients take `--text` and `--private` once per run; given
+twice, the run stops with an error instead of dropping the first one. For
+several tasks, put them in one `--text` as a numbered list, one task per line.
 
 Screenshots are scaled down by a whole factor to at most 1920 px wide.
 `--max-width N` (320 to 7680) sets another cap. A vision model on this
@@ -154,6 +156,14 @@ formats") stops capture at once instead of after the 5 seconds.
 AT-SPI application name; two running instances are refused (use `pid:N`).
 The client sends `platform: "linux"` in session.create (the core derives it
 from the client name).
+
+Use `--private APP --window-title TITLE` to target one open window of an
+app, including apps that run several windows in one process. The exact title
+must identify one visible AT-SPI window of the app. Freefall uses that
+window's accessibility controls and a synthetic blank frame. This works
+without screen sharing on X11 and Wayland. Use dry-run to check the
+available controls and Background mode to act through them. Closing or
+hiding the selected window ends the run.
 
 What has run where:
 
