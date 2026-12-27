@@ -141,7 +141,7 @@ def settings(**more):
 
 CHOSEN = dict(
     onboarded=True, cloud_provider="fireworks", cloud_models=dict(fireworks="accounts/acme/models/one", local="model-1"), cloud_endpoints=dict(local="http://127.0.0.1:1234/v1"),
-    fireworks_direct_tasks=True, local_direct_tasks=False, gemini_live_start=True, colors="ocean", look="dark", called="Ada", speech="ta", ear_server="sarvam", ear_far=True, rest_after=0, day_limit=250,
+    fireworks_direct_tasks=True, local_direct_tasks=False, gemini_live_start=True, colors="rose", look="dark", called="Ada", speech="ta", ear_server="sarvam", ear_far=True, rest_after=0, day_limit=250,
     talk_key=74, caption_size=19, caption_place="top", tone="own:call me boss", types_in="ta-latn", answers_in="en", pause=1.5, voice_rate=3, credits_told=0,
     custom_providers=dict(custom1=dict(name="Mine", base="https://ai.example/v1")),
     cloud_usage=dict(daily=dict(date="2026-12-27", input=1200, output=340, credits=1.25), monthly=dict(date="2026-12", input=91200, output=9340, credits=61.5)),

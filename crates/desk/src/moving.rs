@@ -394,8 +394,7 @@ impl Desk {
 
     /// “Take over my things from the old app”
     pub(crate) fn old_hears(&mut self, key: &str) -> bool {
-        const OLD: &str =
-            "(?:the |my )?(?:old|previous|python|other) (?:app|freefall|version|program|one)";
+        const OLD: &str = "(?:the |my )?(?:(?:old|previous|python|other) (?:app|version|program|one)|(?:old|previous|python)(?: freefall)?)";
         const THINGS: &str = "(?: (?:all|my|the|of|and|things|settings|data|keys|memory|words|logins|passwords|everything|it))*";
         let is = |pattern: &str| xenode_py::Re::of(pattern, "").is(key);
         if is(&format!(

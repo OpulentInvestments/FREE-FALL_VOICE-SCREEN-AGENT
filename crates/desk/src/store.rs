@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn those_of_the_old_app_come_to_ours() {
         let old = json!({
-            "colors": "ocean", "look": "dark", "startup": true, "cloud_mode": "Own", "rest_after": "3", "onboarded": true,
+            "colors": "rose", "look": "dark", "startup": true, "cloud_mode": "Own", "rest_after": "3", "onboarded": true,
             "cloud_models": {"acme": "old", "other": "two"}, "called": "Ada", "pause": 1.5,
         });
         let old = old.as_object().expect("settings");
@@ -244,7 +244,7 @@ mod tests {
         s.put("pause", 0); // here as well, and nobody knows what is usual
         s.put_of("cloud_models", "acme", "mine");
         assert_eq!(s.join(old), 4);
-        assert_eq!((s.text("colors"), s.text("look")), ("ocean", "light"));
+        assert_eq!((s.text("colors"), s.text("look")), ("rose", "light"));
         assert_eq!((s.text("called"), s.on("onboarded")), ("Ada", true));
         assert_eq!(s.of("cloud_models", "acme"), "mine");
         assert_eq!(s.of("cloud_models", "other"), "two");

@@ -14,7 +14,7 @@ use std::{
 use xenode_desk::{moving::first, store::Settings, window::Page};
 use xenode_float::{Input, stage::Piece};
 use xenode_glass::at;
-use xenode_kit::{item::Item, voice};
+use xenode_kit::{item::Item, sheet::id, voice};
 use xenode_moving::{Before, Old, Real, Taken, Thing};
 
 /// An old app that does what the test wants.
@@ -114,33 +114,40 @@ fn life(more: Value) -> Life {
     Life::new(s)
 }
 
-/// What stands on the page that is open.
+/// What stands on the page that is open, with its buttons.
 fn texts(life: &Life) -> String {
-    voice::texts(&life.desk.window.as_ref().expect("a window").sheet).join(" | ")
+    let sheet = &life.desk.window.as_ref().expect("a window").sheet;
+    let buttons = sheet.placed().iter().filter_map(|one| match &one.item {
+        Item::Button(one) => Some(format!("[{}]", one.title)),
+        _ => None,
+    });
+    voice::texts(sheet)
+        .into_iter()
+        .chain(buttons)
+        .collect::<Vec<_>>()
+        .join(" | ")
 }
 
-fn click(life: &mut Life, id: &str) {
+fn click(life: &mut Life, name: &str) {
     let window = life.desk.window.as_mut().expect("a window");
-    window.sheet.show(id);
-    life.wait(0.1);
+    window.sheet.show(name); // as somebody would scroll to it
     let sheet = &life.desk.window.as_ref().expect("a window").sheet;
-    let is_it = |item: &Item| matches!(item, Item::Button(one) if one.id == id);
-    let place = sheet.placed().iter().find(|one| is_it(&one.item));
-    let r = place.unwrap_or_else(|| panic!("no button {id}")).area;
-    // Things on the part that scrolls move with it
-    let (view, scroll) = sheet.view().expect("a page");
-    let inside = r.x >= view.x;
-    let y = r.y + r.h / 2 - if inside { scroll } else { 0 };
-    let place = at(f64::from(r.x + r.w / 2), f64::from(y));
-    for what in [
-        Input::Move(place),
-        Input::Press {
-            at: place,
-            times: 1,
-            shift: false,
-        },
-        Input::Release(place),
-    ] {
+    let one = sheet
+        .placed()
+        .iter()
+        .find(|one| id(&one.item) == Some(name));
+    let one = one.unwrap_or_else(|| panic!("no {name}"));
+    let c = one.area.fine().centre();
+    let place = at(
+        c.x,
+        c.y - if one.inside { sheet.scroll as f64 } else { 0.0 },
+    );
+    let press = Input::Press {
+        at: place,
+        times: 1,
+        shift: false,
+    };
+    for what in [Input::Move(place), press, Input::Release(place)] {
         life.desk.input(Piece::Sheet, what);
     }
     life.wait(0.1);
@@ -390,7 +397,7 @@ fn everything_about_it_is_on_one_page() {
         old: Some(there()),
         starts: true,
         borrowed: 1_410_453_952,
-        settings: json!({"called": "Chitti", "look": "dark", "colors": "ocean"}),
+        settings: json!({"called": "Chitti", "look": "dark", "colors": "rose"}),
         taken: some(&[(Thing::Keys, 2)]),
         ..Now::default()
     });
@@ -408,16 +415,16 @@ fn everything_about_it_is_on_one_page() {
     ] {
         assert!(now.contains(part), "{part}\n{now}");
     }
-    assert!(!now.contains("Choose its folder"));
+    assert!(!now.contains("[Choose its folder]"));
 
     click(&mut life, "old/take");
     assert_eq!(old.did(), ["take"]);
     assert_eq!(life.desk.s.text("called"), "Ada", "what is set here stays");
     assert_eq!(
         (life.desk.s.text("look"), life.desk.s.text("colors")),
-        ("light", "ocean")
+        ("light", "rose")
     );
-    assert_eq!(life.desk.theme.set, "ocean");
+    assert_eq!(life.desk.theme.set, "rose");
     assert!(texts(&life).contains("I took over from the old app: your settings and your keys."));
     click(&mut life, "old/take");
     assert!(texts(&life).contains("Everything from the old app is here already."));
@@ -454,7 +461,7 @@ fn it_can_be_shown_when_it_is_not_found() {
         life.told(),
         "I can't find the old app on this PC. Show me its folder."
     );
-    assert!(texts(&life).contains("Choose its folder"));
+    assert!(texts(&life).contains("[Choose its folder]"));
     // Closed without a choice, then another folder, then the right one
     click(&mut life, "old/folder");
     assert!(texts(&life).contains("Show me its folder."));
