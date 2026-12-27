@@ -1,0 +1,10 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.17, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Volumes/111/ai_project/freefall-src
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collected 5 items
+
+tests/test_macos_patches.py .....                                        [100%]
+
+============================== 5 passed in 0.12s ===============================

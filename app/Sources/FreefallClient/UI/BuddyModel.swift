@@ -145,6 +145,17 @@ public final class BuddyModel: ObservableObject {
     public var onConfirm: ((String, Bool) -> Void)?
     /// Hides the conversation log (the Settings toggle turns it back on).
     public var onCloseLog: (() -> Void)?
+    /// Brings the conversation log back when a new task starts, so closing
+    /// it with the × only lasts until the next task.
+    public var onRevealLog: (() -> Void)?
+    var lastLogTaskId: String?
+    public func noteTaskStart(_ id: String) {
+        guard id != lastLogTaskId else { return }
+        lastLogTaskId = id
+        guard !logEnabled else { return }
+        logEnabled = true
+        onRevealLog?()
+    }
 
     var flight: Flight?
     var landing: [(Double, () -> Void)] = []

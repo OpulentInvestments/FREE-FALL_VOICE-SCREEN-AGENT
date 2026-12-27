@@ -75,3 +75,19 @@
 - 退出夸克网盘:quit 动词执行、进程消失、不重开;免 Now 胶囊。
 - 日志:跨重启保留;点行展开/再点收起;× 隐藏列;限宽 360pt 不随文本拉伸。
 - 截图与 run 记录见会话 history(history.json / tasks.sqlite)。
+### 关闭按钮的再显示
+
+× 只隐藏当前日志列;下一个任务开始时自动恢复(`BuddyModel.noteTaskStart` 经 `AppState.conversationLog`),Settings 开关同样是真源。
+
+## 证据(evidence/)
+
+| 文件 | 对应 pr-quality 条目 |
+| --- | --- |
+| `evidence/before-confirm-card.webp` / `after-conversation-log.webp` | before/after proof:旧版 cmd+q 等 Now 卡,新版免卡且日志常驻 |
+| `evidence/demo-quit.mov` + `demo-frame.png` | Mac recording:14 s 录屏, patched app 跑「退出夸克网盘」 |
+| `evidence/tests-main-fail.txt` / `tests-pr-pass.txt` | before/after proof:同 5 个单元测试 main 5 败 / 本分支 5 过 |
+| `evidence/e2e-main.txt` / `e2e-pr.txt` | impact:e2e 100/100 vs 94/100,step p50 1.2/0.6 ms、p95 104.7/103.2 ms |
+| `evidence/latency.txt` | impact:latency_bench --compare PASS,launch-to-ready 82–90 vs 116–124 ms |
+| 会话转录 gist | agent log:https://gist.github.com/yanlike20003-sketch/5dec9cde6c5e3ea322d12ee92267d759 |
+
+复现:`make venv && .venv/bin/python -m pytest tests/test_macos_patches.py -v`,再跑 `scripts/e2e_suite.py --agent scripted --check --src src` 与 `scripts/latency_bench.py --baseline mac-patches` / `--compare mac-patches`。
