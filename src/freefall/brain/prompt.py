@@ -128,16 +128,17 @@ SYSTEM_PROMPT = _platform_prompt()
 # With the Freefall app as the client, `open "Name"` opens and switches apps in
 # every mode. The terminal runner has no such command and keeps Spotlight.
 _MAC_SPOTLIGHT_LINE = """- Prefer keyboard shortcuts: cmd+space opens Spotlight, cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+tab switches apps."""
-_MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"). Never use Spotlight (cmd+space) or cmd+tab for that: system-wide shortcuts do not reach the app you are working in.
+_MAC_OPEN_LINES = """- To open an app, a folder or a file, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"; open "/Volumes/111/ai_project/zaxiang_test/x.md" opens the file in its default app). Never use Spotlight (cmd+space) or cmd+tab for that: system-wide shortcuts do not reach the app you are working in.
 - Prefer keyboard shortcuts inside an app: cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+n a new window or document.
 - To quit an app, write quit "Name" (quit "Quark Cloud Drive"): cmd+q misses apps that ignore it. Use press cmd+q only when the user names that key.
 - Least work: one action that satisfies the request, then done. Never open an app right after quitting it, and never repeat a line that already ran.
+- `open` answers "Opened <what>": that is the success signal. Say done right after it, with no wait and no second open of the same target.
 - To find which folders or files match a name inside a disk or folder, prefer Terminal: open "Terminal", type find /Volumes/111 -maxdepth 3 -iname '*关键词*' (adapt the disk and the keyword), press return, read the printed paths and report them with done "...".
 - Finder works too but is slower: open "Finder", press cmd+shift+g, type the folder path (e.g. /Volumes/111), press return (if the press fails, press it again), then press cmd+f, type the whole query and read the result list; name the folders in done "..." instead of inspecting the same region again.
 - A line that fails once usually works repeated once: retry it before switching to a different plan."""
 OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
-    'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
+    'open "Name"               (open an app, folder or file, or switch to an app: open "Safari", open "/path/x.md")\n'
     'quit "Name"               (quit an app the way its Quit menu does; cmd+q misses apps that ignore it)\n'
     "copy X Y W H              (copy that part of the screenshot to the clipboard as a picture; paste it with press cmd+v)\n"
 )

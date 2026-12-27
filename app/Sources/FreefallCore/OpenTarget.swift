@@ -1,6 +1,6 @@
 import Foundation
 
-/// An app, plain folder, web link or mail draft.
+/// An app, plain folder, plain file, web link or mail draft.
 ///
 /// Pure: the file system is injected, so tests need no real apps. Paths
 /// resolve only to existing plain folders (never a file, a package or a
@@ -10,6 +10,7 @@ import Foundation
 /// NSWorkspace; nothing here launches anything.
 public enum OpenTarget: Equatable, Sendable {
     case folder(path: String)
+    case file(path: String)
     case app(path: String)
     case link(url: URL, browser: URL?)
 
@@ -57,15 +58,18 @@ public enum OpenTarget: Equatable, Sendable {
 
     /// - Parameters:
     ///   - isFolder: true when `path` is an existing plain folder (not a package).
+    ///   - exists: true when `path` is an existing item on disk (file included).
     ///   - list: the entry names of a directory.
     public static func resolve(_ name: String, home: String, isFolder: (String) -> Bool,
+                               exists: (String) -> Bool = { _ in false },
                                list: (String) -> [String]) -> OpenTarget? {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty, !n.contains("\0") else { return nil }
         if n.hasPrefix("/") || n == "~" || n.hasPrefix("~/") {
             let raw = n.hasPrefix("~") ? home + n.dropFirst() : n
             let path = (raw as NSString).standardizingPath
-            return isFolder(path) ? .folder(path: path) : nil
+            if isFolder(path) { return .folder(path: path) }
+            return exists(path) ? .file(path: path) : nil
         }
         let low = n.lowercased()
         if let sub = folders[low] {
