@@ -85,16 +85,16 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `bench.py` | 178 | | not ported: a switch for benchmark runs of the Python app |
 | `browser_actions.py` | 300 | `mind::browser_actions`, `screen::browser` | done, without the older commands for tabs, which the app does not reach |
 | `called.py` | 259 | `mind::called` | done |
-| `chess.py` | 861 | | open, stage 9 |
-| `chessboard.py` | 488 | | open, stage 9 |
-| `chesstable.py` | 524 | | open, stage 9 |
+| `chess.py` | 861 | `chess` | done: 63 whole games, texts and thoughts the same |
+| `chessboard.py` | 488 | `board::{find, board, shape, follow}` | done on invented boards. Never tried on the board of a real site |
+| `chesstable.py` | 524 | `board::{table, words}`, `agent::chess` | done, the same |
 | `cloud.py` | 1454 | `cloud`, `mind::withheld` | done. Requests to a real provider were never sent from Rust |
 | `cloud_drive.py` | 480 | `mind::privacy`, `thinker::model` | done, without `Provider` of the old planner loop |
 | `cloud_worker.py` | 84 | `cloud::exchange` | done: the line lives in the process itself, so there is no worker |
 | `consent.py` | 64 | `mind::consent` | done |
 | `dictate.py` | 886 | | open, stage 7 |
-| `documents.py` | 175 | | open, stage 7 |
-| `downloads.py` | 162 | | open, stage 7 |
+| `documents.py` | 175 | | not ported: `request` and `draft_request` say no to everything that still arrives with eyes on, the rest belongs to the mode without eyes |
+| `downloads.py` | 162 | | not ported: only the fixed commands of the router, not reachable with eyes on |
 | `evidence.py` | 190 | | not ported: a second proof of the old planner loop. For the wheel the picture tells it |
 | `eyes.py` | 5311 | `agent`, `lines::proof` | part: `say_it` and `on_takecode` are stage 8, `on_fast`, `by_heart` and `on_chess` stage 9 |
 | `far_ear.py` | 401 | | open, stage 6 |
@@ -109,29 +109,29 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `likeness.py` | 230 | `mind::likeness` | done |
 | `listed.py` | 1918 | `lines::listed`, `lines::guides` | done |
 | `local_ear.py` | 636 | | open, stage 6 |
-| `media.py` | 244 | | open, stage 7 |
+| `media.py` | 244 | `screen::browser`, `hands::sound` | done for `address` and `control`; the rest only serves the router |
 | `memory.py` | 282 | `memory` | done |
 | `mind.py` | 1041 | `mind::mind` | done |
 | `names.py` | 607 | `mind::names`, `hands::named` | done |
 | `nowplaying.py` | 151 | `hands::sound` | done, never tried on the player of the user |
 | `numerals.py` | 223 | `mind::numerals` | done |
 | `office.py` | 218 | `cloud::office` | done, tested against an invented office only |
-| `onpage.py` | 1279 | `mind::onpage` | part: what is meant on a page. Pressing it is stage 7 |
+| `onpage.py` | 1279 | `mind::onpage`, `hands::playing` | done for what reaches the hands with eyes on: playing number N, a playlist, the video of the page |
 | `openline.py` | 329 | `cloud::exchange`, `cloud::socket` | done |
 | `parity.py` | 341 | `screen::capture` | done. `FrameGate`, `Tables`, `enable_layout` and the numbered snapshots belong to the old planner loop, which the app does not reach any more |
 | `pointer.py` | 186 | `hands::pointer` | done, never tried on the real screen |
 | `program.py` | 383 | | open, stage 9 |
-| `reading.py` | 182 | | open, stage 9 |
+| `reading.py` | 182 | `reading` | done: the same boxes and texts on 113 pictures. How sure a line is can differ in the third digit |
 | `reflex.py` | 1410 | | open, stage 9 |
-| `research.py` | 220 | `lines::research` | part: texts. Fetching is stage 7 |
+| `research.py` | 220 | `lines::research` | done for the texts. Fetching from Wikipedia belongs to the planner without eyes |
 | `router.py` | 1152 | `mind::router`, `hands::launching` | done: `parse`, and starting apps. The other routes belong to the mode without eyes, which nobody can choose |
 | `sarvam_ear.py` | 265 | | open, stage 6 |
-| `selfmail.py` | 159 | | open, stage 7 |
+| `selfmail.py` | 159 | | not ported: only the fixed command of the router, not reachable with eyes on |
 | `sequence.py` | 92 | | not ported: only for the mode without eyes |
 | `spelling.py` | 205 | `mind::spelling` | done |
 | `spoken.py` | 321 | `mind::spoken` | done |
 | `steps.py` | 480 | `hands::steps`, `hands::sound` | done, without `do_type`, which only the planner without eyes asked for |
-| `stockfish.py` | 166 | | open, stage 9 |
+| `stockfish.py` | 166 | `chess::stockfish` | done with a stand-in for Stockfish |
 | `strokes.py` | 143 | `hands::strokes` | done |
 | `styles.py` | 274 | `mind::styles` | done |
 | `switching.py` | 286 | `hands::switching` | done |
@@ -156,7 +156,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `continuous.py` | 749 | | open, stage 6 |
 | `cursors.py` | 105 | `float::win` | done, never tried on the real pointer |
 | `desk.py` | 374 | `desk`, `desk::tasks` | done |
-| `dictation.py` | 707 | | open, stage 7 |
+| `dictation.py` | 707 | `desk::dictation` | done, never tried with a real voice |
 | `field.py` | 328 | `float::field`, `float::entry` | done |
 | `glass.py` | 529 | `glass::look` | done |
 | `handsfree.py` | 8 | `float` | done |
@@ -164,12 +164,12 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `kit.py` | 794 | `kit` | done |
 | `microphone.py` | 330 | | open, stage 6 |
 | `overlay.py` | 781 | `float::overlay`, `float::thing` | done |
-| `own.py` | 273 | `desk::own` | part: questions and wishes about the app. What needs the ear is stage 6 |
+| `own.py` | 273 | `desk::own` | done |
 | `plan.py` | 2004 | `desk::plan`, `desk::place` | done, without what only runs with `eyes: false` (`think`, `apply`, `look`, the research steps) |
 | `plans.py` | 264 | `desk::plans` | done |
-| `private.py` | 1181 | | open, stage 8 |
-| `reach.py` | 1106 | | open, stage 9 |
-| `remember.py` | 445 | | open, stage 8 |
+| `private.py` | 1181 | `desk::private` | done |
+| `reach.py` | 1106 | `desk::reach`, `float::badges` | done, never tried on the real screen |
+| `remember.py` | 445 | `desk::remember` | done |
 | `runtime.py` | 937 | `desk::store`, `desk::app`, `desk::tray`, `desk::tasks`, `task::worker` | done |
 | `service_group.py` | 51 | `thinker::group` | done |
 | `settings.py` | 1019 | `desk::settings` | done |
@@ -180,7 +180,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `spoken.py` | 191 | `desk::voice` | done |
 | `status.py` | 448 | `float::pill` | done |
 | `theme.py` | 111 | `desk::theme` | done |
-| `watch.py` | 94 | `desk::watch` | done |
+| `watch.py` | 94 | `desk::watch` | done, 7 of 7 tests. One fault of Python is gone: after a crash it no longer names a task that was over |
 | `welcome.py` | 284 | `desk::welcome` | done |
 | `FreefallDesk.pyw` | 137 | `desk::app`, `src-tauri` | done |
 
