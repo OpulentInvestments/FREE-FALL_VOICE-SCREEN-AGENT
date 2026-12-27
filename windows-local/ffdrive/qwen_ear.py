@@ -123,7 +123,7 @@ def _shared(name, parts):
 
 
 # What to do, not whom or what it is about: "Play" is no reason to think of a playlist
-_FRAME = set("freefall hey please can could would will you i want to the a an play open click press tap select choose pick show find search close start call send message tell write reply read go switch put add on in with for me "
+_FRAME = set("xenodeease hey please can could would will you i want to the a an play open click press tap select choose pick show find search close start call send message tell write reply read go switch put add on in with for me "
              "song video playlist album chat name called named".split())
 _SMALL = _FRAME | set("what is are was it this that these and or of at by from my your his her how when where who which do does did there here".split())      # words that are no part of a name on their own
 
@@ -204,7 +204,7 @@ def _with(words, name, fits):
 
 
 # What only points at something on the screen. A message or a call could go to the wrong person: whom it is for is never guessed
-_POINTS = re.compile(r"\W*(?:(?:hey|please|freefall|(?:can|could|would|will) you|i want (?:you )?to)\W+)*(?:play|open|click|press|tap|select|choose|pick|show|go to|tick|check|find|scroll)\b(?!.*\bchat\b)", re.I)
+_POINTS = re.compile(r"\W*(?:(?:hey|please|xenodeease|(?:can|could|would|will) you|i want (?:you )?to)\W+)*(?:play|open|click|press|tap|select|choose|pick|show|go to|tick|check|find|scroll)\b(?!.*\bchat\b)", re.I)
 
 
 def written_as(words, near):
@@ -312,18 +312,18 @@ class Qwen:
 
     def read(self, pcm, names=()):
         """(words, how sure it is from 0 to 1) for one phrase. Nothing is returned when nobody spoke."""
-        told = ["Xenode Ease", "Freefall", *own_words(self.words)[-OWN:]]
+        told = ["Xenode Ease", *own_words(self.words)[-OWN:]]
         language, text, words = self.ask(pcm, told)
         if not text:
             return "", 0.0
         if language not in ("English", "None"):
             _, text, words = self.ask(pcm, told, english=True)
         if near := alike([*names, *told[1:]], words):
-            _, second, others = self.ask(pcm, ["Xenode Ease", "Freefall", *near], english=True)
+            _, second, others = self.ask(pcm, ["Xenode Ease", *near], english=True)
             # The names only help to hear. An answer that reads them out has nothing to do with the sound.
             if len(second) < len(text) * 1.5 + 8 and SequenceMatcher(None, bones(text), bones(second), autojunk=False).ratio() > .5:
                 words = others
             words = written_as(words, near)
         text = " ".join(word for word, _ in words)
-        text = re.sub(r"^(\W*(?:(?:hey|hi|okay|ok|please|open|close|show|start|quit|restart|stop)\b\W*)?)free[ -]fall\b", r"\1Freefall", text, flags=re.I)
+        text = re.sub(r"^(\W*(?:(?:hey|hi|okay|ok|please|open|close|show|start|quit|restart|stop)\b\W*)?)xenode[ -]?ease\b", r"\1XenodeEase", text, flags=re.I)
         return addresses(numerals(text)), sum(chance for _, chance in words) / len(words) if words else 0.0

@@ -58,7 +58,7 @@ class Line:
             line = None
             try:
                 line = connect(self.way + urlencode(self.asked | (dict(keyterms=json.dumps(hints, ensure_ascii=False)) if hints else {})), additional_headers={"api-subscription-key": self.key},
-                               user_agent_header="Freefall/1", compression=None, open_timeout=8, close_timeout=1)
+                               user_agent_header="XenodeEase/1", compression=None, open_timeout=8, close_timeout=1)
                 if json.loads(line.recv(timeout=8)).get("event") != "session.begin":
                     raise ValueError
                 with self.news:

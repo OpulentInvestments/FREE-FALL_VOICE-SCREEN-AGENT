@@ -2,16 +2,19 @@ name: Xenode Ease Windows desktop release
 
 on:
   push:
-    tags: ["xenode-ease-v*"]
+    tags: ["xenode-ease-desktop-v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   package:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Build desktop ZIP
         run: |
           python windows-local/tools/build_update.py "$RUNNER_TEMP/xenode-ease-windows.zip" --tag "$GITHUB_REF_NAME"
@@ -20,4 +23,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/xenode-ease-windows.zip" \
-            --draft --verify-tag --title "Xenode Ease ${GITHUB_REF_NAME#xenode-ease-}" --generate-notes
+            --draft --verify-tag --title "Xenode Ease ${GITHUB_REF_NAME#xenode-ease-desktop-}" --generate-notes

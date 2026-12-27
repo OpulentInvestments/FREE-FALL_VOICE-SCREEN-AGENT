@@ -123,7 +123,7 @@ class Ears(unittest.TestCase):
     def test_a_quiet_user_is_still_heard(self):
         far = [LOW] * 8 + [QUIET] * L.PAUSE
         self.assertEqual(self.finals(self.run_ear(far, ("Open Paint.", .9))), ["Open Paint."], "nobody louder was there")
-        self.assertEqual(self.finals(self.run_ear(self.phrase() + far, ("Add salt.", .9), ("Freefall, open Paint.", .9))), ["Add salt.", "Freefall, open Paint."])
+        self.assertEqual(self.finals(self.run_ear(self.phrase() + far, ("Add salt.", .9), ("XenodeEase, open Paint.", .9))), ["Add salt.", "XenodeEase, open Paint."])
         self.assertEqual(self.finals(self.run_ear(self.phrase() + far, ("Add salt.", .9), ("Stop.", .9))), ["Add salt.", "Stop."])
 
     @staticmethod

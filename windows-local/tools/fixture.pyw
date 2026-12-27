@@ -19,11 +19,11 @@ def log(**kw):
 
 
 root = tk.Tk()
-root.title("Freefall input test fixture")
+root.title("XenodeEase input test fixture")
 root.geometry("760x520+240+180")
 root.attributes("-topmost", True)
 root.configure(bg="#1b2434")
-tk.Label(root, text="Freefall input test - safe to ignore, closes itself", bg="#1b2434", fg="white",
+tk.Label(root, text="XenodeEase input test - safe to ignore, closes itself", bg="#1b2434", fg="white",
          font=("Segoe UI", 12)).pack(pady=6)
 entry = tk.Entry(root, font=("Consolas", 14), width=40)
 entry.pack(pady=6)

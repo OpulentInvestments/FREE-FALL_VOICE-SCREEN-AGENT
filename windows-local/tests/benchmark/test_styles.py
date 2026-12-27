@@ -1,4 +1,4 @@
-"""How Freefall writes: its answers and what it types for the user, in their language, in its own letters or in English ones (Tanglish, Hinglish).
+"""How XenodeEase writes: its answers and what it types for the user, in their language, in its own letters or in English ones (Tanglish, Hinglish).
 
   python -B tests/benchmark/test_styles.py
 """

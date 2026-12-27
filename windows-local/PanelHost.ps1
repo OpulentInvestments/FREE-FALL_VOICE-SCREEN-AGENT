@@ -9,7 +9,7 @@ $paths=@{
  whisper='whisper\Release\whisper-server.exe'
  whisperTurbo='whisper-vulkan\whisper-server.exe'
  brain='app\brain\python\python.exe'
- client='app\bin\freefall-windows.exe'
+ client='app\bin\xenode-ease-windows.exe'
 }
 $owned=@{}
 function Stop-LocalStack {
@@ -84,7 +84,7 @@ function Start-VoiceService([switch]$BaseOnly){
  [Console]::WriteLine('Voice ready: Whisper Base (CPU), English')
  return $base
 }
-$env:FREEFALL_OWNER_TOKEN=$null
+$env:XENODE_EASE_OWNER_TOKEN=$null
 $control=New-Object System.IO.StreamReader([Console]::OpenStandardInput())
 $token=$control.ReadLine()
 if(!$token){throw 'Missing session key'}
@@ -100,7 +100,7 @@ for($i=0;$i -lt 40;$i++){
 }
 if(Get-NetTCPConnection -State Listen -LocalPort 8080,8178,8765 -ErrorAction SilentlyContinue){throw 'Port 8080, 8178 or 8765 is busy. Close the conflicting service first.'}
 New-Item -ItemType Directory -Force logs | Out-Null
-Get-ChildItem Env: | Where-Object {$_.Name -match '^(FREEFALL_|LLAMA_ARG_|OPENAI_|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$)'} | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+Get-ChildItem Env: | Where-Object {$_.Name -match '^(XENODE_EASE_|LLAMA_ARG_|OPENAI_|HTTP_PROXY$|HTTPS_PROXY$|ALL_PROXY$)'} | ForEach-Object { Remove-Item "Env:$($_.Name)" }
 $env:NO_PROXY='127.0.0.1,localhost'
 $empty=[IO.Path]::GetTempFileName()
 try {
@@ -136,12 +136,12 @@ try {
  $voiceIsTurbo=$voice.Path -eq (Join-Path $PSScriptRoot $paths.whisperTurbo)
  $off=Select-String -Path "$PSScriptRoot\logs\llama.log" -Pattern 'offloaded (\d+)/(\d+) layers' -ErrorAction SilentlyContinue | Select-Object -Last 1
  if($off){ $m=$off.Matches[0]; [Console]::WriteLine("GPU layers "+$m.Groups[1].Value+"/"+$m.Groups[2].Value) }
- $env:FREEFALL_OWNER_TOKEN=$token
- $env:FREEFALL_OWNER_BRAIN='ws://127.0.0.1:8765/v1/session'
- $env:FREEFALL_CONFIRMATIONS=$env:PANEL_CONFIRMATIONS
+ $env:XENODE_EASE_OWNER_TOKEN=$token
+ $env:XENODE_EASE_OWNER_BRAIN='ws://127.0.0.1:8765/v1/session'
+ $env:XENODE_EASE_CONFIRMATIONS=$env:PANEL_CONFIRMATIONS
  $brain=Start-LocalService brain "-I -B PanelBrain.py serve --config $config --only-named-hosted"
  Wait-LocalService $brain 8765
- if(!$env:FREEFALL_OWNER_TOKEN){throw 'Missing session key'}
+ if(!$env:XENODE_EASE_OWNER_TOKEN){throw 'Missing session key'}
  Assert-Running
  foreach($pair in @(@($llama,8080),@($voice,8178),@($brain,8765))){
    if($pair[0].HasExited -or !(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $pair[1] -State Listen -OwningProcess $pair[0].Id -ErrorAction SilentlyContinue)){

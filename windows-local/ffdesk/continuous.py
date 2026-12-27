@@ -79,10 +79,10 @@ class Continuous(QObject):
         self.back=QTimer(self,singleShot=True,timeout=self.begin)
         called.use(getattr(desk,"s",{}).get("called"))
         self.letters=""                 # the last phrase in English letters, when a password or a code was asked for
-        self.sign=f"Local\\Freefall-letters-{os.getpid()}"       # the ear on this PC looks at it: it is up while one is asked for
+        self.sign=f"Local\\XenodeEase-letters-{os.getpid()}"       # the ear on this PC looks at it: it is up while one is asked for
         ctypes.windll.kernel32.CreateEventW.restype=ctypes.c_void_p
         self.flag=ctypes.c_void_p(ctypes.windll.kernel32.CreateEventW(None,True,False,self.sign))
-        self.stay=f"Local\\Freefall-here-{os.getpid()}"         # up while nothing that is said may leave this PC, when the speech model runs on a server: a secret, or Xenode Ease sleeps
+        self.stay=f"Local\\XenodeEase-here-{os.getpid()}"         # up while nothing that is said may leave this PC, when the speech model runs on a server: a secret, or Xenode Ease sleeps
         self.shut_in=ctypes.c_void_p(ctypes.windll.kernel32.CreateEventW(None,True,False,self.stay))
         self.shown=None                 # what both tell right now
 

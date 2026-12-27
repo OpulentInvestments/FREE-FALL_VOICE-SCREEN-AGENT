@@ -23,7 +23,7 @@ _OPEN = r"(?:open|launch|start|run|go to|goto|navigate to|bring up|show me|show|
 _IN = r"(?:in|on|with|using|via|inside)"
 # Spoken lead-ins ("okay, can you just go to google.com") never change what is asked.
 _POLITE = re.compile(r"^(?:(?:please|can you|could you|would you|will you|just|now|so|well|fine|alright|all right|"
-                     r"go ahead and|i want you to|i need you to|let's|hey|hi|hello|ok|okay|freefall|free fall)[\s,.!]+)+", re.I)
+                     r"go ahead and|i want you to|i need you to|let's|hey|hi|hello|ok|okay|xenodeease|xenode ease)[\s,.!]+)+", re.I)
 
 
 @dataclass

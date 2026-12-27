@@ -1,4 +1,4 @@
-"""Another name for Freefall: “Hey Ada”. How it is heard, what is no call, and that everything else goes on working with it.
+"""Another name for XenodeEase: “Hey Ada”. How it is heard, what is no call, and that everything else goes on working with it.
 
   python -B tests/benchmark/test_called.py
 """
@@ -48,18 +48,19 @@ class Heard(Case):
 
     def test_its_own_name_always_works(self):
         for name in ("", "Ada"):
-            self.calls(name, ("Hey Freefall, open mail", "open mail"), ("Free fall stop", "stop"), ("Freefall", ""))
+            self.calls(name, ("Hey XenodeEase, open mail", "open mail"), ("Xenode Ease stop", "stop"), ("Hey Xenode-Ease, stop", "stop"), ("XenodeEase", ""))
         self.calls("", ("Hey Ada", None))
 
-    def test_the_rest_of_the_program_knows_only_freefall(self):
+    def test_the_rest_of_the_program_knows_only_xenode_ease(self):
         called.use("Ada")
-        self.assertEqual(called.plain("Hey Ada, open Notepad"), "Freefall, open Notepad")
-        self.assertEqual(called.plain("Hey Ada"), "Freefall")
-        for same in ("Open Notepad", "Freefall, open Notepad", "Hey Freefall open mail", "Tell Ada that I am late"):
+        self.assertEqual(called.plain("Hey Ada, open Notepad"), "XenodeEase, open Notepad")
+        self.assertEqual(called.plain("Hey Ada"), "XenodeEase")
+        self.assertEqual(called.plain("Hey Xenode-Ease, stop"), "XenodeEase, stop")
+        for same in ("Open Notepad", "XenodeEase, open Notepad", "Hey XenodeEase open mail", "Tell Ada that I am late"):
             self.assertEqual(called.plain(same), same)
         self.assertEqual(mind.bare(called.plain("Ada, stop!")), "stop")
         self.assertEqual(own.called(called.plain("Hey Ada, open Notepad")), "open Notepad")
-        self.assertEqual(own.exact("Close Ada"), "close freefall")
+        self.assertEqual(own.exact("Close Ada"), "close xenode-ease")
         called.use("")
         self.assertEqual(called.plain("Hey Ada, open Notepad"), "Hey Ada, open Notepad")
         self.assertEqual(own.exact("Close Ada"), "close ada")
@@ -69,7 +70,7 @@ class Heard(Case):
         ear.usual.extend((local_ear.time.monotonic(), 4000.0) for _ in range(5))
         def faint(text): return ear.faint(NS(text=text, level=150.0))
         self.assertTrue(faint("open the mail"))
-        self.assertFalse(faint("Freefall, open the mail"))
+        self.assertFalse(faint("XenodeEase, open the mail"))
         self.assertTrue(faint("Hey Ada, open the mail"))
         called.use("Ada")
         self.assertFalse(faint("Hey Ada, open the mail"))
@@ -77,16 +78,16 @@ class Heard(Case):
 
 class Chosen(Case):
     def test_what_can_be_a_name(self):
-        for good in (*called.EASY, "Chitti", "Miss Luna", "அம்மு", "Zoë", "Freefall", ""):
+        for good in (*called.EASY, "Chitti", "Miss Luna", "அம்மு", "Zoë", "XenodeEase", ""):
             self.assertEqual(called.problem(good), "", good)
         for bad in ("Okay", "Stop", "Yes", "Al", "R2D2", "My very best friend", "Open", "Hey", "a@b"):
             self.assertTrue(called.problem(bad), bad)
         called.use("Stop")
-        self.assertEqual(called.now(), "Freefall", "a file of settings may hold anything")
+        self.assertEqual(called.now(), "Xenode Ease", "a file of settings may hold anything")
 
     def test_said_aloud(self):
         for said, want in (("I want to call you Nova", "Nova"), ("Can I call you Ada?", "Ada"), ("your name is luna from now on", "Luna"), ("Change your name to Skyle", "Skyle"), ("I will call you Max", "Max"),
-                           ("Okay from now on I will call you miss luna", "Miss Luna"), ("your name is Freefall again", ""), ("Can I call you by your old name", ""),
+                           ("Okay from now on I will call you miss luna", "Miss Luna"), ("your name is XenodeEase again", ""), ("Can I call you by your old name", ""),
                            ("I'll call you later", None), ("what is your name", None), ("call me boss", None), ("call Asha", None), ("I call you back", None), ("your name is what", None)):
             self.assertEqual(called.wish(said), want, said)
 
@@ -97,7 +98,7 @@ class Chosen(Case):
         one.d, one.old, one.tell = d, None, lambda text, *_: told.append(text)
         from ffdesk import settings
         with patch.object(settings, "update", lambda d, key, value: changed.__setitem__(key, value)):
-            for said, key, value in (("I want to call you Nova", "called", "Nova"), ("talk to me like a friend", "tone", "friendly"), ("Your name is Freefall again", "called", ""), ("talk normally again", "tone", "")):
+            for said, key, value in (("I want to call you Nova", "called", "Nova"), ("talk to me like a friend", "tone", "friendly"), ("Your name is XenodeEase again", "called", ""), ("talk normally again", "tone", "")):
                 self.assertTrue(one.hear(said), said)
                 self.assertEqual(changed[key], value, said)
             changed.clear()

@@ -5,8 +5,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import time
 import unittest
 from PIL import Image
-from freefall.commands import parse_line
-from freefall.elements import parse_table
+from xenode_ease.commands import parse_line
+from xenode_ease.elements import parse_table
 from ffdrive import uia, parity, host
 
 

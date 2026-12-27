@@ -1,4 +1,4 @@
-"""The watcher that starts Freefall again after a crash or a hang.
+"""The watcher that starts XenodeEase again after a crash or a hang.
 
   python -B tests/benchmark/test_watch.py
 """
@@ -17,7 +17,7 @@ APP = r"""
 import os, sys, time
 log, *lives = sys.argv[1:]
 n = len(open(log).readlines()) if os.path.exists(log) else 0
-open(log, "a").write(repr(os.environ.get("FREEFALL_WAS")) + "\n")
+open(log, "a").write(repr(os.environ.get("XENODE_EASE_WAS")) + "\n")
 life = lives[min(n, len(lives) - 1)]
 if life != "mute": os.write(1, b"alive\ndoing Write the letter\n")
 if life == "hang": time.sleep(60)

@@ -2,7 +2,7 @@ import sys,time
 sys.path.insert(0,'tools')
 from live_check import submit,w,uia,router
 from ffdrive import media
-print("notepad",any("வணக்கம் Freefall 2026" in w.window_text_deep(a.hwnd) for a in w.windows_of('notepad.exe')))
+print("notepad",any("வணக்கம் XenodeEase 2026" in w.window_text_deep(a.hwnd) for a in w.windows_of('notepad.exe')))
 print("wiki",[(media.address(a) or "")[:85] for a in w.windows_of("msedge.exe") if "Wikipedia" in a.title])
 for q in sys.argv[1:]:
     task="Search YouTube Music for "+q

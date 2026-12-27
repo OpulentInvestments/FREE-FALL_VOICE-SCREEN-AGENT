@@ -117,7 +117,7 @@ def case_094(b):
     """It sleeps: nothing is done or sent, but the voice can wake it again."""
     b.say("Open Paint"); b.finish(); b.say("Stop listening"); b.say("Open Calculator")
     assert v.asleep and v.active and b.commands() == ["open paint"]
-    b.say("Freefall, wake up"); b.say("Open Calculator")
+    b.say("XenodeEase, wake up"); b.say("Open Calculator")
     assert not v.asleep and b.commands() == ["open paint", "open calculator"], b.commands()
 
 

@@ -47,7 +47,7 @@ def preferences():
     spi(0x42, hc.size, ct.byref(hc), 0)
     spi(0x1042, 0, ct.byref(animate), 0)
     return (not read("AppsUseLightTheme", 1), bool(hc.flags & 1), not animate.value,
-            not read("EnableTransparency", 1) or os.getenv("FREEFALL_SOLID") == "1")
+            not read("EnableTransparency", 1) or os.getenv("XENODE_EASE_SOLID") == "1")
 
 
 class Theme(QObject):

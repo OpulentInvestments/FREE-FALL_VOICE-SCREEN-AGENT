@@ -14,7 +14,7 @@ from ffdrive import eyes, launcher, listed, switching, window_actions, winutil
 from ffdrive.agent import AGAIN
 from ffdrive.listed import BUTTON
 
-SETUP, CHECK = "Freefall Windows voice assistant setup — Claude", "Multi-account session check — Claude"
+SETUP, CHECK = "XenodeEase Windows voice assistant setup — Claude", "Multi-account session check — Claude"
 
 
 def window(hwnd, exe, title, cls="Chrome_WidgetWin_1", product="", tool=False, small=False):
@@ -77,7 +77,7 @@ class Known(Pretended):
 
     def test_what_the_model_is_told(self):
         told = switching.told(self.edge)
-        self.assertEqual(told, ['Claude with 2 windows: Claude 1 "Freefall Windows voice assistant setup", Claude 2 "Multi-account session check"', "DaVinci Resolve", "LocalSend"], "titles only where they are needed to choose")
+        self.assertEqual(told, ['Claude with 2 windows: Claude 1 "XenodeEase Windows voice assistant setup", Claude 2 "Multi-account session check"', "DaVinci Resolve", "LocalSend"], "titles only where they are needed to choose")
         self.open.sort(key=lambda w: w is not self.check)
         self.assertIn('Claude 2 "Multi-account session check" in front', switching.told(self.check)[0], "the numbers stay, whichever was used last")
 
@@ -88,7 +88,7 @@ class Which(Pretended):
         return found.win.hwnd if found.win else [w.hwnd for w in found.several]
 
     def test_by_number_by_title_and_by_words(self):
-        for words, want in (("Claude 1", 12), ("Claude 2", 13), ("claude 2", 13), ('Claude: Multi-account session check', 13), ("Freefall Windows voice assistant setup", 12), ("freefall windows voice assistance setup", 12), ("the second Claude window", 13),
+        for words, want in (("Claude 1", 12), ("Claude 2", 13), ("claude 2", 13), ('Claude: Multi-account session check', 13), ("XenodeEase Windows voice assistant setup", 12), ("xenode-ease windows voice assistance setup", 12), ("the second Claude window", 13),
                             ("1st cloud window", 12), ("DaVinci Resolve", 14), ("davinci resolve app", 14), ("resolve", 14), ("LocalSend", 16), ("local send", 16), ("Edge", 11), ("Blender", []), ("window of my dreams", []), ("Claude 7", [])):
             self.assertEqual(self.find(words), want, words)
 
@@ -102,7 +102,7 @@ class Which(Pretended):
         self.assertEqual(self.find("the other Claude window"), 12)
 
     def test_what_is_so_clear_that_nobody_has_to_be_asked(self):
-        for said, want in (("Go to 1st cloud window.", 12), ("switch to the other Claude window", None), ("Go to this Freefall Windows voice assistant setup.", 12), ("Okay, go to DaVinci Resolve", 14), ("switch to LocalSend", 14 + 2),
+        for said, want in (("Go to 1st cloud window.", 12), ("switch to the other Claude window", None), ("Go to this XenodeEase Windows voice assistant setup.", 12), ("Okay, go to DaVinci Resolve", 14), ("switch to LocalSend", 14 + 2),
                            ("go to history", None), ("go to the first link", None), ("open the second post", None), ("go to google.com", None), ("Go to Clark", None), ("open Claude and write hello", None), ("open a new window", None), ("go home", None),
                            ("go to youtube", None), ("go back to the app before", 12), ("Switch to the previous window.", 12), ("go back", None), ("go to the cloud drive app", None), ("close the other Claude window", None), ("go to cloud", None)):
             self.assertEqual(switching.clear(said), want, said)
@@ -146,7 +146,7 @@ class Going(Pretended):
             one = self.eye(win=bar, rows=rows)
             out, story = self.carry(one, line)
             self.assertEqual((out, one.tapped, self.focused), ([AGAIN], [], []), line)
-            self.assertIn('Claude 1 "Freefall Windows voice assistant setup"', story[-1])
+            self.assertIn('Claude 1 "XenodeEase Windows voice assistant setup"', story[-1])
         one = self.eye(win=bar, rows=rows)
         self.carry(one, "click LocalSend - 1 running window #3")
         self.assertEqual((one.tapped, self.focused), ([], [16]))

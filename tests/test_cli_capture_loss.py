@@ -7,14 +7,14 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from freefall import cli, providers
-from freefall.act import backend
-from freefall.act.quartz import DryRunBackend
-from freefall.capture import backends, displays
-from freefall.config import Config
-from freefall.providers.fake import FakeProvider
-from freefall.telemetry import read_run
-from freefall.types import DisplayGeometry
+from xenode_ease import cli, providers
+from xenode_ease.act import backend
+from xenode_ease.act.quartz import DryRunBackend
+from xenode_ease.capture import backends, displays
+from xenode_ease.config import Config
+from xenode_ease.providers.fake import FakeProvider
+from xenode_ease.telemetry import read_run
+from xenode_ease.types import DisplayGeometry
 
 
 @pytest.mark.parametrize("when", ["startup", "between turns", "during turn"])

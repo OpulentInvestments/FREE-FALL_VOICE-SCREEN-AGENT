@@ -13,7 +13,7 @@ SLEEP = {"sleep", "stop listening", "stop listening to me", "you can stop listen
          "turn off the mic", "turn off my microphone", "turn off my mic", "mute microphone", "mute the microphone", "mute the mic", "mute mic",
          "mic off", "microphone off", "pause listening"}
 WAKE = {"wake up", "start listening", "listen to me", "listen", "voice wake up", "turn on the microphone", "turn on the mic", "unmute the microphone",
-        "unmute the mic", "microphone on", "mic on", "resume listening", "are you there", "freefall", "free fall"}
+        "unmute the mic", "microphone on", "mic on", "resume listening", "are you there", "xenodeease", "xenode ease"}
 # “Okay bye bye, stop listening”: it stands at the end, and nobody else is told to
 ENDS = re.compile(r"(?:^|\W)(?:stop listening|go to sleep)\W*$", re.I)
 OTHERS = re.compile(r"\b(?:don['’]?t|do not|never|if|when|whether|to stop|to go|why|did|does|you|him|her|them|they|he|she|and)\b", re.I)
@@ -39,7 +39,7 @@ def called(text):
 
 def exact(text):
     """Like bare(), with the name left in: “close” and “close Xenode Ease” are not the same."""
-    text = " ".join(re.sub(r"[^\w ]", "", by_name(text).casefold()).split()).replace("free fall", "freefall")
+    text = " ".join(re.sub(r"[^\w ]", "", by_name(text).casefold()).split()).replace("xenode ease", "xenodeease")
     return re.sub(r"^(?:please|can you|could you) | please$", "", text)
 
 
@@ -111,10 +111,10 @@ class Own:
         ear, name = d.listener, exact(text)
         if self.question and self.answered(key):
             return True
-        if name in {"restart freefall", "restart yourself", "start freefall again", "freefall restart"}:
+        if name in {"restart xenodeease", "restart yourself", "start xenodeease again", "xenodeease restart"}:
             ear.tell("I am starting again. That takes a moment.")
             QTimer.singleShot(2500, d.restart)
-        elif name in {"close freefall", "quit freefall", "exit freefall", "end freefall", "turn off freefall", "shut down freefall"}:
+        elif name in {"close xenodeease", "quit xenodeease", "exit xenodeease", "end xenodeease", "turn off xenodeease", "shut down xenodeease"}:
             self.ask("When I am closed I cannot hear you, and somebody has to start me again. I could go to sleep instead. Shall I really close?", d.quit)
         elif key in MODES:
             d.set_mode(MODES[key])
@@ -130,7 +130,7 @@ class Own:
             d.setup.help()
         elif key in DID:
             ear.tell(self.did(), 600)
-        elif key in WAKE and key not in ("listen", "freefall", "free fall") or name in ("freefall", "hey freefall"):
+        elif key in WAKE and key not in ("listen", "xenodeease", "xenode ease") or name in ("xenodeease", "hey xenodeease"):
             ear.tell("I am listening.")
         elif key in STATE and (key not in SCREEN or d.plan.busy or d.pending_q or not d.plan.eyes):
             ear.tell(self.state())

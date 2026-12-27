@@ -44,7 +44,7 @@ STEPS = {"voice_rate": (range(-9, 10, 2), 1, "I speak faster now.", "I speak slo
 PROVED = ("voice_rate", "voice_volume", "pause")       # without them nobody may be understood any more: they need an answer
 
 WITH_WINDOWS = re.compile(r"(?:start|open)(?: yourself| by yourself| automatically)? (?:with windows|with the (?:pc|computer)|when i sign in|at (?:login|sign ?in)|when windows starts)|start (?:by yourself|automatically)")
-SETTINGS = {"freefall settings", "open freefall settings", "open the freefall settings", "show freefall settings", "open settings of freefall", "open your settings", "show your settings", "your settings"}
+SETTINGS = {"xenodeease settings", "open xenodeease settings", "open the xenodeease settings", "show xenodeease settings", "open settings of xenodeease", "open your settings", "show your settings", "your settings"}
 SIGN_IN = re.compile(r"check (?:my |the )?(?:sign ?in|login|log in)|can i (?:sign|log) in (?:by voice|without (?:my )?hands)")
 # Changing the language of the ear by voice. English is understood in each of them, so this always works
 SPEAK = re.compile(r"(?:please )?(?:switch to|change to|change (?:the |my )?language to|use|speak|listen (?:to|in)|understand|i (?:want to )?speak|(?:the |my )?language is) (?:only )?([^\d]{2,24}?)(?: and english| only| mode| language)?|([^\d]{2,24}?) (?:mode|language)", re.I)

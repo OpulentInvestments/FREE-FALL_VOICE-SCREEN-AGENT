@@ -12,9 +12,9 @@ import asyncio
 import httpx
 import pytest
 
-from freefall.decide.fake import FakeDecider
-from freefall.providers import _http
-from freefall.providers.base import ProviderError, blip_delay, next_step, parse_retry_after
+from xenode_ease.decide.fake import FakeDecider
+from xenode_ease.providers import _http
+from xenode_ease.providers.base import ProviderError, blip_delay, next_step, parse_retry_after
 from test_brain import _clicks, _live
 from test_unreadable_reply_retry import Planner, turn_of
 

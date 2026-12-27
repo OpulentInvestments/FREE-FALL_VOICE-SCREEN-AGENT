@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from . import launcher,media,uia,winutil as wu
 
 BROWSERS={"edge":"msedge.exe","chrome":"chrome.exe","firefox":"firefox.exe"}
-PREFIX=re.compile(r"^(?:(?:okay|ok|fine|alright|hey|freefall|please|just|now|go ahead and|can you|could you|would you|will you)[.,! ]+)+",re.I)
+PREFIX=re.compile(r"^(?:(?:okay|ok|fine|alright|hey|xenodeease|please|just|now|go ahead and|can you|could you|would you|will you)[.,! ]+)+",re.I)
 
 
 def intent(text):

@@ -1,0 +1,8 @@
+{
+  "about": "Models that passed the XenodeEase benchmark. xenode-ease models marks them 'tested with XenodeEase'. Add an id only after it passes the benchmark.",
+  "updated": "2026-12-15",
+  "models": {
+    "openrouter": [],
+    "vercel": []
+  }
+}

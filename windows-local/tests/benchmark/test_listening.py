@@ -1,5 +1,5 @@
 """Listening never ends by itself: whatever happens to the microphone, the worker or the desktop, a person without hands is
-heard again. And the words for Freefall itself: sleep, wake up, help, say that again, yes and no.
+heard again. And the words for XenodeEase itself: sleep, wake up, help, say that again, yes and no.
 
 The window class is real. Microphone, speech worker, task process and model are stand-ins.
 
@@ -159,12 +159,12 @@ class Heard(Case):
 
 
 class TalkingOver(Case):
-    """Somebody talks while Freefall does. A loudspeaker brings its own voice back into the microphone, a headset does not."""
+    """Somebody talks while XenodeEase does. A loudspeaker brings its own voice back into the microphone, a headset does not."""
 
     REPLY = "The meeting with Dana Fox is on Thursday at two PM in the small room."
 
     def over(self, *partials, said=REPLY, echoes=0, clean=0):
-        """After which of the looks at the words Freefall is quiet. None: it talks on."""
+        """After which of the looks at the words XenodeEase is quiet. None: it talks on."""
         def hush(): v.voice.busy = False
         with patch.object(v.voice, "busy", True), patch.object(v.voice, "hush", hush), patch.object(v.voice, "said", [(time.monotonic(), said)]), patch.object(v, "echoes", echoes), patch.object(v, "clean", clean):
             v.handle(dict(event="hearing"))
@@ -203,19 +203,19 @@ class TalkingOver(Case):
 
 class Sleep(Case):
     def test_sleep_and_wake(self):
-        for words in ("Stop listening.", "Freefall, go to sleep.", "Mute the mic."):
+        for words in ("Stop listening.", "XenodeEase, go to sleep.", "Mute the mic."):
             with self.subTest(words):
                 self.hear(words)
                 self.assertTrue(v.asleep)
                 self.assertIn("wake up", self.spoken[-1])
                 self.hear("Open Notepad.")
                 self.assertEqual((self.runs, self.asked), ([], []))
-                self.hear("Freefall, wake up.")
+                self.hear("XenodeEase, wake up.")
                 self.assertFalse(v.asleep)
 
     def test_the_name_wakes_and_carries_the_request(self):
         self.hear("Go to sleep.")
-        self.hear("Freefall, open Notepad.")
+        self.hear("XenodeEase, open Notepad.")
         self.assertFalse(v.asleep)
         self.assertTrue(self.runs or self.asked)
 
@@ -234,7 +234,7 @@ class Sleep(Case):
         self.assertFalse(v.asleep)
         self.assertTrue(self.runs or self.asked)
         self.hear("Go to sleep.")
-        self.hear("Freefall, wake up.")
+        self.hear("XenodeEase, wake up.")
         self.assertFalse(v.asleep)
 
     def test_stop_listening_behind_other_words(self):
@@ -249,7 +249,7 @@ class Sleep(Case):
 
     def test_talk_about_other_things_does_not_wake(self):
         self.hear("Go to sleep.")
-        for words in ("Wake up the kids at seven.", "I had a free fall dream.", "Start the car."):
+        for words in ("Wake up the kids at seven.", "I had a xenode ease dream.", "Start the car."):
             self.hear(words)
             self.assertTrue(v.asleep, words)
 
@@ -311,20 +311,20 @@ class Itself(Case):
         self.hear("View mode.")
         self.assertFalse(p.enabled())
         self.back()
-        self.hear("Freefall, drive mode.")
+        self.hear("XenodeEase, drive mode.")
         self.assertTrue(p.enabled())
         self.back()
 
     def test_closing_is_asked_for_and_restarting_is_not(self):
         with patch.object(d, "quit") as quit_, patch.object(d, "restart") as restart:
-            self.hear("Close Freefall.")
+            self.hear("Close XenodeEase.")
             self.assertIn("Shall I", self.spoken[-1])
             self.hear("Hmm.")
             quit_.assert_not_called()
             self.hear("No.")
             self.hear("Yes.")
             quit_.assert_not_called()
-            self.hear("Close Freefall.")
+            self.hear("Close XenodeEase.")
             self.hear("Yes, please.")
             quit_.assert_called_once()
             restart.assert_not_called()

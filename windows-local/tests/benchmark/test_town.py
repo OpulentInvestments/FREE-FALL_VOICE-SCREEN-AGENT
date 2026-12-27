@@ -2,7 +2,7 @@
 is a wrong "done" caught, and does no case disturb the next one?
 
 No desktop, no browser, no microphone, no model. The pages are asked over plain HTTP; their script runs in Node with a small
-stand-in for the browser's page, and is left out where there is no Node. The window class of Freefall is real.
+stand-in for the browser's page, and is left out where there is no Node. The window class of XenodeEase is real.
 
   python -B tests/benchmark/test_town.py
 """
@@ -606,7 +606,7 @@ class Checks(InTown):
 
 
 class Claims(InTown):
-    """Whether Freefall leaves the person believing that it is done."""
+    """Whether XenodeEase leaves the person believing that it is done."""
 
     def ends(self, *events, text=""):
         w = Fake(cases.SPOKEN[0], self.town)
@@ -758,7 +758,7 @@ class Calm(L.Case):
         Mouth.now.speech.append("the rest of a sentence")
         v.asleep = True
         v.handle(dict(event="quiet"))
-        L.runtime.QTimer.singleShot(150, lambda: v.handle(dict(event="final", text="Freefall, open Paint.")))
+        L.runtime.QTimer.singleShot(150, lambda: v.handle(dict(event="final", text="XenodeEase, open Paint.")))
         bench.still(self.talk)
         self.assertEqual((Mouth.now.speech, v.asleep, d.task, p.busy), ([], False, None, False))
 

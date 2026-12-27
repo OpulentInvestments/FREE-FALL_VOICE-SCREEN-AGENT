@@ -24,7 +24,7 @@ SETS = dict(
     twilight=Set("Twilight", ("#c7d2fe", "#818cf8", "#4338ca"), ("#e0e7ff", "#b4bcfb", "#7c83ee"), "#4f46e5", "#3730a3", "#1a1840", "#fafaff", "indigo blue night"),
     graphite=Set("Graphite", ("#e3e6ec", "#9aa2b1", "#4b5363"), ("#f0f2f5", "#c4cad4", "#8d95a3"), "#3f4654", "#2a2f3a", "#17191e", "#fbfbfc", "grey gray silver neutral black"))
 
-_OWN = r"(?:(?:your|freefalls?)(?: own)? colou?rs?|(?:the |your |freefalls? )?(?:colou?r )?(?:theme|scheme))"
+_OWN = r"(?:(?:your|xenode-eases?)(?: own)? colou?rs?|(?:the |your |xenode-eases? )?(?:colou?r )?(?:theme|scheme))"
 _TO = re.compile(rf"(?:(?:please )?(?:change|switch|set|turn|make) )?{_OWN}(?: (?:to|into|in|as))? (?:the )?(.+?)(?: colou?rs?| theme| one)?")
 _NEXT = re.compile(rf"(?:(?:show|give|take|use|try) (?:me )?)?(?:the )?(?:next|another|a different|a new) (?:colou?r )?(?:theme|scheme)|(?:change|switch) {_OWN}")
 
@@ -50,4 +50,4 @@ def asked(key, now):
     if not found:
         return None
     # “Change the theme to dark” is about Windows
-    return called(found[1]) or ("" if re.search(r"\b(?:your|freefalls?)\b", key) else None)
+    return called(found[1]) or ("" if re.search(r"\b(?:your|xenode-eases?)\b", key) else None)

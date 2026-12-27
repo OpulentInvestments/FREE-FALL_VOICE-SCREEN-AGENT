@@ -72,7 +72,7 @@ class Line:
         try:
             plain.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             line = connect(f"{'wss' if self.safe else 'ws'}://{self.host}:{self.port}/hear", sock=plain, ssl=ssl.create_default_context() if self.safe else None,
-                           server_hostname=self.host if self.safe else None, additional_headers={"Authorization": f"Bearer {self.key}"}, user_agent_header="Freefall/1",
+                           server_hostname=self.host if self.safe else None, additional_headers={"Authorization": f"Bearer {self.key}"}, user_agent_header="XenodeEase/1",
                            compression=None, open_timeout=6, ping_interval=20, ping_timeout=15, close_timeout=1, max_size=1 << 20)
             return line, json.loads(line.recv(timeout=5))
         except BaseException:

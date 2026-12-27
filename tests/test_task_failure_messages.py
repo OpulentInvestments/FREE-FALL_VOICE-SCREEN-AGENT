@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from freefall.brain import RunResult
-from freefall.config import Config
-from freefall.server.session import Session, failure_message
+from xenode_ease.brain import RunResult
+from xenode_ease.config import Config
+from xenode_ease.server.session import Session, failure_message
 
 
 def finish(result=None, raises=None, monkeypatch=None):

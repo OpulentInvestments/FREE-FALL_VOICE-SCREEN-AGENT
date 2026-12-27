@@ -23,7 +23,7 @@ WHAT = [(kind, re.compile(rf"\b(?:{words})\b", re.I)) for kind, words in (
 DIGITS = {"code", "card", "cvv", "expiry", "pin", "phone"}         # these are numbers, when they can be read as one
 # Names of signs that are no words of a password by accident.
 SIGNS = {name: sign for name, sign in spelling.SYMBOLS.items() if " " in name or name in ("underscore", "hashtag", "hash", "asterisk", "ampersand", "dash", "hyphen", "slash", "backslash", "percent")}
-_START = re.compile(r"^\W*(?:(?:hey|hi|ok|okay|so|and|now|then|please|freefall|free fall|can you|could you|just|yes|yeah|it'?s|it is|that'?s|that is)\b[\s,.:]*)+", re.I)
+_START = re.compile(r"^\W*(?:(?:hey|hi|ok|okay|so|and|now|then|please|xenodeease|xenode ease|can you|could you|just|yes|yeah|it'?s|it is|that'?s|that is)\b[\s,.:]*)+", re.I)
 _DO = re.compile(r"^(?:enter|type|put|fill|write|use|insert|key|punch|add|give|set)\b(?:\s+(?:in|it|this|that|down|there|here))*[\s,:]*", re.I)
 _THE = re.compile(r"^(?:(?:the|my|this|a|an|your|for|as|new|old|current|same)\b\s*)+", re.I)
 _IS = re.compile(r"^\W*(?:(?:is|are|was|to|as|it'?s|its|it is|equals?|with|number|here|goes|now)\b\W*)*", re.I)
@@ -132,7 +132,7 @@ def secret(text):
 
 
 # What an answer begins with that is no password but another wish, or words about it.
-_ELSE = re.compile(r"(?:(?:ok|okay|so|and|now|please|hey|hi|freefall|actually|but|oh|well|just|then)\W+)*(?:(?:sign|log)(?: ?in| on| out| up| me)?|open|close|click|press|tap|go|search|find|look|scroll|stop|cancel|wait|hold|skip|never ?mind|forget|forgot|play|pause|"
+_ELSE = re.compile(r"(?:(?:ok|okay|so|and|now|please|hey|hi|xenodeease|actually|but|oh|well|just|then)\W+)*(?:(?:sign|log)(?: ?in| on| out| up| me)?|open|close|click|press|tap|go|search|find|look|scroll|stop|cancel|wait|hold|skip|never ?mind|forget|forgot|play|pause|"
                    r"switch|show|read|tell|send|call|delete|remove|clear|erase|retry|retray|try|repeat|undo|use (?:(?:my|the|a|an|another) )?(?:google|saved|different|other|passkey|fingerprint|authenticator|old|same|apple|facebook)|google|facebook|apple|passkey|"
                    r"why|what|which|where|who|when|how|can|could|do|does|did|is|are|will|would|shall|should|i (?:do|don|did|can|could|for|forgot|forget|lost|want|need|will|have|am|m|haven|think|already)|it (?:is |s )?(?:wrong|not|correct|right|already|saved)|"
                    r"no|not|nope|don|yes|yeah|yep|sure|later|there|that|you|let|we|minimi[sz]e|maximi[sz]e|create|generate|change|reset|first|second|third|next|back|the (?:first|second|last|other|saved|same))\b", re.I)

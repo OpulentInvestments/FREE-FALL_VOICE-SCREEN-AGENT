@@ -115,7 +115,7 @@ class Windows(unittest.TestCase):
 
     def test_after_a_question_the_window_that_was_worked_in_comes_back(self):
         from ffdrive import winutil as wu
-        job, focused, _ = self.job(wu.Window(8, "Freefall", "x", 99, "pythonw.exe", (0, 0, 300, 200)), focus_hwnd=11)
+        job, focused, _ = self.job(wu.Window(8, "XenodeEase", "x", 99, "pythonw.exe", (0, 0, 300, 200)), focus_hwnd=11)
         for name, hwnd in (("Edge", 11), ("Notepad", 12), ("Edge", 11), ("Chat", 13), ("Notepad", 12)):
             job.belongs(SimpleNamespace(exe="msedge.exe", app=name, hwnd=hwnd))
         self.assertEqual(job.window().hwnd, 12)

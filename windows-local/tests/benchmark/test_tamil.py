@@ -15,7 +15,7 @@ COMMANDS = [("Notepad open பண்ணு", "open Notepad"), ("YouTube Music-�
             ("YouTube Music open பண்ணி Blinding Lights play பண்ணு", "open YouTube Music and play Blinding Lights"), ("Notepad open பண்ணி நான் சொல்றதை type பண்ணு", "open Notepad and type what i am saying"),
             ("Notepad open பண்ணி", "open Notepad and"), ("நிறுத்து", "stop"), ("Stop பண்ணு!", "stop"), ("கொஞ்சம் இரு", "wait"), ("சரி", "yes"), ("ஆமாம், பண்ணு", "yes"), ("வேண்டாம்", "no"), ("அனுப்பு", "yes send it"),
             ("அனுப்பாதே", "dont send it"), ("கீழே scroll பண்ணு", "scroll down"), ("மேலே போ", "scroll up"), ("sound கொஞ்சம் குறை", "volume down"), ("Volume கூட்டு", "volume up"), ("இதை close பண்ணு", "close this"),
-            ("அடுத்த பாட்டு போடு", "next song"), ("பாட்டை நிறுத்து", "pause the music"), ("வணக்கம்-னு type பண்ணு", "type வணக்கம்"), ("dictation நிறுத்து", "stop dictation"), ("அதை அழி", "scratch that"), ("freefall, நிறுத்து", "stop")]
+            ("அடுத்த பாட்டு போடு", "next song"), ("பாட்டை நிறுத்து", "pause the music"), ("வணக்கம்-னு type பண்ணு", "type வணக்கம்"), ("dictation நிறுத்து", "stop dictation"), ("அதை அழி", "scratch that"), ("xenode-ease, நிறுத்து", "stop")]
 OTHERS = ["Notepad open பண்ணாதே", "YouTube open பண்ணிட்டியா", "இரண்டாவது பாட்டு போடு", "இந்த பாட்டு போடு", "சென்னையில் இன்று வானிலை எப்படி இருக்கு", "அவன் நேத்து ஊருக்கு போயிட்டான்", "Asha-க்கு message அனுப்பு", "Open Notepad", "நிறுத்தாதே", "சரி அதை விட்டுட்டு mail பாரு"]
 
 
@@ -160,7 +160,7 @@ class Ear(unittest.TestCase):
         with patch.object(launcher, "_start_apps", {}):
             self.assertEqual(self.ear("Open Spatify.").read(bytes(64000))[0], "Open Spotify.")
             self.assertEqual(self.ear("Spatify open பண்ணு").read(bytes(64000))[0], "Spotify open பண்ணு")
-            self.assertEqual(self.ear("free fall, நிறுத்து").read(bytes(64000))[0], "Freefall, நிறுத்து")
+            self.assertEqual(self.ear("xenode ease, நிறுத்து").read(bytes(64000))[0], "XenodeEase, நிறுத்து")
             self.assertEqual(self.ear("Mira Shah-க்கு message அனுப்பு").read(bytes(64000), ["Settings", "Asha Rao"])[0], "Mira Shah-க்கு message அனுப்பு")
             self.assertEqual(self.ear("Coper Moon play பண்ணு").read(bytes(64000), ["Copper Moon", "Silver Lines"])[0], "Copper Moon play பண்ணு")
 

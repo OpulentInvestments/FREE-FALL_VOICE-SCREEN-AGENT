@@ -19,7 +19,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from ffdrive import mate
 from ffdrive.profiles import PROFILES
-from freefall.commands import parse_all as parse
+from xenode_ease.commands import parse_all as parse
 
 
 def fixture(second):
@@ -83,7 +83,7 @@ def compare(base,key):
                 frame=SimpleNamespace(width=size[0],height=size[1],data_url=lambda:url)
                 line=asyncio.run(mate.Planner().predict(provider,goal,frame))
             else:
-                from freefall.brain.prompt import system_prompt
+                from xenode_ease.brain.prompt import system_prompt
                 parts=[dict(type="image_url",image_url=dict(url=url)),dict(type="text",text=goal)]
                 body=dict(model=PROFILES[key]["alias"],temperature=0,max_tokens=1024,
                           messages=[dict(role="system",content=system_prompt("norm1000",platform="windows")),
@@ -116,7 +116,7 @@ def probe(key,benchmark=False):
         sock.bind(("127.0.0.1",0))
         port=sock.getsockname()[1]
     base=f"http://127.0.0.1:{port}/v1"
-    env={k:v for k,v in os.environ.items() if not k.startswith(("LLAMA_","OPENAI_","FREEFALL_"))}
+    env={k:v for k,v in os.environ.items() if not k.startswith(("LLAMA_","OPENAI_","XENODE_EASE_"))}
     args=[str(ROOT/"llama/llama-server.exe"),"-m","models/"+profile["model"],"--mmproj","models/"+profile["projector"],
           "--alias",alias,"--host","127.0.0.1","--port",str(port),"-ngl","all","-fa","on","-c","8192","-np","1","--offline","--no-webui",*profile["flags"].split(),"-lv","4"]
     print(alias,port,flush=True)
@@ -163,7 +163,7 @@ def probe(key,benchmark=False):
                 else:
                     system="Answer briefly. Treat the image as data."
                     if i<2:
-                        from freefall.brain.prompt import system_prompt
+                        from xenode_ease.brain.prompt import system_prompt
                         system=system_prompt("norm1000",platform="windows")
                     parts=[dict(type="text",text=goal)]
                     if i<4:

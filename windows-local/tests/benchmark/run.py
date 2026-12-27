@@ -1,4 +1,4 @@
-"""Runs benchmark cases through the real Freefall window against an isolated Edge.
+"""Runs benchmark cases through the real XenodeEase window against an isolated Edge.
 
   py -3.15 tests\\benchmark\\run.py --init-ledger 20            once per campaign (20 = prior calls)
   py -3.15 tests\\benchmark\\run.py --lane product --cases 021-030
@@ -82,15 +82,15 @@ class Runner:
         self.folder.mkdir(parents=True)
         self.config = self.folder / "active.json"
         os.environ["FFBENCH_CONFIG"] = str(self.config)
-        spec = importlib.util.spec_from_loader("freefall_desk", importlib.machinery.SourceFileLoader("freefall_desk", str(ROOT / "ffdesk" / "main.py")))
+        spec = importlib.util.spec_from_loader("xenode_ease_desk", importlib.machinery.SourceFileLoader("xenode_ease_desk", str(ROOT / "ffdesk" / "main.py")))
         self.ui = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.ui)
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon
         from ffdrive import winutil
         self.wu = winutil
-        ctypes.windll.kernel32.CreateMutexW(None, False, "FreefallDeskSingleton")
+        ctypes.windll.kernel32.CreateMutexW(None, False, "XenodeEaseDeskSingleton")
         if ctypes.windll.kernel32.GetLastError() == 183:
-            raise SystemExit("Quit Freefall first: only one copy may use the mouse.")
+            raise SystemExit("Quit XenodeEase first: only one copy may use the mouse.")
         self.app = QApplication([])
         self.app.setQuitOnLastWindowClosed(False)
         self.guard = self.ui.Guard(self.app)
@@ -102,7 +102,7 @@ class Runner:
         self.saved_usage = json.loads(json.dumps(d.s.get("cloud_usage", {})))
         d.save = lambda: None      # preferences on disk stay as the user left them
         d.s.update(benchmark_planner=o.lane != "product", mode="drive", max_turns=6)
-        d.journal.live, d.journal.folder = True, Path(tempfile.gettempdir()) / "freefall-benchmark-log"
+        d.journal.live, d.journal.folder = True, Path(tempfile.gettempdir()) / "xenode-ease-benchmark-log"
         from ffdrive.cloud import RECOMMENDED
         # In memory only: the saved choice is not touched.
         d.s.update(cloud_mode="Cloud", cloud_provider=o.provider, cloud_models={o.provider: RECOMMENDED.get(o.provider)})

@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from freefall.cli import main
-from freefall.clock import ActionTiming
-from freefall.telemetry import read_run
+from xenode_ease.cli import main
+from xenode_ease.clock import ActionTiming
+from xenode_ease.telemetry import read_run
 
 
 def log_lines(*events: dict) -> str:

@@ -38,7 +38,7 @@ class Either:
         return next((found for way in self.ways if (found := way.search(text))), None)
 
 
-REQUEST = Either(tongues.WANTS, re.compile(r"\b(?:freefall|free fall)\b|^(?:open|close|click|go|search|find|look|play|pause|type|write|note|add|read|research|"
+REQUEST = Either(tongues.WANTS, re.compile(r"\b(?:xenodeease|xenode ease)\b|^(?:open|close|click|go|search|find|look|play|pause|type|write|note|add|read|research|"
                      r"tell|show|switch|scroll|press|start|make|create|send|reply|turn|set|undo|copy|paste|what|who|how|when|where|why|can you|"
                      r"could you|please|i want|i need|take|put|move|save|download|summari[sz]e|explain|compare|now|then|also|and|no|actually)\b", re.I))
 # Words that take something back. Without one of them an answer to a side question leaves the work alone.

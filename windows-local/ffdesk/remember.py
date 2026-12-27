@@ -37,7 +37,7 @@ FIXED = own.SLEEP | own.WAKE | own.REPEAT | own.MORE | own.HELP | own.STATE | ow
     "click", "mark", "drag", "faster", "slower", "spell that", "scratch that", "correct that", "delete that", "new line", "new paragraph", "open settings", "settings",
     "close", "next", "back", "wait longer", "wait less", "keep it", "read it", "log me in", "save a login", "make a new password", "read in the code", "check my sign in"}
 OPENING = re.compile(r"(?:(?:double |right |middle )?click|press|type|select|replace|correct|scroll|drag|hold|release|remember|forget|when i say|add the word|mouse grid|speak|"
-                     r"(?:show|hide) (?:the )?(?:numbers|grid)|(?:start|stop) (?:dictation|dictating|scrolling|with windows)|(?:restart|close|quit) freefall|set up)\b")
+                     r"(?:show|hide) (?:the )?(?:numbers|grid)|(?:start|stop) (?:dictation|dictating|scrolling|with windows)|(?:restart|close|quit) xenodeease|set up)\b")
 NUMBER = re.compile(r"(?:(?:\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundred)\s?)+")
 
 YOURS = [(re.compile(rf"\b{mine}\b", re.I), your) for mine, your in (
@@ -77,7 +77,7 @@ class Remember:
         return bool(self.half) and time.monotonic() - self.half[0] < WAITS
 
     def hear(self, text):
-        text = re.sub(r"^\W+|^(?:(?:hey|ok|okay|please|freefall|free fall|can you|could you|i want you to)\b[\s,.!]*)+", "", " ".join(text.split()), flags=re.I)
+        text = re.sub(r"^\W+|^(?:(?:hey|ok|okay|please|xenodeease|xenode ease|can you|could you|i want you to)\b[\s,.!]*)+", "", " ".join(text.split()), flags=re.I)
         if self.running:
             return False
         key = bare(text)

@@ -226,7 +226,7 @@ def credential(provider, base, operation="read", key=None):
             return "env-file" if endpoint(provider, config()["base"]) == base else None
         except CloudError:
             return None
-    target = f"FreefallLocal/cloud/{provider}/{base}"
+    target = f"XenodeEaseLocal/cloud/{provider}/{base}"
     advapi = ctypes.WinDLL("advapi32", use_last_error=True)
     advapi.CredReadW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, ctypes.POINTER(ctypes.POINTER(Credential))]
     advapi.CredWriteW.argtypes = [ctypes.POINTER(Credential), w.DWORD]
@@ -384,7 +384,7 @@ class Kept:
 
     def __call__(self, base, path, headers, body=None):
         url = urlsplit(base)
-        head = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "Freefall/1.0", **headers}
+        head = {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "XenodeEase/1.0", **headers}
         data = None if body is None else json.dumps(body).encode("utf-8")
         hurry = isinstance(body, dict) and bool(body.get("stream")) and (url.scheme != "http" or self.SILENT < 1)        # a model at home may have to be loaded first
         with self.lock:
@@ -473,7 +473,7 @@ def exchange(base, path, headers, body=None):
     request = Request(base + path, data=None if body is None else json.dumps(body).encode("utf-8"),
                       headers={"Accept": "application/json", "Content-Type": "application/json",
                                # Groq's firewall refuses Python's default client name.
-                               "User-Agent": "Freefall/1.0", **headers})
+                               "User-Agent": "XenodeEase/1.0", **headers})
     try:
         with opener.open(request, timeout=(PATIENT if base.startswith("http:") else GENERATION_TIMEOUT) if body is not None else 12) as response:
             data = response.read(4 * 1024 * 1024 + 1)
@@ -936,7 +936,7 @@ WITHHELD = {
     "card": "That sounded like the number of a bank card or an ID. It stays on this PC, so I did nothing with it." + _TRY}
 _TEENS = dict(zip("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), map(str, range(10, 20))))
 _TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), "23456789"))
-_LEAD = re.compile(r"^(?:(?:hey|ok|okay|so|and|please|freefall|free fall)\b[\s,.!]*)+", re.I)
+_LEAD = re.compile(r"^(?:(?:hey|ok|okay|so|and|please|xenodeease|xenode ease)\b[\s,.!]*)+", re.I)
 _TAIL = re.compile(r"(?:[\s,.!?]*\b(?:please|thanks|thank you|okay))*[\s,.!?]*$", re.I)
 _SUM = re.compile(r"\b(?:calculate|solve|what(?:'s| is)|how much|equals?|times|divided)\b", re.I)
 # Numbers with these words before them are no secrets, however they are read out.

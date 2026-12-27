@@ -306,7 +306,7 @@ class Windows(unittest.TestCase):
         with patch.object(called, "name", "Leo"):
             rules = W.rules()
         self.assertIn("<item>leo</item>", rules["call"][0])
-        self.assertIn("<item>freefall</item>", rules["call"][0])
+        self.assertIn("<item>xenode-ease</item>", rules["call"][0])
         self.assertTrue(any("<item>stop</item>" in rule for rule in rules["call"]))
         self.assertNotRegex(rules["spell"][0], r"<item>\w</item>", "single letters sound too much alike")
 

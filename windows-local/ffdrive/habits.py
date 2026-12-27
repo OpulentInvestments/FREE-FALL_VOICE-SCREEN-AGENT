@@ -20,7 +20,7 @@ MOST = 80               # so many are kept, and the ones that were not used for 
 WORDS = 12              # ways to say it
 APART = .012            # so much of the small picture may differ: a clock, a number, a cursor
 # Words that only say “go”. Which game or what else is meant shows the page, so on one that looks the same as then they mean the same.
-GO = re.compile(r"(?:(?:please|now|and|okay|ok|hey|freefall|can|could|would|will|you) )*(?:play|do|start|run|solve|finish|beat|win|try|repeat|go)"
+GO = re.compile(r"(?:(?:please|now|and|okay|ok|hey|xenodeease|can|could|would|will|you) )*(?:play|do|start|run|solve|finish|beat|win|try|repeat|go)"
                 r"(?: (?:this|it|that|again|one|once|more|for|me|us|now|please|the|a|game|test|round|level|another|same|thing|here|time|by|yourself|on|quickly|fast))*")
 
 

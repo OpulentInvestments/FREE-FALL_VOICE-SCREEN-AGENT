@@ -403,7 +403,7 @@ Fixture verifier inference duration was not exposed by the test summaries. The Q
 
 One message titled Xenode Ease test was sent to the authenticated account through the Gmail connector in approximately 0.925 s. The same message ID was confirmed in SENT and INBOX. Xenode Ease independently opened Gmail. Its own compose, confirmation and send workflow remains untested. No second message was sent. No sign-in or download prompt was approved. The ZIP was requested from GitHub's public octocat/Hello-World repository. No archive was run or extracted. New unsaved Notepad tests and test app windows may remain open.
 
-From FreefallLocal run the bundled interpreter with -I -B -X utf8 and tools/music_test.py or tools/extended_test.py. For approved interactive tests use tools/live_check.py with quoted direct tasks or tools/search_check.py with quoted search names from the project root. These require an active Drive session and logging. Warn the desktop user before live input. The speech fixture and original files are under backups/extended-20261220234255. Earlier originals are under backups/music-20261220233252. Fixture logs are in those backup directories. Raw task logs remain local.
+From XenodeEaseLocal run the bundled interpreter with -I -B -X utf8 and tools/music_test.py or tools/extended_test.py. For approved interactive tests use tools/live_check.py with quoted direct tasks or tools/search_check.py with quoted search names from the project root. These require an active Drive session and logging. Warn the desktop user before live input. The speech fixture and original files are under backups/extended-20261220234255. Earlier originals are under backups/music-20261220233252. Fixture logs are in those backup directories. Raw task logs remain local.
 
 ## Follow-up · 21 December 2026
 
@@ -563,7 +563,7 @@ Four phrases across two synthesis runs and three conditions are not 24 independe
 
 ## Reproduction and scope
 
-Use the installed runtime, with the three profiles in profiles.json. Start FreefallDesk.pyw with Desktop Python and PySide6. Local inference uses the existing Vulkan llama.cpp server with one slot, 8192 context and 1024 pixel image edge. The Windows UI-Mate adapter uses computer_use XML or structured calls, a 0–999 grid, at most two distinct full frames and 1024 output tokens. It requests thinking off and never executes generated code. Smart and Fast keep Xenode Ease's norm1000 grammar. Explicit choices survive the one-time migration. A fallback is reported separately from the preferred profile.
+Use the installed runtime, with the three profiles in profiles.json. Start XenodeEase.pyw with Desktop Python and PySide6. Local inference uses the existing Vulkan llama.cpp server with one slot, 8192 context and 1024 pixel image edge. The Windows UI-Mate adapter uses computer_use XML or structured calls, a 0–999 grid, at most two distinct full frames and 1024 output tokens. It requests thinking off and never executes generated code. Smart and Fast keep Xenode Ease's norm1000 grammar. Explicit choices survive the one-time migration. A fallback is reported separately from the preferred profile.
 
 Run from the installation in PowerShell. The first two commands simulate a desktop. The last two require installed model assets and start temporary loopback servers. Neither needs a live microphone, input or the normal UI.
 

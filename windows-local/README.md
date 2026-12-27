@@ -17,15 +17,15 @@ every action goes through the same checks.
 
 ## Install
 
-Use the installation folder from your existing Freefall Local setup. Close
-the tray app, then copy the contents of this directory or extract
+Close the tray app if it is running, then copy the contents of this directory or extract
 `xenode-ease-windows.zip` into that folder. Keep Python 3.15 with PySide6
 available and run `Start.bat` or open `XenodeEase.pyw` with `pythonw.exe`.
-Existing shortcuts to `FreefallDesk.pyw` and existing wake phrases such as
-“Hey Freefall” still work. You can now also say “Hey Xenode Ease.”
+Say “Hey Xenode Ease” to address the app.
 
-The desktop ZIP contains source only. It uses the existing upstream Freefall
-Windows client and Python brain under `app/`. For local models,
+The desktop ZIP contains source only. It requires the Xenode Ease Windows
+client and Python brain under `app/`. Build the MSI from this branch with
+`clients/windows/packaging/build-msi.ps1`, then copy its installed `bin/` and
+`brain/` directories into `app/` in the tray application's folder. For local models,
 `PanelHost.ps1` uses llama.cpp under `llama/`, Whisper under `whisper/` and
 the files named in the launcher under `models/`. On-device hands-free speech
 can use a Vulkan llama.cpp build with `Qwen3-ASR-1.7B-Q8_0.gguf` and
@@ -43,7 +43,7 @@ The launcher, service scripts and runtime dependencies are serviced through
 the manual installation above.
 
 Xenode Ease accepts stable, immutable GitHub releases from this repository
-with the `xenode-ease-vMAJOR.MINOR.PATCH` tag and a matching SHA-256 digest.
+with the `xenode-ease-desktop-vMAJOR.MINOR.PATCH` tag and a matching SHA-256 digest.
 It stages the desktop code alongside the installation and switches versions
 on restart. For recovery, quit the tray app and run
 `pythonw.exe XenodeEase.pyw --base` to start the original desktop code. To
@@ -54,11 +54,11 @@ keep using the original version, quit and remove the
 
 Enable **Settings → General → Releases → Enable release immutability** on
 GitHub. Bump `xenode-version.txt`, commit the change on the release branch,
-then push a matching tag such as `xenode-ease-v1.0.1`. The **Xenode Ease
+then push a matching tag such as `xenode-ease-desktop-v1.1.1`. The **Xenode Ease
 Windows desktop release** workflow builds the ZIP and attaches it to a draft.
 Review and publish the draft. The updater will see it once GitHub reports that
 the release is immutable and provides the asset digest. The first Xenode Ease
-build must be installed manually to add the launcher and updater.
+build on this channel must be installed manually with its matching client and brain.
 
 ## Benchmark
 

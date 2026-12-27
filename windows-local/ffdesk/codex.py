@@ -39,8 +39,8 @@ TOOLS = [dict(type="function", name="pc", description="Works on the user's PC: c
 SKILL = dict(type="function", name="skill", description="Gives you the instructions of a skill, to read before you begin with such a task.",
              inputSchema=dict(type="object", properties=dict(name=dict(type="string")), required=["name"], additionalProperties=False))
 CONFIG = """# Written by Xenode Ease at each start. What you change here is lost.
-model = "freefall"
-model_provider = "freefall"
+model = "xenodeease"
+model_provider = "xenodeease"
 model_reasoning_effort = "none"
 model_context_window = 400000
 model_auto_compact_token_limit = 380000
@@ -68,11 +68,11 @@ enabled = false
 [features]
 {off}
 
-[model_providers.freefall]
+[model_providers.xenode-ease]
 name = "Xenode Ease"
 base_url = "http://127.0.0.1:9/v1"
 wire_api = "responses"
-env_key = "FREEFALL_BRIDGE"
+env_key = "XENODE_EASE_BRIDGE"
 request_max_retries = 0
 stream_max_retries = 0
 stream_idle_timeout_ms = 120000
@@ -144,7 +144,7 @@ class Answer(BaseHTTPRequestHandler):
         try:
             items, meters = self.server.think(json.loads(raw))
         except Exception as problem:        # its text is safe to show, and the agent has kept the real one
-            return self.reply(400, "application/json", json.dumps({"error": {"message": str(problem) if isinstance(problem, CloudError) else "no answer", "type": "invalid_request_error", "code": "freefall"}}).encode())
+            return self.reply(400, "application/json", json.dumps({"error": {"message": str(problem) if isinstance(problem, CloudError) else "no answer", "type": "invalid_request_error", "code": "xenodeease"}}).encode())
         number = "resp_" + secrets.token_hex(8)
         usage = dict(input_tokens=meters.get("input", 0), output_tokens=meters.get("output", 0), total_tokens=meters.get("input", 0) + meters.get("output", 0),
                      input_tokens_details=dict(cached_tokens=meters.get("cached", 0)), output_tokens_details=dict(reasoning_tokens=meters.get("reasoning", 0)))
@@ -167,8 +167,8 @@ class Server:
         if not file.is_file() or file.read_text("utf-8") != text:
             file.write_text(text, "utf-8")
         own = {key: value for key, value in os.environ.items() if not re.match(r"(?:OPENAI|CODEX|AZURE|ANTHROPIC)_", key, re.I)}
-        self.p = subprocess.Popen([str(exe), "app-server", "-c", f'model_providers.freefall.base_url="http://127.0.0.1:{bridge.server_port}/v1"'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(HOME), creationflags=0x08000000,
-                                  env=dict(own, CODEX_HOME=str(HOME), FREEFALL_BRIDGE=bridge.word, RUST_LOG="off", NO_PROXY="127.0.0.1,localhost"))
+        self.p = subprocess.Popen([str(exe), "app-server", "-c", f'model_providers.xenode-ease.base_url="http://127.0.0.1:{bridge.server_port}/v1"'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=str(HOME), creationflags=0x08000000,
+                                  env=dict(own, CODEX_HOME=str(HOME), XENODE_EASE_BRIDGE=bridge.word, RUST_LOG="off", NO_PROXY="127.0.0.1,localhost"))
         from .service_group import ServiceGroup
         try:
             self.group = ServiceGroup(self.p)           # it ends with Xenode Ease, also after a crash
@@ -177,7 +177,7 @@ class Server:
         self.heard, self.cv, self.n, self.answers, self.gone = heard, threading.Condition(), 0, {}, False
         self.writing = threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
-        self.call("initialize", clientInfo=dict(name="freefall", title="Xenode Ease", version="1.0"), capabilities=dict(experimentalApi=True))
+        self.call("initialize", clientInfo=dict(name="xenodeease", title="Xenode Ease", version="1.0"), capabilities=dict(experimentalApi=True))
         self.send(method="initialized")
 
     def _read(self):
@@ -322,7 +322,7 @@ class Agent:
                 pass
         if not self.thread:
             self.wear, self.size, self.used = wear, 0, time.monotonic()
-            self.thread = self.server.call("thread/start", model="freefall", modelProvider="freefall", baseInstructions=wear[2], dynamicTools=TOOLS + [SKILL] * bool(skills()), cwd=str(HOME),
+            self.thread = self.server.call("thread/start", model="xenodeease", modelProvider="xenodeease", baseInstructions=wear[2], dynamicTools=TOOLS + [SKILL] * bool(skills()), cwd=str(HOME),
                                            approvalPolicy="never", sandbox="read-only", ephemeral=True, environments=[])["thread"]["id"]
 
     def guide(self):

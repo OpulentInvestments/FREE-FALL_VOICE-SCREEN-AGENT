@@ -260,7 +260,7 @@ class Private:
             plan.tell("Go on.")
             return True
         begun, self.begun = self.begun, ("", 0.0)
-        if begun[0] and now - begun[1] < 25 and not refused(bare(text)) and bare(text) not in GO | HOLD | STOP and not re.search(r"\bfree ?fall\b", text, re.I):
+        if begun[0] and now - begun[1] < 25 and not refused(bare(text)) and bare(text) not in GO | HOLD | STOP and not re.search(r"\bxenode[ -]?ease\b", text, re.I):
             whole = f"{begun[0]} {text}"
             if spoken.begins(begun[0]) not in spoken.DIGITS or re.search(r"\d", spoken.told(whole).text):
                 text, last = whole, ""      # whatever they say now is the password, also when it sounds like a request

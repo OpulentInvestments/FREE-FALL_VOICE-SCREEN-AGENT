@@ -47,7 +47,7 @@ def languages():
 
 def vocabulary():
     from ffdrive.launcher import APPS, SITES
-    return list(dict.fromkeys(["Xenode Ease", "Freefall", *(n.title() for n in (*APPS, *SITES) if len(n) > 3), "Wikipedia", "WhatsApp"]))[:90]
+    return list(dict.fromkeys(["Xenode Ease", *(n.title() for n in (*APPS, *SITES) if len(n) > 3), "Wikipedia", "WhatsApp"]))[:90]
 
 
 class Phrase:
@@ -206,7 +206,7 @@ async def main():
     if not key:
         emit("error", text="Save your Gemini key in Models.")
         return
-    logger = logging.getLogger("freefall.live")
+    logger = logging.getLogger("xenode_ease.live")
     logger.disabled = True
     url = ("wss://generativelanguage.googleapis.com/ws/"
            "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?" + urlencode({"key": key}))

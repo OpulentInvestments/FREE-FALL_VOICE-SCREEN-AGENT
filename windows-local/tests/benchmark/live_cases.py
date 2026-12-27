@@ -1,7 +1,7 @@
-"""What is said to Freefall on real websites, and how each result is looked up.
+"""What is said to XenodeEase on real websites, and how each result is looked up.
 
 A check asks the browser (what plays, where the page is, what it says), a file or a window. It never relies on what
-Freefall says. Public pages change every day, so a case first looks at the page as a person does and then picks its words.
+XenodeEase says. Public pages change every day, so a case first looks at the page as a person does and then picks its words.
 """
 import re
 import time
@@ -124,7 +124,7 @@ def blank(w): w.facts["start"] = w.url()
 
 
 def wait(w, test, seconds):
-    """Freefall goes on meanwhile. True as soon as it is so."""
+    """XenodeEase goes on meanwhile. True as soon as it is so."""
     seen = [0.0, False]
     def ask():
         if time.monotonic() > seen[0] + .4:
@@ -189,7 +189,7 @@ MUSIC = [
         [(0, named(0, "Play the song called {} here."))]], from_page, songs),
     Live("song in other results", "name", (ADDRESS + "someone+like+you",), [
         [(0, named(1, "I want to hear {}, it is on this page."))],
-        [(0, named(0, "Hey Freefall, please play the one called {}."))],
+        [(0, named(0, "Hey XenodeEase, please play the one called {}."))],
         [(0, named(2, "Put on {} from the list here."))]], from_page, songs),
     Live("nth song", "place", (ADDRESS + "imagine+dragons",), [
         [(0, place(1, "Play the second one."))],

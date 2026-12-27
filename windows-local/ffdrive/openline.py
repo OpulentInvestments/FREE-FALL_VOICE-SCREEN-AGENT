@@ -204,7 +204,7 @@ class OpenLine(Kept):
             return self.wire, False
         self.hang_up()
         url = urlsplit(base)
-        self.wire = self.dial(url.netloc, url.path + "/responses", {"User-Agent": "Freefall/1.0", **headers}, self.timeout)
+        self.wire = self.dial(url.netloc, url.path + "/responses", {"User-Agent": "XenodeEase/1.0", **headers}, self.timeout)
         self.base, self.born = base, time.monotonic()
         return self.wire, True
 

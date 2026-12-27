@@ -15,7 +15,7 @@ BEAT = 5.0                  # seconds between two signs of life
 MISSED = 9                  # that many in a row are a hang. Counting them, a PC that slept is none
 TRIES, WITHIN = 5, 300.0    # more crashes than this in so many seconds: the next tries come slowly
 LONG = 300.0                # so many seconds apart. It never gives up: nobody else may be there to start Xenode Ease
-WAS = "FREEFALL_WAS"
+WAS = "XENODE_EASE_WAS"
 
 
 def keep(command, beat=BEAT, missed=MISSED, pause=1.0):

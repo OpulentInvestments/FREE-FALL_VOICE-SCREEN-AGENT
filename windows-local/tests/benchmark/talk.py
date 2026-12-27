@@ -1,9 +1,9 @@
-"""Talks to the real Freefall the way a person does: speech goes in where the microphone would be.
+"""Talks to the real XenodeEase the way a person does: speech goes in where the microphone would be.
 
 Everything after that is the shipped app: the listener and its Live connection, the plan, the task process,
-the real mouse and keyboard on this PC. Nothing here helps Freefall with a task or tells it an answer.
+the real mouse and keyboard on this PC. Nothing here helps XenodeEase with a task or tells it an answer.
 
-The windows that were open before are hidden from Freefall, and web pages open in a guest profile of their own,
+The windows that were open before are hidden from XenodeEase, and web pages open in a guest profile of their own,
 so no personal page, chat or account can be seen or touched. A real click or key press ends the run at once.
 """
 import array
@@ -253,7 +253,7 @@ class Place:
 
 
 class Talk:
-    """One Freefall with a voice in front of it."""
+    """One XenodeEase with a voice in front of it."""
 
     def __init__(self, place, show=print, dry=False):
         """`dry`: nothing touches the desktop and nothing is shown. Each task only reports that it is done."""
@@ -396,7 +396,7 @@ class Talk:
 
     # ---- what a person does
     def unblock(self):
-        """A window of Freefall that waits for an answer runs in here, and the script of the case stands still. Not for ever, and not
+        """A window of XenodeEase that waits for an answer runs in here, and the script of the case stands still. Not for ever, and not
         when a person is at the PC."""
         if self.person.here or time.monotonic() - self.pumped > 45:
             if window := self.app.activeModalWidget():
@@ -440,7 +440,7 @@ class Talk:
                 and "onnecting" not in ear.state and not (ear.sound and ear.active))
 
     def rest(self, seconds=60, quiet=1.2):
-        """Wait until Freefall has finished. False when it has not after `seconds`."""
+        """Wait until XenodeEase has finished. False when it has not after `seconds`."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if not self.pump(end - time.monotonic(), self.settled):

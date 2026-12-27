@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 from . import steps, uia, winutil as wu
 from .a11y import VARIANT, _vt
 
-PATH = Path(os.environ.get("FFBENCH_LOGINS") or Path(os.environ.get("LOCALAPPDATA", ".")) / "FreefallLocal" / "logins.bin")      # never in the app folder: that is public
+PATH = Path(os.environ.get("FFBENCH_LOGINS") or Path(os.environ.get("LOCALAPPDATA", ".")) / "XenodeEaseLocal" / "logins.bin")      # never in the app folder: that is public
 TICK, SLOW, PATIENCE = .3, 1.5, 10          # seconds: between two looks at a page, until a page has reacted, until a sign-in is over
 
 

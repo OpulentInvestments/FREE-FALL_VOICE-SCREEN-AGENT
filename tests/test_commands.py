@@ -1,4 +1,4 @@
-from freefall.commands import Command, LineParser, Rejected, parse_all, parse_line
+from xenode_ease.commands import Command, LineParser, Rejected, parse_all, parse_line
 
 
 def cmd(line, **kw):

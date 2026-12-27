@@ -216,7 +216,7 @@ class Hearing(Case):
         self.assertEqual(self.runs, ["Open Paint.", "Open Calculator."])
 
     def test_a_short_answer_is_not_taken_for_an_echo(self):
-        """"Do you mean Notepad?" - "Notepad." Only words heard while Freefall talks can be its own."""
+        """"Do you mean Notepad?" - "Notepad." Only words heard while XenodeEase talks can be its own."""
         def phrase(text, busy=False, ended=0.0):
             v.voice.busy, v.voice.ended = busy, ended
             v.handle(dict(event="hearing"))
@@ -230,7 +230,7 @@ class Hearing(Case):
             self.assertEqual(heard, ["Notepad."])
             phrase("Notepad.", busy=True)
             phrase("Do you mean Notepad?", ended=time.monotonic() - .3)
-            self.assertEqual(heard, ["Notepad."], "Freefall heard itself")
+            self.assertEqual(heard, ["Notepad."], "XenodeEase heard itself")
             v.voice.said.append((time.monotonic() - 1, "Done."))
             phrase("Yes, notepad.", ended=time.monotonic() - .5)
             self.assertEqual(heard[1:], ["Yes, notepad."])
@@ -267,7 +267,7 @@ class Hearing(Case):
         self.assertEqual(self.runs[1:], [("note", "Buy milk")])
         self.assertEqual(self.states(), [("app", "done"), ("note", "active")])
 
-    def test_talk_that_is_not_for_freefall_is_ignored(self):
+    def test_talk_that_is_not_for_xenode_ease_is_ignored(self):
         self.replies = ["none"] * 4
         for words in ("I told him already.", "Yeah it was fun.", "She is coming tomorrow.", "That's what I said."):
             self.say(words)
@@ -322,7 +322,7 @@ class Hearing(Case):
         self.replies = ["say The capital of Japan is Tokyo."]
         self.say("What is the capital of Japan?")
         self.assertEqual((self.spoken, self.runs), (["The capital of Japan is Tokyo."], []))
-        self.assertEqual(d.result, ("Freefall", "The capital of Japan is Tokyo."))
+        self.assertEqual(d.result, ("XenodeEase", "The capital of Japan is Tokyo."))
 
     def test_a_question_on_the_side_leaves_the_work_alone(self):
         self.replies = ["say It is Wednesday."]
@@ -438,7 +438,7 @@ class Changing(Case):
         self.assertEqual(self.runs, ["Open Paint", "Open Paint"])
 
     def test_a_task_that_stopped_by_itself_is_not_the_users_hand(self):
-        """Seen live: another window came to the front, and Freefall said "You took over"."""
+        """Seen live: another window came to the front, and XenodeEase said "You took over"."""
         self.plan()
         self.replies = ["say I could not open it."]
         self.done("stopped", "Stopped before confirming the outcome.")
@@ -879,7 +879,7 @@ class Music(Case):
         d.on_event(dict(ev="free", summary=self.AFTER, generation=d.generation))
 
     def test_an_advertisement_holds_nothing_up(self):
-        """The song is in the player. Freefall only watches until the advertisement is over."""
+        """The song is in the player. XenodeEase only watches until the advertisement is over."""
         self.waits_for_an_advertisement()
         self.assertEqual(self.states(), [("play", "active")])
         with patch.object(hands, "volume", return_value="Volume 60 percent.") as volume:

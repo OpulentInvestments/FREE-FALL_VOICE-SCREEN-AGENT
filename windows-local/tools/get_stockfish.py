@@ -1,4 +1,4 @@
-"""Fetch Stockfish 19, the strongest open chess program (GPL 3), from its own page at GitHub: 81 MB. Freefall then plays chess with it.
+"""Fetch Stockfish 19, the strongest open chess program (GPL 3), from its own page at GitHub: 81 MB. XenodeEase then plays chess with it.
 
   python tools/get_stockfish.py
 """

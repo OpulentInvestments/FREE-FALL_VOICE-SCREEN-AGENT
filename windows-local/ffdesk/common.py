@@ -2,8 +2,8 @@
 import re
 import time
 
-from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
 from PySide6.QtWidgets import QAbstractButton, QLabel, QListWidget, QPlainTextEdit
 
 from ffdrive.intent import act, named
@@ -12,14 +12,22 @@ from ffdrive.mind import agreed, bare, refused
 from xenode_paths import ROOT as ROOT
 
 
-def icon(t):
-    """The blossom, for the tray and the windows. It wears the colours that are worn."""
-    from .glass import blossom
+def icon(_theme):
+    """The Xenode Ease mark for the tray and windows."""
     pm = QPixmap(84, 84)
     pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    blossom(p, QPointF(42, 42), 74, "working", 1.0, still=True)
-    p.end()
+    painter = QPainter(pm)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor("#17243b"))
+    painter.drawRoundedRect(QRectF(3, 3, 78, 78), 17, 17)
+    for color, points in (
+        ("#eff9ff", [(20, 21), (34, 21), (64, 63), (50, 63)]),
+        ("#6fe3c2", [(50, 21), (64, 21), (34, 63), (20, 63)]),
+    ):
+        painter.setBrush(QColor(color))
+        painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
+    painter.end()
     return QIcon(pm)
 
 

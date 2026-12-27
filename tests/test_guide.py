@@ -8,10 +8,10 @@ import asyncio
 
 import pytest
 
-from freefall.brain import BrainConfig
-from freefall.brain.loop import Brain
-from freefall.brain.prompt import build_context, system_prompt
-from freefall.commands import (
+from xenode_ease.brain import BrainConfig
+from xenode_ease.brain.loop import Brain
+from xenode_ease.brain.prompt import build_context, system_prompt
+from xenode_ease.commands import (
     GUIDE_VERBS,
     MUTATING,
     NORM1000,
@@ -21,15 +21,15 @@ from freefall.commands import (
     parse_all,
     parse_line,
 )
-from freefall.clock import SessionClock
-from freefall.act.executor import ExecResult
-from freefall.act.events import HeldState
-from freefall.capture.ring import FrameRing
-from freefall.providers.fake import FakeProvider
-from freefall.safety.gate import SafetyGate
-from freefall.safety.killswitch import KillSwitch
-from freefall.server.dispatch import WireSink
-from freefall.types import Frame
+from xenode_ease.clock import SessionClock
+from xenode_ease.act.executor import ExecResult
+from xenode_ease.act.events import HeldState
+from xenode_ease.capture.ring import FrameRing
+from xenode_ease.providers.fake import FakeProvider
+from xenode_ease.safety.gate import SafetyGate
+from xenode_ease.safety.killswitch import KillSwitch
+from xenode_ease.server.dispatch import WireSink
+from xenode_ease.types import Frame
 
 from test_elements import FIELD, RESULT, SEARCH, SEND, W, H, client, payload, table
 from test_server import frame, send, until
@@ -284,7 +284,7 @@ def test_where_do_i_search_points_at_the_search_field(monkeypatch):
             'say "Then press the Search button."\npoint #2\n',
         ]
     )
-    monkeypatch.setattr("freefall.server.session.get_provider", lambda *_: planner)
+    monkeypatch.setattr("xenode_ease.server.session.get_provider", lambda *_: planner)
 
     async def run():
         async with client(mode="guide", decider="fake") as (ws, s):
@@ -381,8 +381,8 @@ def test_guide_needs_the_client_to_offer_it():
 
 
 def test_scripted_planner_may_guide():
-    from freefall.server.session import Session
-    from freefall.config import Config
+    from xenode_ease.server.session import Session
+    from xenode_ease.config import Config
 
     s = Session(Config(provider="fake", decider="local"), ws=None)
     assert s.scripted_ok("guide") and s.scripted_ok("dry-run") and not s.scripted_ok("drive")

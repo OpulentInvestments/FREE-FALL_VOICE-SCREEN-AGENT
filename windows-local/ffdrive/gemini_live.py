@@ -83,7 +83,7 @@ def run(pcm, transcribe_only=False):
     key = credential("gemini", endpoint("gemini"))
     if not key:
         raise CloudError("Save your Gemini API key in Settings → Models first.")
-    logger = logging.getLogger("freefall.gemini.live")
+    logger = logging.getLogger("xenode-ease.gemini.live")
     logger.disabled = True
     try:
         return asyncio.run(conversation(pcm, lambda uri: DirectConnect(

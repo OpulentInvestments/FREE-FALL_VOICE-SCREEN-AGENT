@@ -35,7 +35,7 @@ user32 = wu.user32
 
 SKIP_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow",
                 "Windows.UI.Core.CoreWindow", "TopLevelWindowForOverflowXamlIsland", "XamlExplorerHostIslandWindow"}
-OWN_EXES = {"python.exe", "pythonw.exe", "freefall.exe"}      # a document may be called "Xenode Ease ideas"
+OWN_EXES = {"python.exe", "pythonw.exe", "xenode-ease.exe"}      # a document may be called "Xenode Ease ideas"
 SW_MINIMIZE, SW_MAXIMIZE, SW_RESTORE = 6, 3, 9
 WM_CLOSE = 0x0010
 SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
@@ -82,7 +82,7 @@ def app_windows(ui_pid: int = 0) -> list[wu.Window]:
     """Real application windows, the one that is used first, then in Z order. Minimised ones included; never ours."""
     found = [w for w in wu.top_windows()
              if w.cls not in SKIP_CLASSES and (not ui_pid or w.pid != ui_pid) and w.exe
-             and not (w.exe in OWN_EXES and w.title.lower().startswith(("xenode ease", "freefall")))]
+             and not (w.exe in OWN_EXES and w.title.lower().startswith(("xenode ease", "xenodeease")))]
     if len(found) > 1:                          # a video that always stays on top is not in use
         front = user32.GetForegroundWindow()
         owner = front and user32.GetAncestor(front, 3)      # a dialog belongs to its window
@@ -533,7 +533,7 @@ class Op:
 
 
 LEAD = re.compile(
-    r"^(?:(?:okay|ok|fine|alright|all right|so|well|hey|hi|hello|yes|yeah|freefall|free fall|please|just|now|"
+    r"^(?:(?:okay|ok|fine|alright|all right|so|well|hey|hi|hello|yes|yeah|xenodeease|xenode ease|please|just|now|"
     r"go ahead and|can you|could you|would you|will you|can u|i want you to|i need you to|i'd like you to|"
     r"let's|lets)[\s,.!]+)+", re.I)
 TRAIL = re.compile(r"(?:[\s,]+(?:please|for me|now|right now|quickly|real quick))+$", re.I)

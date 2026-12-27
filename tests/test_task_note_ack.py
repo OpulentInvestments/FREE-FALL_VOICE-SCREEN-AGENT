@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from freefall.config import Config
-from freefall.server.session import Session
-from freefall.types import Frame
+from xenode_ease.config import Config
+from xenode_ease.server.session import Session
+from xenode_ease.types import Frame
 
 
 def app_fields(mcp):

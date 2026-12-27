@@ -1,171 +1,40 @@
 #!/usr/bin/env swift
-// Generate Freefall's macOS AppIcon.icns from the brand Drop geometry.
-// Usage: swift app/scripts/make_icon.swift [output.icns]
+// Generate the Xenode Ease macOS icon. Run from the repository root.
 import AppKit
-import CoreGraphics
-import Foundation
 
 let outPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "app/Resources/AppIcon.icns"
 
-func color(_ hex: UInt32, alpha: CGFloat = 1.0) -> CGColor {
-    CGColor(
-        colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-        components: [
-            CGFloat((hex >> 16) & 0xFF) / 255.0,
-            CGFloat((hex >> 8) & 0xFF) / 255.0,
-            CGFloat(hex & 0xFF) / 255.0,
-            alpha,
-        ]
-    )!
-}
-
 func drawIcon(size px: Int) -> NSBitmapImageRep {
-    let s = CGFloat(px)
-    let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil,
-        pixelsWide: px,
-        pixelsHigh: px,
-        bitsPerSample: 8,
-        samplesPerPixel: 4,
-        hasAlpha: true,
-        isPlanar: false,
-        colorSpaceName: .deviceRGB,
-        bytesPerRow: 0,
-        bitsPerPixel: 0
-    )!
-    rep.size = NSSize(width: s, height: s)
-
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px,
+                               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.saveGraphicsState()
-    let ctx = NSGraphicsContext(bitmapImageRep: rep)!.cgContext
-    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    let k = CGFloat(px) / 1024
+    let board = NSRect(x: 40 * k, y: 40 * k, width: 944 * k, height: 944 * k)
+    NSColor(srgbRed: 23/255, green: 36/255, blue: 59/255, alpha: 1).setFill()
+    NSBezierPath(roundedRect: board, xRadius: 210 * k, yRadius: 210 * k).fill()
 
-    // Flip to top-left origin so DropShape coordinates match SwiftUI directly.
-    ctx.translateBy(x: 0, y: s)
-    ctx.scaleBy(x: 1, y: -1)
-
-    // Standard macOS Big Sur+ icon inset (~9.7% margin, continuous-feel rounded rect).
-    let inset = s * (100.0 / 1024.0)
-    let box = CGRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
-    let radius = box.width * 0.225
-    let squircle = CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil)
-
-    // Subtle outer elevation shadow.
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.018), blur: s * 0.032, color: color(0x000000, alpha: 0.32))
-    ctx.addPath(squircle)
-    ctx.setFillColor(color(0x0E1222))
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // Clip to squircle for background + glow + rim.
-    ctx.saveGState()
-    ctx.addPath(squircle)
-    ctx.clip()
-
-    // Stratos midnight gradient background.
-    let bgGrad = CGGradient(
-        colorsSpace: cs,
-        colors: [color(0x1C233B), color(0x12172A), color(0x0B0E1A)] as CFArray,
-        locations: [0.0, 0.55, 1.0]
-    )!
-    ctx.drawLinearGradient(
-        bgGrad,
-        start: CGPoint(x: box.minX, y: box.minY),
-        end: CGPoint(x: box.maxX, y: box.maxY),
-        options: []
-    )
-
-    // Soft warm canopy ambient glow behind the Drop.
-    let glowGrad = CGGradient(
-        colorsSpace: cs,
-        colors: [color(0xFF6233, alpha: 0.34), color(0xFF6233, alpha: 0.10), color(0xFF6233, alpha: 0.0)] as CFArray,
-        locations: [0.0, 0.45, 1.0]
-    )!
-    let glowCenter = CGPoint(x: box.midX + box.width * 0.04, y: box.midY + box.height * 0.06)
-    ctx.drawRadialGradient(
-        glowGrad,
-        startCenter: glowCenter,
-        startRadius: 0,
-        endCenter: glowCenter,
-        endRadius: box.width * 0.58,
-        options: []
-    )
-
-    // Subtle crisp glass inner rim.
-    ctx.addPath(squircle)
-    ctx.setStrokeColor(color(0xFFFFFF, alpha: 0.14))
-    ctx.setLineWidth(max(1.0, s * 0.008))
-    ctx.strokePath()
-
-    // Official Freefall DropShape geometry (28x28 box: tip (3,3), tangent (18.43,7.34), circle (16,16) r=9).
-    let dropBoxSize = box.width * 0.72
-    let dropOrigin = CGPoint(
-        x: box.midX - dropBoxSize * 0.50,
-        y: box.midY - dropBoxSize * 0.50
-    )
-    let k = dropBoxSize / 28.0
-    func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        CGPoint(x: dropOrigin.x + x * k, y: dropOrigin.y + y * k)
+    func stripe(_ points: [(CGFloat, CGFloat)], color: NSColor) {
+        let path = NSBezierPath()
+        for (i, point) in points.enumerated() {
+            let p = NSPoint(x: point.0 * k, y: (1024 - point.1) * k)
+            if i == 0 { path.move(to: p) } else { path.line(to: p) }
+        }
+        path.close()
+        color.setFill()
+        path.fill()
     }
-
-    let dropPath = CGMutablePath()
-    dropPath.move(to: pt(3, 3))
-    dropPath.addLine(to: pt(18.43, 7.34))
-    let c = pt(16, 16)
-    let a0 = atan2(7.34 - 16.0, 18.43 - 16.0)
-    let a1 = atan2(18.43 - 16.0, 7.34 - 16.0)
-    dropPath.addArc(center: c, radius: 9.0 * k, startAngle: a0, endAngle: a1, clockwise: false)
-    dropPath.closeSubpath()
-
-    // Drop shadow under the Drop mark.
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -s * 0.02), blur: s * 0.045, color: color(0xFF4514, alpha: 0.42))
-    ctx.addPath(dropPath)
-    ctx.setFillColor(color(0xFF6233))
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // Canopy gradient fill on the Drop.
-    ctx.saveGState()
-    ctx.addPath(dropPath)
-    ctx.clip()
-    let dropGrad = CGGradient(
-        colorsSpace: cs,
-        colors: [color(0xFF9666), color(0xFF6233), color(0xDF4216)] as CFArray,
-        locations: [0.0, 0.52, 1.0]
-    )!
-    ctx.drawLinearGradient(
-        dropGrad,
-        start: pt(3, 3),
-        end: pt(23, 24),
-        options: []
-    )
-
-    // Signature tilted specular highlight pill (matching assets/freefall-logo-light.png).
-    ctx.saveGState()
-    let specCenter = pt(13.6, 13.8)
-    ctx.translateBy(x: specCenter.x, y: specCenter.y)
-    ctx.rotate(by: -CGFloat.pi / 4.0)
-    let specRect = CGRect(x: -4.2 * k, y: -2.4 * k, width: 8.4 * k, height: 4.8 * k)
-    ctx.setFillColor(color(0xFFFFFF, alpha: 0.34))
-    ctx.fillEllipse(in: specRect)
-    ctx.restoreGState()
-
-    ctx.restoreGState()  // unclip drop
-
-    // Subtle crisp edge around the Drop for legibility at 16px/32px.
-    ctx.addPath(dropPath)
-    ctx.setStrokeColor(color(0xFFFFFF, alpha: 0.25))
-    ctx.setLineWidth(max(0.75, s * 0.005))
-    ctx.strokePath()
-
-    ctx.restoreGState()  // unclip squircle
+    stripe([(240, 256), (412, 256), (784, 768), (612, 768)],
+           color: NSColor(srgbRed: 239/255, green: 249/255, blue: 1, alpha: 1))
+    stripe([(610, 256), (784, 256), (414, 768), (240, 768)],
+           color: NSColor(srgbRed: 111/255, green: 227/255, blue: 194/255, alpha: 1))
     NSGraphicsContext.restoreGraphicsState()
     return rep
 }
 
 let fm = FileManager.default
-let tmpDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("Freefall-\(ProcessInfo.processInfo.processIdentifier).iconset")
+let tmpDir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("XenodeEase-\(ProcessInfo.processInfo.processIdentifier).iconset")
 try? fm.removeItem(at: tmpDir)
 try fm.createDirectory(at: tmpDir, withIntermediateDirectories: true)
 
@@ -193,8 +62,8 @@ guard proc.terminationStatus == 0 else {
     exit(1)
 }
 
-// Keep a 512px preview copy only if FREEFALL_ICON_PREVIEW is set.
-if let preview = ProcessInfo.processInfo.environment["FREEFALL_ICON_PREVIEW"], !preview.isEmpty {
+// Keep a 512px preview copy only if XENODE_EASE_ICON_PREVIEW is set.
+if let preview = ProcessInfo.processInfo.environment["XENODE_EASE_ICON_PREVIEW"], !preview.isEmpty {
     try? fm.removeItem(atPath: preview)
     try fm.copyItem(at: tmpDir.appendingPathComponent("icon_512x512.png"), to: URL(fileURLWithPath: preview))
 }

@@ -8,8 +8,8 @@ import pytest
 from brain_host import as_brain_host
 from test_brain import make
 
-from freefall.brain.loop import global_shortcut, private_drive_shortcut
-from freefall.commands import parse_line
+from xenode_ease.brain.loop import global_shortcut, private_drive_shortcut
+from xenode_ease.commands import parse_line
 
 
 def press(keys):

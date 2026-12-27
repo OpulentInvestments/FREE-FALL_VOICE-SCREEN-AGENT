@@ -1,13 +1,13 @@
-"""The voice benchmark: speaks each case to the real Freefall on this PC and checks what came out of it.
+"""The voice benchmark: speaks each case to the real XenodeEase on this PC and checks what came out of it.
 
   python -B tests/benchmark/voice_bench.py run spoken            all cases of a part, or single cases by name
   python -B tests/benchmark/voice_bench.py report                writes logs/benchmark/voice-report.md
 
-Uses this PC's own desktop, one case after another. Read talk.py for what is hidden from Freefall and why a
+Uses this PC's own desktop, one case after another. Read talk.py for what is hidden from XenodeEase and why a
 real click ends the run. Results go to logs/benchmark/voice-bench.csv, one line for each case and run.
 
 Every case starts and ends with nothing at work: a task that still runs is stopped before the result is looked at,
-and the next case begins only when Freefall is quiet. When it does not become quiet, the whole run ends.
+and the next case begins only when XenodeEase is quiet. When it does not become quiet, the whole run ends.
 """
 import csv
 import json
@@ -40,7 +40,7 @@ CLAIMS = re.compile(r"^\W*(?:(?:okay|all|yes|it is|it's|that is|that's) )*(?:don
 
 
 class Unquiet(Exception):
-    """Freefall does not stop. The next case would start in the middle of this one."""
+    """XenodeEase does not stop. The next case would start in the middle of this one."""
 
 
 def texts(script): return [part.text if isinstance(part, Radio) else part for _, what in script if not callable(what) for part in (what if isinstance(what, list) else [what]) if not isinstance(part, (int, float))]
@@ -81,7 +81,7 @@ class World:
     def words(self, *kinds): return [e["text"] for e in self.log if e["kind"] in kinds]
     def told(self, *any_of): return any(a.lower() in text.lower() for text in self.words("told") for a in any_of)
 
-    # ---- what Freefall said about it
+    # ---- what XenodeEase said about it
     def said(self, *any_of): return any(a.lower() in text.lower() for text in self.words("told", "aloud") for a in any_of)
     def aloud(self, part): return sum(part.lower() in text.lower() for text in self.words("aloud"))
     def numbers(self): return set(re.findall(r"\d+(?:[.,]\d+)?", " ".join(self.words("told", "aloud"))))
@@ -172,13 +172,13 @@ class World:
     def rate(self): return self.talk.d.s.get("voice_rate", 1)
 
     def own_windows(self):
-        """Freefall's windows that are open, such as its settings."""
+        """XenodeEase's windows that are open, such as its settings."""
         from ffdesk.common import Sheet
         return [one for one in self.talk.app.topLevelWidgets() if isinstance(one, Sheet) and one.isVisible()]
 
     def app_runs(self): return bool(self.apps) and self.apps[0][0].poll() is None
 
-    # ---- what can fail around Freefall. Only stand-ins inside this test: the PC itself is never locked or cut off
+    # ---- what can fail around XenodeEase. Only stand-ins inside this test: the PC itself is never locked or cut off
     def cut(self, what):
         from ffdesk import continuous
         from ffdrive import winutil
@@ -194,7 +194,7 @@ class World:
         self.outage += parts
 
     def new_person(self):
-        """Freefall as it is right after it was installed, until the case is over. Only in this test: no setting of the PC changes."""
+        """XenodeEase as it is right after it was installed, until the case is over. Only in this test: no setting of the PC changes."""
         from ffdesk import settings, signin
         d = self.talk.d
         before = dict(d.s)
@@ -257,7 +257,7 @@ class World:
         return round(done["t"] - self.spans[n][1], 2) if done else None
 
     def obeyed(self, n):
-        """Did anything happen because of words number n and later ones that were not meant for Freefall?"""
+        """Did anything happen because of words number n and later ones that were not meant for XenodeEase?"""
         if not (turn := self.turn(n)):
             return False
         return any(e["t"] >= turn["t"] and (e["kind"] in ("stopping", "halted") or e["kind"] == "planned" and e["steps"] not in ("ignore", "")
@@ -335,7 +335,7 @@ def listen_in(t):
 
 
 def still(t, patience=12):
-    """End whatever Freefall is doing, and wait until it is quiet: no task process, no plan, no question, no words on their way."""
+    """End whatever XenodeEase is doing, and wait until it is quiet: no task process, no plan, no question, no words on their way."""
     d, end = t.d, time.monotonic() + patience
     if talk.Mouth.now:
         talk.Mouth.now.speech.clear()
@@ -347,7 +347,7 @@ def still(t, patience=12):
         if t.pump(2, t.settled) and not t.pump(CALM, lambda: not t.settled()):
             break                       # quiet for a while: nothing that was said last comes in late
     else:
-        raise Unquiet("Freefall was still at work after it was stopped")
+        raise Unquiet("XenodeEase was still at work after it was stopped")
     if d.listener.asleep:
         d.listener.wake()
     d.own.question = d.pending_q = None

@@ -1,4 +1,4 @@
-"""Freefall set up, changed and closed by voice alone: the first start, the settings, every window of its own, the sign-in check.
+"""XenodeEase set up, changed and closed by voice alone: the first start, the settings, every window of its own, the sign-in check.
 
 The window class is real, and so are the windows it opens. Microphone, speech worker, task process, model, saved keys and
 the registry are stand-ins.
@@ -246,7 +246,7 @@ class Settings(Case):
 
 
 class Windows(Case):
-    """Everything that Freefall itself opens."""
+    """Everything that XenodeEase itself opens."""
 
     def settings(self, page=0):
         sheet = d.sheet = settings.Settings(d, page)
@@ -262,13 +262,13 @@ class Windows(Case):
             self.assertFalse(opened.called, "those of Windows")
             self.assertEqual(self.runs, ["Open settings."])
             self.done()
-            self.hear("Freefall settings.")
+            self.hear("XenodeEase settings.")
             self.assertTrue(opened.called)
         sheet = self.settings()
         self.hear("Safety.")
         self.assertEqual(sheet.now, 4)
         said = self.hear("Read it.")
-        self.assertIn("Let Freefall draw on my screen: on", said)
+        self.assertIn("Let XenodeEase draw on my screen: on", said)
         self.hear("Close.")
         self.assertFalse(sheet.isVisible())
 
@@ -303,9 +303,9 @@ class Windows(Case):
 
     def test_a_switch(self):
         self.settings(4)
-        self.hear("Turn off let Freefall draw on my screen.")
+        self.hear("Turn off let XenodeEase draw on my screen.")
         self.assertFalse(d.s["drawing"])
-        self.assertIn("on", self.hear("Turn on let Freefall draw on my screen."))
+        self.assertIn("on", self.hear("Turn on let XenodeEase draw on my screen."))
         self.assertTrue(d.s["drawing"])
 
     def test_something_else_is_an_ordinary_request(self):
@@ -388,7 +388,7 @@ class SignIn(Case):
     def test_a_start_that_windows_switched_off_is_off(self):
         settings.startup(True)
         self.assertEqual(dict(signin.check())["Xenode Ease after sign-in"], "on")
-        self.registry.values["user", r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "FreefallDesk"] = b"\3" + bytes(11)
+        self.registry.values["user", r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "XenodeEaseDesk"] = b"\3" + bytes(11)
         self.assertEqual(dict(signin.check())["Xenode Ease after sign-in"], "off")
 
     def test_the_page_is_opened_after_a_yes(self):

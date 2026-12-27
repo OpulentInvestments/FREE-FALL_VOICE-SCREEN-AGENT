@@ -176,7 +176,7 @@ class Bare(unittest.TestCase):
 
     def test_a_word_that_is_called_out_again_and_again_is_that_word(self):
         for said, word in (("Stop. Stop. Stop.", "stop"), ("Stop stop stop stop!", "stop"), ("No, no, no.", "no"), ("Yes, yes, yes!", "yes"), ("Wait, wait, wait.", "wait"),
-                           ("Stop it! Stop it!", "stop it"), ("Freefall, stop, stop, stop.", "stop")):
+                           ("Stop it! Stop it!", "stop it"), ("XenodeEase, stop, stop, stop.", "stop")):
             self.assertEqual(mind.bare(said), word)
 
     def test_a_name_that_is_a_repetition_stays(self):

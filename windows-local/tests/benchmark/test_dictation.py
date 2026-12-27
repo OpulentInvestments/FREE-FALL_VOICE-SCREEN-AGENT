@@ -83,7 +83,7 @@ WRITTEN = [  # what stands before the cursor, what the ear wrote, what is added
     ("The end…", "or is it?", " Or is it?"),
     ("", "Über uns steht der Himmel.", "Über uns steht der Himmel."),
     ("x", "  spaces   between  words ", " spaces between words"),
-    ("", "Hashtag freefall is nice", "#freefall is nice"),
+    ("", "Hashtag xenode-ease is nice", "#xenode-ease is nice"),
 ]
 TYPED = [("", "open settings", "open settings"), ("", "berlin.", "berlin"), ("", "Are you coming?", "Are you coming?"), ("I am", "Late.", " Late"),
          ("", "I am late. Start without me.", "I am late. Start without me."), ("Dear", "Asha comma", " Asha,")]
@@ -772,16 +772,16 @@ if L:
             self.start()
             self.hear("Go to sleep.")
             self.assertTrue(v.asleep)
-            self.hear("Freefall, wake up.")
+            self.hear("XenodeEase, wake up.")
             self.assertFalse(self.ear.on)
 
         def test_a_command_in_between_starts_with_the_name(self):
             self.start()
-            self.tell("Freefall, open Paint.")
-            self.assertEqual(self.runs[-1], "Freefall, open Paint.")
+            self.tell("XenodeEase, open Paint.")
+            self.assertEqual(self.runs[-1], "XenodeEase, open Paint.")
             self.done()
             self.assertEqual((self.field.text, self.ear.on), ("", True))
-            self.tell("Freefall, what can I say?")
+            self.tell("XenodeEase, what can I say?")
             self.assertIn("For example", self.spoken[-1])
 
         def test_the_pill_says_so(self):
@@ -865,7 +865,7 @@ if L:
 
         def test_a_task_that_waits_can_go_on(self):
             self.start()
-            self.tell("Freefall, wait.")
+            self.tell("XenodeEase, wait.")
             p.hold = "Paused."
             self.tell("Continue.")
             self.assertEqual((self.field.text, p.hold), ("", ""))
@@ -894,7 +894,7 @@ if L:
                 told += self.spoken
             self.assertEqual((len(told), self.ear.on), (1, True))
 
-        def test_questions_of_freefall_come_first(self):
+        def test_questions_of_xenode_ease_come_first(self):
             self.start()
             got = []
             d.question("I can keep that word. Shall I?", got.append)

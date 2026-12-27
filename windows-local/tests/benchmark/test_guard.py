@@ -267,7 +267,7 @@ class WhatMayLeave(unittest.TestCase):
 
     def test_politeness_and_case_change_nothing(self):
         for text in SECRET:
-            for form in ("Freefall, " + text, text.upper(), text.rstrip(".?") + ", please."):
+            for form in ("XenodeEase, " + text, text.upper(), text.rstrip(".?") + ", please."):
                 if text.startswith(("sk-", "Paste")) and form.isupper():
                     continue
                 with self.subTest(text=form):
@@ -302,7 +302,7 @@ class WhatMayLeave(unittest.TestCase):
         self.assertIn("long", said["long"])
         for text in said.values():
             self.assertNotRegex(text, r"zebra|4821|4111|Kilo|\b(?:yes|no)\b")
-            self.assertEqual(cloud.withheld(text), "", "Freefall must be able to say its own sentence")
+            self.assertEqual(cloud.withheld(text), "", "XenodeEase must be able to say its own sentence")
         self.assertTrue(cloud.withheld(""), "nothing is not a request")
 
     def test_a_long_text_is_looked_at_quickly(self):
@@ -317,7 +317,7 @@ ADMIN = window(20, "taskmgr.exe", "Task Manager", "TaskManagerWindow")
 SHELL = window(21, "windowsterminal.exe", "PowerShell", "CASCADIA")
 VAULT = window(22, "bitwarden.exe", "Bitwarden")
 SIGN_IN = window(23, "msedge.exe", "Sign in to your account - Microsoft Edge")
-OWN = wu.Window(30, "Freefall", "Qt", 77, "pythonw.exe", (0, 0, 400, 300))
+OWN = wu.Window(30, "XenodeEase", "Qt", 77, "pythonw.exe", (0, 0, 400, 300))
 
 
 class Pretend(Screen):
@@ -508,7 +508,7 @@ class Deaf(unittest.TestCase):
                 self.assertFalse(intent.named("yes", word))
 
     def test_other_requests_with_these_words(self):
-        for text in ("How do I shut down the computer?", "Search for restart the computer", "restart the router", "Restart Freefall", "sign out of Gmail", "Turn on the Wi-Fi", "turn off airplane mode",
+        for text in ("How do I shut down the computer?", "Search for restart the computer", "restart the router", "Restart XenodeEase", "sign out of Gmail", "Turn on the Wi-Fi", "turn off airplane mode",
                      "close this window", "Shut down Notepad", "restart the video", "Turn off the lights", "lock this note", "turn off the sound", "Why does the computer restart?",
                      "write shut down the computer", "sleep", "go to sleep", "Log out of Facebook", "turn off captions", "Open the sleep settings"):
             with self.subTest(text=text):
@@ -521,7 +521,7 @@ class Deaf(unittest.TestCase):
 
 
 class Closing(unittest.TestCase):
-    def test_freefalls_own_window_in_front_protects_the_one_behind(self):
+    def test_xenode_eases_own_window_in_front_protects_the_one_behind(self):
         for text in ("Close this window", "close it", "close the current window", "close this app", "quit this"):
             with self.subTest(text=text), Pretend(OWN, NOTE1, OTHER) as screen:
                 result = run(text, own=OWN.pid, focus=3)
@@ -532,9 +532,9 @@ class Closing(unittest.TestCase):
         with Pretend(OWN, NOTE1, OTHER) as screen:
             self.assertEqual((run("close Notepad", own=OWN.pid)["status"], screen.said), ("done", [3]))
 
-    def test_a_document_that_is_called_like_freefall(self):
+    def test_a_document_that_is_called_like_xenode_ease(self):
         """It was left out, so “close this window” closed the one behind it."""
-        paper = window(7, "notepad.exe", "Freefall ideas.txt - Notepad", "Notepad")
+        paper = window(7, "notepad.exe", "XenodeEase ideas.txt - Notepad", "Notepad")
         with Pretend(paper, OTHER) as screen:
             self.assertEqual((run("Close this window", own=OWN.pid)["status"], screen.said), ("done", [7]))
 
@@ -642,7 +642,7 @@ class Keys(unittest.TestCase):
     """A key that hangs, or an elbow on the keyboard, must not end every shortcut for good."""
 
     def press(self, up_after):
-        """A key is down until Freefall lets go of it or `up_after` seconds have passed. -> what was pressed, how long it took, was it let go"""
+        """A key is down until XenodeEase lets go of it or `up_after` seconds have passed. -> what was pressed, how long it took, was it let go"""
         state, sent, clock = dict(down=True, freed=False), [], [0.0]
 
         def let_go():
@@ -683,7 +683,7 @@ class TakingOver(unittest.TestCase):
     """The person's hand on the keyboard ends a task. A key that does not exist, sent by some other program, is nobody's hand."""
 
     def test_only_an_empty_key_of_a_program_is_left_out(self):
-        from freefall.act import interrupt_win as hook
+        from xenode_ease.act import interrupt_win as hook
         wu.ignore_empty_keys()
         wu.ignore_empty_keys()          # each task asks for it
         DOWN, INJECTED = 0x100, 0x10

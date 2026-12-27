@@ -1,6 +1,6 @@
 """The versioned 100-case manifest and its independent oracles.
 
-An oracle reads only what the page or Windows recorded, never Freefall's own claim.
+An oracle reads only what the page or Windows recorded, never XenodeEase's own claim.
 It returns None on success or a short failure category.
 """
 import json

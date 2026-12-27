@@ -6,7 +6,7 @@ import re
 import threading
 import time
 import unicodedata
-from freefall.providers.base import StreamTiming
+from xenode_ease.providers.base import StreamTiming
 
 from . import bench
 from .cloud import _VALUE, Client, CloudError, coordinate_space, valued

@@ -363,7 +363,7 @@ def describe(step):
 
 STOP = {"stop", "stop now", "stop it", "stop that", "stop this", "stop everything", "stop the task", "cancel", "cancel that",
         "cancel it", "cancel this", "cancel everything", "cancel task", "cancel the task", "never mind", "nevermind", "forget it",
-        "forget that", "abort", "emergency stop", "stop right now", "stop immediately", "stop working", "halt", "freeze", "stop stop", "no stop", "stop freefall", "free fall stop"}
+        "forget that", "abort", "emergency stop", "stop right now", "stop immediately", "stop working", "halt", "freeze", "stop stop", "no stop", "stop xenodeease", "xenode ease stop"}
 HOLD = {"wait", "wait wait", "pause", "hold on", "hang on", "one second", "one moment", "one minute", "just a second", "just a moment",
         "wait a second", "wait a minute", "wait a moment", "hold it", "pause it", "pause the task"}
 GO = {"continue", "go on", "go ahead", "carry on", "keep going", "resume", "proceed", "continue please", "you can continue", "okay continue", "ok continue"}
@@ -419,8 +419,8 @@ _ENDS_IT = re.compile(r"(?:(?:ok|okay|fine|no|nah|hey|oh|please|just|now|alright
 def bare(text):
     """A phrase as compared: no punctuation, no name, no politeness. A command in another language is the English one."""
     text = " ".join(re.sub(rf"[^\w {tongues.LETTERS}]", "", tongues.plain(text).casefold().replace("’", "'").replace("'", "")).split())
-    text = re.sub(r"^(?:(?:hey|ok|okay|please|freefall|free fall)\s+)+(?=\w)", "", text)
-    text = re.sub(r"(?<=\w)(?:\s+(?:please|freefall|free fall|right now|now))+$", "", text)
+    text = re.sub(r"^(?:(?:hey|ok|okay|please|xenodeease|xenode ease)\s+)+(?=\w)", "", text)
+    text = re.sub(r"(?<=\w)(?:\s+(?:please|xenodeease|xenode ease|right now|now))+$", "", text)
     again = re.fullmatch(r"(.+?)(?: \1)+", text)       # "Stop! Stop! Stop!"
     if again and any(again[1] in words for words in (STOP, HOLD, QUIET, GO, SKIP, YES, NO)):
         return again[1]
@@ -429,7 +429,7 @@ def bare(text):
 
 # ---- commands that need no model
 
-_POLITE = re.compile(r"^(?:(?:please|i said|i say|i mean|i meant|no|can you|could you|would you|will you|just|now|so|well|okay|ok|hey|hi|freefall|free fall|and|then|also|i want you to|i need you to|go ahead and)[\s,.!]+)+", re.I)
+_POLITE = re.compile(r"^(?:(?:please|i said|i say|i mean|i meant|no|can you|could you|would you|will you|just|now|so|well|okay|ok|hey|hi|xenodeease|xenode ease|and|then|also|i want you to|i need you to|go ahead and)[\s,.!]+)+", re.I)
 _TAIL = re.compile(r"[\s,]+(?:please|for me|now|right now|thanks|thank you)[.!? ]*$", re.I)
 _QUICK = [(re.compile(pattern, re.I), kind, arg) for pattern, kind, arg in (
     (r"undo(?: that| it| this)?", "press", "ctrl+z"), (r"redo(?: that| it)?", "press", "ctrl+y"),

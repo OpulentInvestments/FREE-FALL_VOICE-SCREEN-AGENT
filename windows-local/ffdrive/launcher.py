@@ -94,7 +94,7 @@ DENY_APPS = re.compile(
     r"task scheduler|services|computer management|disk management|diskpart|credential|password|"
     r"bitlocker|uac|user account|defender|firewall|security|recovery|reset this pc|format)", re.I)
 
-_START_CACHE = Path(os.environ.get("LOCALAPPDATA", ".")) / "FreefallLocal" / "start-apps.json"
+_START_CACHE = Path(os.environ.get("LOCALAPPDATA", ".")) / "XenodeEaseLocal" / "start-apps.json"
 _start_apps: dict[str, str] | None = None
 
 

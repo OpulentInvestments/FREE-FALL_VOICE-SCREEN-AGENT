@@ -12,7 +12,7 @@ from difflib import SequenceMatcher
 from . import tongues
 
 APP_NAME = "Xenode Ease"
-FREEFALL = "Freefall"  # canonical token for existing speech rules
+XENODE_EASE = "XenodeEase"  # canonical token for existing speech rules
 PRODUCT_NAME = re.compile(r"\bxenode[ -]?ease\b", re.I)
 # Short, clear for both ears, and no everyday words. Each was read to them by two voices.
 EASY = ("Ada", "Skyle", "Luna", "Leo", "Nova", "Iris")
@@ -88,52 +88,52 @@ def call(text):
     at = 0
     while at < len(words) and letters(words[at]) in HEY:
         at += 1
-    for one in (FREEFALL, name) if name else (FREEFALL,):
-        size = len(one.split()) + (one == FREEFALL)         # the ear may write the product name as two words
+    for one in (XENODE_EASE, name) if name else (XENODE_EASE,):
+        size = len(one.split()) + (one == XENODE_EASE)         # the ear may write the product name as two words
         for many in range(size, 0, -1):
             some = words[at:at + many]
             if len(some) < many:
                 continue
             said, rest = "".join(some), " ".join(words[at + many:])
-            if at and alike(said, one) if one != FREEFALL else letters(said) in ("freefall", "xenodeease"):
+            if at and alike(said, one) if one != XENODE_EASE else letters(said) == "xenodeease":
                 return rest
-            if not at and one != FREEFALL and _key(said) == _key(one):
+            if not at and one != XENODE_EASE and _key(said) == _key(one):
                 sure = len(letters(one)) > 3 or letters(said) == letters(one)
                 if sure and (not rest or re.search(r"[,.!?:]$", some[-1]) or _VERB.match(rest) or tongues.WANTS.search(rest)):
                     return rest
             # “Hanova”, “Himayath”: it was heard as one word with the “hey”
-            if not at and one != FREEFALL and many == 1 and len(letters(one)) > 3 and (m := re.match(r"h(?:ey|ei|ai|ay|a|i|e)(.{3,})", letters(said))) and _key(m[1])[:len(_key(one))] == _key(one):
+            if not at and one != XENODE_EASE and many == 1 and len(letters(one)) > 3 and (m := re.match(r"h(?:ey|ei|ai|ay|a|i|e)(.{3,})", letters(said))) and _key(m[1])[:len(_key(one))] == _key(one):
                 return rest
     return None
 
 
 def plain(text):
     """Normalize a leading wake phrase for the existing command grammar."""
-    if (rest := call(text)) is None or letters("".join(text.split()[:3])).startswith(("freefall", "heyfreefall", "hifreefall", "okfreefall", "okayfreefall")):
+    if (rest := call(text)) is None or re.match(r"^\W*(?:(?:hey|hi|ok|okay)\W+)?xenodeease\b", text, re.I):
         return text
-    return f"{FREEFALL}, {rest}" if rest else FREEFALL
+    return f"{XENODE_EASE}, {rest}" if rest else XENODE_EASE
 
 
-def legacy(text):
+def normalize_name(text):
     """Translate the product name for existing voice command grammars."""
-    return PRODUCT_NAME.sub(FREEFALL, text)
+    return PRODUCT_NAME.sub(XENODE_EASE, text)
 
 
 def by_name(text):
     """The same for a few fixed phrases with the name at their end: “close Ada”."""
-    text = legacy(text)
-    return re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", FREEFALL, text, flags=re.I) if name else text
+    text = normalize_name(text)
+    return re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", XENODE_EASE, text, flags=re.I) if name else text
 
 
 def there(text):
     """Whether somebody calls it here. Then it counts from any distance."""
-    return bool(re.search(r"\bfree ?fall\b", legacy(text), re.I)) or bool(name) and call(text) is not None
+    return bool(re.search(r"\bxenode[ -]?ease\b", normalize_name(text), re.I)) or bool(name) and call(text) is not None
 
 
 def problem(new):
     """Why this cannot be its name, in plain words. "" when it can."""
     new = " ".join(str(new or "").split())
-    if not new or letters(new) in ("freefall", "xenodeease"):
+    if not new or letters(new) == "xenodeease":
         return ""
     heard = letters(new)
     if len(new.split()) > 2 or len(new) > 24 or re.search(rf"[^\w\s'’{tongues.LETTERS}-]|[\d_]", new):
@@ -150,17 +150,17 @@ def told():
     return f"The user calls you {name}. It is your name as well as Xenode Ease, and what is said to {name} is said to you." if name else ""
 
 
-_WISH = re.compile(r"\W*(?:(?:please|hey|hi|okay|ok|so|and|now|from now on|freefall|free fall)\W+)*(?:(?:i(?: (?:want to|would like to|will|am going to|wanna)|['’]?(?:ll|d like to|m going to))|can i|may i|could i|let me|let us|we will|i want you to be) ?(?:call(?:ed)? you|name you|called)|"
+_WISH = re.compile(r"\W*(?:(?:please|hey|hi|okay|ok|so|and|now|from now on|xenodeease|xenode ease)\W+)*(?:(?:i(?: (?:want to|would like to|will|am going to|wanna)|['’]?(?:ll|d like to|m going to))|can i|may i|could i|let me|let us|we will|i want you to be) ?(?:call(?:ed)? you|name you|called)|"
                    r"(?:change|set) your name (?:to|into)|your (?:new )?name (?:is(?: now)?|will be|should be|shall be)|you are (?:now )?called|you will be called|(?:listen|answer|respond|react) to the (?:name|word)|be called)\s+(.{2,30}?)"
                    r"(?:\W+(?:from now on|now|instead|please|always|okay|ok))*\W*", re.I)
 
 
 def wish(text):
     """The name that somebody wants to give it, "" for its own one again. None when this is no such wish."""
-    if not (m := _WISH.fullmatch(" ".join(legacy(text).split()))):
+    if not (m := _WISH.fullmatch(" ".join(normalize_name(text).split()))):
         return None
     new = re.sub(r"^(?:just|by|as|again)\s+", "", m[1].strip(" .,!?“”\"'"), flags=re.I)
-    if re.fullmatch(r"(?:freefall|free fall)(?: again)?|(?:your )?(?:own|old|real|normal|first|usual)(?: name)?(?: again)?", new, re.I):
+    if re.fullmatch(r"(?:xenodeease|xenode ease)(?: again)?|(?:your )?(?:own|old|real|normal|first|usual)(?: name)?(?: again)?", new, re.I):
         return ""
     if re.match(r"(?:a|an|the|my|when|if|later|tomorrow|back|what|not)\b", new, re.I) or re.search(r"\d", new):
         return None                     # “I will call you later”

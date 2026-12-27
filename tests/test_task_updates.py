@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from freefall.config import Config
-from freefall.live.agent import LiveAgent
-from freefall.server.session import Session
+from xenode_ease.config import Config
+from xenode_ease.live.agent import LiveAgent
+from xenode_ease.server.session import Session
 
 
 def app_fields(mcp):

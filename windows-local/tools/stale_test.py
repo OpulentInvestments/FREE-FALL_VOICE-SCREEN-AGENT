@@ -31,7 +31,7 @@ fx = subprocess.Popen([str(PYW), str(ROOT / "tools" / "fixture.pyw"), str(log)])
 while not any(e.get("ready") for e in events()):
     time.sleep(0.2)
 cx, cy, cw, ch = next(e for e in events() if e.get("ready"))["canvas"]
-w = next(x for x in wu.top_windows() if x.title == "Freefall input test fixture")
+w = next(x for x in wu.top_windows() if x.title == "XenodeEase input test fixture")
 W, H = wu.virtual_screen()[2:]
 
 

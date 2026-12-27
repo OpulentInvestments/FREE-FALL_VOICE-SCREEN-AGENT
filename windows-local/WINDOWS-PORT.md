@@ -21,7 +21,7 @@ The existing Xenode Ease Desk desktop shortcut starts the redesigned app. Ctrl+A
 
 [Light comparison](shots/integration-20261220-231214/mac-windows-light.png) · [Dark comparison](shots/integration-20261220-231214/mac-windows-dark.png) · [Windows overview](shots/integration-20261220-231214/index.png)
 
-The Mac image is the upstream popover PNG scaled to 360 logical pixels. It predates parts of the current Swift source. Windows images are Qt renders with synthetic task data. No desktop screenshots are included. Regenerate light and dark pairs with the installed Python 3.15 and `FreefallDesk.pyw --shot`. Each run creates a timestamped directory. The HTML index and reference comparisons are separate review artifacts.
+The Mac image is the upstream popover PNG scaled to 360 logical pixels. It predates parts of the current Swift source. Windows images are Qt renders with synthetic task data. No desktop screenshots are included. Regenerate light and dark pairs with the installed Python 3.15 and `XenodeEase.pyw --shot`. Each run creates a timestamped directory. The HTML index and reference comparisons are separate review artifacts.
 
 Phase | Implemented | Remaining differences and limits
 ---|---|---
@@ -49,8 +49,8 @@ All three requests used direct routing. Differences cannot be attributed to elem
 
 ## Rollback
 
-Quit Xenode Ease from the tray. In PowerShell from the Xenode Ease folder run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Restore-PrePort.ps1`. The script backs up current files, restores the Phase 1 corrected Desk, prior settings, approval and changed engine files, and keeps a local import-path fallback. It does not remove the new modules or run logs, undo browser activity or discard Notepad documents. If you enabled Windows login startup, turn it off in Settings first. The script was syntax checked, not run against the active installation. FreefallDesk.classic.pyw is the corrected pre-redesign source. FreefallDesk.before-mac-ui.pyw is the older original with the history collision.
+Quit Xenode Ease from the tray. In PowerShell from the Xenode Ease folder run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Restore-PrePort.ps1`. The script backs up current files, restores the Phase 1 corrected Desk, prior settings, approval and changed engine files, and keeps a local import-path fallback. It does not remove the new modules or run logs, undo browser activity or discard Notepad documents. If you enabled Windows login startup, turn it off in Settings first. The script was syntax checked, not run against the active installation. XenodeEaseDesk.classic.pyw is the corrected pre-redesign source. XenodeEaseDesk.before-mac-ui.pyw is the older original with the history collision.
 
 ## Cloud inference
 
-See [setup and rollback](CLOUD-SETUP.md), [providers](CLOUD-PROVIDERS.md) and [privacy](PRIVACY.md). The portable source now lives under FreefallLocal\freefall-fork\windows-local.
+See [setup and rollback](CLOUD-SETUP.md), [providers](CLOUD-PROVIDERS.md) and [privacy](PRIVACY.md). The portable source now lives under XenodeEaseLocal\xenode-ease-fork\windows-local.

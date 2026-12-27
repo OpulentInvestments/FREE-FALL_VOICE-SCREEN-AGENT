@@ -31,20 +31,20 @@ def starts():
     def entry(path):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
-                return winreg.QueryValueEx(key, "FreefallDesk")[0]
+                return winreg.QueryValueEx(key, "XenodeEaseDesk")[0]
         except FileNotFoundError:
             return None
     switched = entry(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run")
-    return entry(START_KEY) in (command(), command().replace("XenodeEase.pyw", "FreefallDesk.pyw")) and not (switched and switched[0] & 1)
+    return entry(START_KEY) == command() and not (switched and switched[0] & 1)
 
 
 def startup(on):
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, START_KEY) as key:
         if on:
-            winreg.SetValueEx(key, "FreefallDesk", 0, winreg.REG_SZ, command())
+            winreg.SetValueEx(key, "XenodeEaseDesk", 0, winreg.REG_SZ, command())
         else:
             try:
-                winreg.DeleteValue(key, "FreefallDesk")
+                winreg.DeleteValue(key, "XenodeEaseDesk")
             except FileNotFoundError:
                 pass
 

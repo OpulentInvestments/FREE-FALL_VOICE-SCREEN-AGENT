@@ -1,14 +1,14 @@
-"""Xenode Ease confirmation adapter for the upstream Freefall 0.3 brain."""
+"""Xenode Ease confirmation adapter for the Xenode Ease brain."""
 import asyncio, json, os, sys, subprocess, secrets
 from pathlib import Path
-from freefall.server.session import Session
-from freefall.cli import main
+from xenode_ease.server.session import Session
+from xenode_ease.cli import main
 
 from contextvars import ContextVar
-from freefall.server.dispatch import WireSink, stale, ELEMENT_REF_VERBS, READS_ITS_FRAME
+from xenode_ease.server.dispatch import WireSink, stale, ELEMENT_REF_VERBS, READS_ITS_FRAME
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from freefall.act.executor import ExecResult
-import freefall.providers.openai_compatible as _oc
+from xenode_ease.act.executor import ExecResult
+import xenode_ease.providers.openai_compatible as _oc
 
 # --- Smaller screenshots for the local model (image tokens dominate latency).
 # Both local models point on a 0-1000 grid (coordinate_space norm1000), so the
@@ -97,7 +97,7 @@ async def request(self,key,kind,timeout,**data):
     nonce=secrets.token_hex(24)
     command=self.cmd_id
     try:
-        env={k:v for k,v in os.environ.items() if not k.startswith("FREEFALL_")}
+        env={k:v for k,v in os.environ.items() if not k.startswith("XENODE_EASE_")}
         child=await asyncio.create_subprocess_exec(
             str(Path(os.environ["LOCALAPPDATA"])/"Programs/Python/Python315/python.exe"),
             "-I",str(Path(__file__).with_name("Approve.py")),

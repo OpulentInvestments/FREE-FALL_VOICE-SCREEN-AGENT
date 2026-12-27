@@ -11,12 +11,12 @@ from brain_host import as_brain_host
 from test_gate_bypasses import FIELD, run
 from test_hold_bypass_probes import gate, in_order, wire_check
 
-from freefall.commands import parse_line
-from freefall.config import Config
-from freefall.decide.fake import FakeDecider
-from freefall.safety.gate import SafetyGate
-from freefall.server.dispatch import WireGate
-from freefall.server.session import Session
+from xenode_ease.commands import parse_line
+from xenode_ease.config import Config
+from xenode_ease.decide.fake import FakeDecider
+from xenode_ease.safety.gate import SafetyGate
+from xenode_ease.server.dispatch import WireGate
+from xenode_ease.server.session import Session
 
 MUST_CONFIRM = [
     ("macos", "cmd+q"),

@@ -17,8 +17,8 @@ import re
 import time
 import urllib.request
 
-from freefall.decide.base import Answer
-from freefall.decide.local import LocalDecider
+from xenode_ease.decide.base import Answer
+from xenode_ease.decide.local import LocalDecider
 
 from . import winutil as wu
 

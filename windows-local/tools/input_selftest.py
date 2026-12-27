@@ -1,6 +1,6 @@
 """Drive input self-test against tools/fixture.pyw (harmless: only the fixture window receives input).
 
-Runs the same path Drive uses: freefall Executor + WindowsBackend (SendInput, tagged),
+Runs the same path Drive uses: xenode-ease Executor + WindowsBackend (SendInput, tagged),
 ffdrive.winutil.glide for visible movement, and the Esc/takeover hook. Prints PASS/FAIL per check.
 Usage (bundled python): python -I -B tools/input_selftest.py
 """
@@ -15,16 +15,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from freefall._win32 import ensure_dpi_aware  # noqa: E402
+from xenode_ease._win32 import ensure_dpi_aware  # noqa: E402
 
 ensure_dpi_aware()
-from freefall.act.backend import make_input_backend  # noqa: E402
-from freefall.act.executor import Executor  # noqa: E402
-from freefall.act.interrupt import UserInputMonitor  # noqa: E402
-from freefall.clock import SessionClock  # noqa: E402
-from freefall.safety import KillSwitch  # noqa: E402
-from freefall.types import DisplayGeometry, Frame  # noqa: E402
-from freefall.commands import Command  # noqa: E402
+from xenode_ease.act.backend import make_input_backend  # noqa: E402
+from xenode_ease.act.executor import Executor  # noqa: E402
+from xenode_ease.act.interrupt import UserInputMonitor  # noqa: E402
+from xenode_ease.clock import SessionClock  # noqa: E402
+from xenode_ease.safety import KillSwitch  # noqa: E402
+from xenode_ease.types import DisplayGeometry, Frame  # noqa: E402
+from xenode_ease.commands import Command  # noqa: E402
 
 from ffdrive import winutil as wu  # noqa: E402
 
@@ -58,7 +58,7 @@ async def main():
     cx, cy, cw, ch = info["canvas"]
     ex, ey, ew, eh = info["entry"]
     print("fixture canvas", info["canvas"], "entry", info["entry"])
-    w = next(x for x in wu.top_windows() if x.title == "Freefall input test fixture")
+    w = next(x for x in wu.top_windows() if x.title == "XenodeEase input test fixture")
     check("fixture comes to front", wu.focus(w.hwnd, 3.0))
 
     clock = SessionClock()

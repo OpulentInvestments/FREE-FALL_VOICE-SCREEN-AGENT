@@ -97,7 +97,7 @@ class Pointer(unittest.TestCase):
 
     def test_nothing_is_clicked_in_another_window(self):
         other = wu.Window(7, "Other", "fixture", 300, "other.exe", (0, 0, 900, 600))
-        for there in (other, None, wu.Window(42, "Freefall", "fixture", 99, "python.exe", (0, 0, 9, 9))):
+        for there in (other, None, wu.Window(42, "XenodeEase", "fixture", 99, "python.exe", (0, 0, 9, 9))):
             self.at = lambda x, y: there
             got = self.hands.run("point", "", **self.place)
             self.assertEqual((got["status"], self.sent), ("failed", []))
@@ -300,7 +300,7 @@ class Numbers(Case):
         self.assertEqual(self.asked, [])
 
     def several_songs(self):
-        """Freefall has asked which song is meant."""
+        """XenodeEase has asked which song is meant."""
         self.runs.clear()
         self.hear("Play Silver Lines")
         self.done("many", "I see it 3 times. Which one do you mean?", rows=[dict(control(f"Play Silver Lines {n}", 100, 40 * n), request=f"Play number {n + 3} on this page") for n in (1, 2, 3)])

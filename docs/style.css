@@ -1,15 +1,15 @@
-/* Freefall site. No web fonts, no scripts: system fonts, light and dark. */
+/* XenodeEase site. No web fonts, no scripts: system fonts, light and dark. */
 :root {
   --bg: #fbfaf8;
   --surface: #ffffff;
   --ink: #16171b;
   --muted: #5d6069;
   --line: #e7e4df;
-  --accent: #ec5a2c;
+  --accent: #08725f;
   --accent-ink: #ffffff;
   --code-bg: #16171b;
   --code-ink: #f2f1ee;
-  --mark: #fff1ea;
+  --mark: #e2faf2;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -19,17 +19,17 @@
     --ink: #eeedea;
     --muted: #a3a5ad;
     --line: #2a2c32;
-    --accent: #ff7a45;
+    --accent: #6fe3c2;
     --accent-ink: #16171b;
     --code-bg: #0b0c0e;
     --code-ink: #eeedea;
-    --mark: #2a1a13;
+    --mark: #13312d;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #111215; --surface: #17181c; --ink: #eeedea; --muted: #a3a5ad; --line: #2a2c32;
-  --accent: #ff7a45; --accent-ink: #16171b; --code-bg: #0b0c0e; --code-ink: #eeedea; --mark: #2a1a13;
+  --accent: #6fe3c2; --accent-ink: #16171b; --code-bg: #0b0c0e; --code-ink: #eeedea; --mark: #13312d;
   color-scheme: dark;
 }
 
@@ -52,13 +52,8 @@ img { max-width: 100%; height: auto; display: block; }
 /* header */
 .top { border-bottom: 1px solid var(--line); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; max-width: 1040px; }
-.brand { display: flex; align-items: center; text-decoration: none; }
-.brand img { height: 24px; width: auto; }
-.brand .dark { display: none; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .brand .light { display: none; }
-  :root:not([data-theme="light"]) .brand .dark { display: block; }
-}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; text-decoration: none; }
+.brand img { height: 28px; width: 28px; }
 nav { display: flex; gap: 20px; font-size: 15px; }
 nav a { text-decoration: none; color: var(--muted); }
 nav a:hover, nav a[aria-current="page"] { color: var(--ink); }
@@ -80,9 +75,6 @@ nav a:hover, nav a[aria-current="page"] { color: var(--ink); }
 }
 .btn:hover { filter: brightness(1.06); }
 .btn svg { width: 20px; height: 20px; }
-.stars { margin: 14px 0 0; font-size: 15px; color: var(--muted); }
-.stars a { color: var(--ink); }
-.hero-media { margin: 48px auto 0; max-width: 420px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
 
 /* page body */
 main { padding-bottom: 72px; }

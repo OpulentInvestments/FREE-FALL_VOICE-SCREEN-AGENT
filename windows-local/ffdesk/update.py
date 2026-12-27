@@ -12,14 +12,14 @@ from zipfile import ZipFile
 from xenode_paths import ROOT, VERSION
 
 REPO = "santhoshkumar-dev/freefall-windows"
-PREFIX = "xenode-ease-v"
+PREFIX = "xenode-ease-desktop-v"
 ASSET = "xenode-ease-windows.zip"
 STORE = ROOT / ".xenode-updates"
 VERSION_PATTERN = r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}"
 MAX_ZIP = 16 * 1024 * 1024
 MAX_EXPANDED = 32 * 1024 * 1024
-ROOT_FILES = {"XenodeEase.pyw", "FreefallDesk.pyw", "Start.bat", "xenode_paths.py", "xenode-version.txt"}
-RUNTIME_FILES = {"PanelBrain.py", "PanelHost.ps1", "fast.toml", "local.toml", "ui-mate.toml",
+ROOT_FILES = {"XenodeEase.pyw", "Start.bat", "xenode_paths.py", "xenode-version.txt"}
+RUNTIME_FILES = {"Approve.py", "PanelBrain.py", "PanelHost.ps1", "fast.toml", "local.toml", "ui-mate.toml",
                  "profiles.json", "voice/speak.py"}
 REQUIRED = ROOT_FILES | {"ffdesk/__init__.py", "ffdesk/main.py", "ffdesk/update.py", "ffdrive/__init__.py", "ffdrive/host.py"}
 HOSTS = {"api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}

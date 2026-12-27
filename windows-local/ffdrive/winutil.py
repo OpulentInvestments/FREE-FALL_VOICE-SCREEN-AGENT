@@ -1,7 +1,7 @@
 """Win32 helpers for Xenode Ease Drive on Windows (ctypes only, no new dependencies).
 
 Everything works in physical pixels: the process is per-monitor DPI aware v2
-(freefall._win32.ensure_dpi_aware), so window rects, monitor rects, the cursor
+(xenode_ease._win32.ensure_dpi_aware), so window rects, monitor rects, the cursor
 and SendInput share one coordinate space on any scaling and any monitor layout.
 """
 
@@ -16,7 +16,7 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
-from freefall._win32 import OUR_TAG, ensure_dpi_aware
+from xenode_ease._win32 import OUR_TAG, ensure_dpi_aware
 
 ensure_dpi_aware()
 
@@ -709,7 +709,7 @@ EMPTY_KEYS = {0x07, 0x0A, 0x0B, 0x0E, 0x0F, *range(0x3A, 0x41), 0x5E, *range(0x8
 
 def ignore_empty_keys():
     """Such a key from a program is not the person taking over. Every real key still is, and so is every key with a meaning, whoever sends it."""
-    from freefall.act import interrupt_win as hook
+    from xenode_ease.act import interrupt_win as hook
     if hasattr(hook.key_event, "all"):
         return
     every = hook.key_event

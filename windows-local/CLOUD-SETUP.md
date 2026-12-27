@@ -28,6 +28,6 @@ A model that cannot see works too, but only by the names of buttons and texts. S
 
 ## The Xenode Ease plan
 
-It is not on sale yet. It shows only with the switch `FREEFALL_PAID_PLAN=1`, as an environment variable or in a file `freefall.env` beside the program, see [freefall.env.example](freefall.env.example). A release leaves it out.
+It is not on sale yet. It shows only with the switch `XENODE_EASE_PAID_PLAN=1`, as an environment variable or in a file `xenode-ease.env` beside the program, see [xenode-ease.env.example](xenode-ease.env.example). A release leaves it out.
 
 [HANDS-FREE.md](HANDS-FREE.md) has everything you can say. [PRIVACY.md](PRIVACY.md) says what leaves the PC. [CLOUD-PROVIDERS.md](CLOUD-PROVIDERS.md) has notes on the providers.

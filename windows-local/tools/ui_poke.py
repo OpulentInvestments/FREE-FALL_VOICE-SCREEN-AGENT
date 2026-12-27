@@ -1,4 +1,4 @@
-"""Click / type into the Freefall Desk window at panel-relative positions (UI test helper).
+"""Click / type into the XenodeEase Desk window at panel-relative positions (UI test helper).
 
 Usage: python -I -B tools/ui_poke.py click X Y | type "text" | key ctrl+enter | where
 Coordinates are relative to the Desk window's top-left in physical pixels.
@@ -13,7 +13,7 @@ from ffdrive import winutil as wu  # noqa: E402
 
 def desk():
     for w in wu.top_windows():
-        if w.title == "Freefall" and w.cls.startswith("Qt"):
+        if w.title == "XenodeEase" and w.cls.startswith("Qt"):
             return w
     return None
 
@@ -21,7 +21,7 @@ def desk():
 def main(argv):
     w = desk()
     if not w:
-        print("Freefall window not visible")
+        print("XenodeEase window not visible")
         return 1
     if argv[0] == "where":
         print(w.rect)

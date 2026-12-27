@@ -1,4 +1,4 @@
-"""Submit explicitly listed local direct tasks through an already authorized Freefall window."""
+"""Submit explicitly listed local direct tasks through an already authorized XenodeEase window."""
 import sys, time, json
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -8,7 +8,7 @@ def submit(task, question=None):
     if question:
         assert question==router._CALC_QUESTION and router.parse("Calculate\nYou asked: "+question+"\nThe user answered: "+task).kind=="calculate"
     assert question or router.parse(task), "Unknown route"
-    a=next(a for a in w.top_windows() if a.title=="Freefall" and a.exe=="pythonw.exe")
+    a=next(a for a in w.top_windows() if a.title=="XenodeEase" and a.exe=="pythonw.exe")
     def guard():
         return w.user32.GetForegroundWindow()==a.hwnd and w.input_desktop().lower()=="default"
     def entries():
@@ -18,10 +18,10 @@ def submit(task, question=None):
     e=entries()
     assert (("Waiting for you" in e and question in e) if question else "Ready" in e) and any(k.startswith("Drive active") for k in e)
     old=set(Path("logs/runs").glob("*.jsonl"))
-    assert uia.perform(a,e["Ask Freefall"],"el_set",task,guard)=="ok"
+    assert uia.perform(a,e["Ask XenodeEase"],"el_set",task,guard)=="ok"
     time.sleep(.6)
     def check(e,el):
-        return e["title"]=="Ask Freefall" and uia.prop(el,30045)==task
+        return e["title"]=="Ask XenodeEase" and uia.prop(el,30045)==task
     assert uia.inspect(a,table=True,visit=check)[2]
     assert uia.perform(a,entries()["Run"],"el_press","",guard)=="ok"
     for i in range(140):

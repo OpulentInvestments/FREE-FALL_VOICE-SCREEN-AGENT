@@ -15,7 +15,7 @@ Somebody who says “my password is …” without being asked has already sent 
 
 ## Setting it up
 
-1. Copy this folder to the server, for example to `/opt/freefall-ear`.
+1. Copy this folder to the server, for example to `/opt/xenode-ease-ear`.
 2. Fetch the model and make the faster version of it (`python tools/get_languages.py` fetches it as well):
    `python smaller.py models/Indic-Transcribe-flex-mixed-Q8_0.gguf models/ear.gguf /path/to/libggml-base.so`
    The library is part of the Python package `transcribe-cpp-native`. `numpy` is needed too.

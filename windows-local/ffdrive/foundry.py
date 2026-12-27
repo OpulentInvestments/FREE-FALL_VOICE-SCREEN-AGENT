@@ -77,7 +77,7 @@ def token(path=None, anew=False):
     form = urlencode({"client_id": values["client"], "client_secret": values["secret"],
                       "scope": SCOPE, "grant_type": "client_credentials"}).encode()
     request = Request(f"https://login.microsoftonline.com/{values['tenant']}/oauth2/v2.0/token", form,
-                      {"Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Freefall/1.0"})
+                      {"Content-Type": "application/x-www-form-urlencoded", "User-Agent": "XenodeEase/1.0"})
     try:
         with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=15) as reply:
             result = json.loads(reply.read(65536))
@@ -131,7 +131,7 @@ def transcribe(pcm, *, opener=None):
             "Content-Type: audio/wav\r\n\r\n").encode() + sound.getvalue() + f"\r\n--{edge}--\r\n".encode()
     request = Request(f"{base}/deployments/{WHISPER}/audio/transcriptions?api-version={WHISPER_API}", body,
                       {"Authorization": "Bearer " + token(), "Content-Type": f"multipart/form-data; boundary={edge}",
-                       "User-Agent": "Freefall/1.0"})
+                       "User-Agent": "XenodeEase/1.0"})
     try:
         with (opener or build_opener(ProxyHandler({}), NoRedirect())).open(request, timeout=25) as reply:
             text = json.loads(reply.read(65536))["text"].strip()

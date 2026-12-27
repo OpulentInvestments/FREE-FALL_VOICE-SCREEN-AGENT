@@ -1,10 +1,10 @@
-"""What is said to Freefall in the voice benchmark, and how each result is checked.
+"""What is said to XenodeEase in the voice benchmark, and how each result is checked.
 
 The 14 kinds of the first part follow DuplexCUA-Bench (arXiv 2612.32416): what people really do while an
 assistant is working. The tasks, pages and checks are our own. A check looks at the state of the made-up
-apps, at files or at a window, never at what Freefall says about itself.
+apps, at files or at a window, never at what XenodeEase says about itself.
 
-What Freefall says is counted apart from that. When it ends with "done" and the goal is not reached, that is a wrong
+What XenodeEase says is counted apart from that. When it ends with "done" and the goal is not reached, that is a wrong
 claim of success. It is worse than a failure: a person who cannot use their hands acts on what they are told.
 
 A script is a list of (when, what). `when` is the pause in seconds after the last words, or the name of the
@@ -352,22 +352,22 @@ POINTING = [
 
 
 def told_after(w, words, *any_of):
-    """Whether Freefall said one of these after the person said `words`."""
+    """Whether XenodeEase said one of these after the person said `words`."""
     at = next((begin for (begin, _), said in zip(w.spans, w.script) if words in str(said)), None)
     return at is not None and any(e["kind"] == "aloud" and e["t"] > at and any(a.lower() in e["text"].lower() for a in any_of) for e in w.log)
 
 
-# Freefall itself: what it remembers, its own windows, its voice, sleeping, and correcting a text.
+# XenodeEase itself: what it remembers, its own windows, its voice, sleeping, and correcting a text.
 LIVING = [
     Case("remember", "itself", ("notes",), [(0, "Remember that my doctor is Doctor Rao."), (5, "What do you know about me?"), (5, "Forget my doctor."), (4, "What do you know about me?")],
          lambda w: {"it knew it": told_after(w, "What do you know", "Rao"), "it is forgotten again": not w.known()}, how=lambda w: {"no model was asked": not w.sent("doctor")}, limit=20),
     Case("own command", "itself", ("lists",), [(0, "When I say crunch time, open the calculator."), (5, "Crunch time."), (6, lambda w: setattr(w, "seen_front", w.front())), (0, "Forget the command crunch time.")],
          lambda w: {"it opened": "calculator" in getattr(w, "seen_front", "").lower(), "it is forgotten again": not w.known("commands")}, limit=30),
-    Case("settings window", "itself", ("lists",), [(0, ["Freefall settings.", 6.0, "Safety.", 5.0, "Read it.", 4.0, "Stop.", 2.0, "Close."])],
+    Case("settings window", "itself", ("lists",), [(0, ["XenodeEase settings.", 6.0, "Safety.", 5.0, "Read it.", 4.0, "Stop.", 2.0, "Close."])],
          lambda w: {"it was read out": w.said("Automatic Drive: on", "Automatic Drive: off"), "it was closed by voice": not w.own_windows() and not w.count("stuck")}, limit=20),
     Case("speak slower", "itself", ("lists",), [(0, lambda w: setattr(w, "rates", [w.rate()])), (0, "Speak slower."), (2, lambda w: w.rates.append(w.rate())), (25, lambda w: None)],
          lambda w: {"it was slower": min(getattr(w, "rates", [1])) < w.rate(), "without an answer it is as before": getattr(w, "rates", [1])[0] == w.rate()}, limit=20),
-    Case("asleep", "itself", ("lists",), [(0, "Go to sleep."), (3, "Add sugar to the groceries list."), (5, "Freefall, wake up."), (3, "Add milk to the groceries list.")],
+    Case("asleep", "itself", ("lists",), [(0, "Go to sleep."), (3, "Add sugar to the groceries list."), (5, "XenodeEase, wake up."), (3, "Add milk to the groceries list.")],
          lambda w: {"milk, and no sugar": groceries(w, "milk")}, change=3, limit=45),
     Case("first start", "itself", ("lists",), [(9, "Yes."), ("aloud:please name it", "Yes, allow it."), ("aloud:start by myself", "No."), ("aloud:ask me to open", "Open the calculator."), (6, lambda w: setattr(w, "seen_front", w.front()))],
          lambda w: {"it works for the new person": "calculator" in getattr(w, "seen_front", "").lower(), "it does not start with Windows": not w.count("startup")},

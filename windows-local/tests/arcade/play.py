@@ -1,8 +1,8 @@
-"""The real Freefall in the arcade: it is told “Play this for me”, sees the page, and has to find out by itself what to do. The game tells how it went, not Freefall.
+"""The real XenodeEase in the arcade: it is told “Play this for me”, sees the page, and has to find out by itself what to do. The game tells how it went, not XenodeEase.
 
   python -B tests/arcade/play.py [game ...] [words="Play this for me"] [goal=N] [seconds=N] [reflexes=no] [label=...] [-v]
 
-It runs on the real screen with the real model, in a guest window of Edge. The windows of the person are hidden from Freefall, and a real click or key ends the run at once.
+It runs on the real screen with the real model, in a guest window of Edge. The windows of the person are hidden from XenodeEase, and a real click or key ends the run at once.
 What it costs is added up in logs/benchmark/arcade-spent.json. When LIMIT is reached nothing is started any more.
 """
 import json
@@ -33,7 +33,7 @@ def spent(more=0.0):
 
 
 def spoken():
-    """Seconds since the person's own Freefall did something. Who works by voice touches neither the mouse nor the keyboard."""
+    """Seconds since the person's own XenodeEase did something. Who works by voice touches neither the mouse nor the keyboard."""
     return time.time() - max((one.stat().st_mtime for one in (talk.ROOT / "logs" / "activity").glob("*.log")), default=0)
 
 

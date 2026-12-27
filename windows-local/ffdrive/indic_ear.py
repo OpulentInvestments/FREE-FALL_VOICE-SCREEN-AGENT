@@ -16,7 +16,7 @@ import re
 import sys
 import unicodedata
 
-from . import launcher, tongues
+from . import called, launcher, tongues
 from .numerals import addresses, numerals
 from .qwen_ear import _FRAME, _nearly, _plain, _same, _with, alike, own_words
 
@@ -29,7 +29,7 @@ NUMBER = re.compile(r"\W*10+\W*")              # what noise is in Gujarati, Kann
 _GONE = re.compile(r"\s*\[?\bREDACTED\b\]?")
 # Said in these languages they are the same secrets: what keeps them on this PC knows the English words.
 SECRETS = [(re.compile(said), plain) for said, plain in (("கடவு ?ச்?சொல்|பாஸ் ?வ[ேொோ]ர்[டட்]+|பாஸ்வர்ட்", "password"), ("पास ?व[रऱ]्ड|పాస్\u200c?వర్డ్|ಪಾಸ್\u200c?ವರ್ಡ್|പാസ്\u200c?വേഡ്|പാസ്\u200c?വേർഡ്|পাস ?ওয়ার্ড|পাছৱৰ্ড|પાસવર્ડ|ਪਾਸਵਰਡ|پاس ?ورڈ|ପାସ ?ୱାର୍ଡ", "password"), ("ஓ ?டி ?பி|ओ ?टी ?पी|ఓ ?టీ ?పీ|ಒ ?ಟಿ ?ಪಿ|ഒ ?ടി ?പി|ও ?টি ?পি|ઓ ?ટી ?પી|ਓ ?ਟੀ ?ਪੀ|او ?ٹی ?پی|ଓ ?ଟି ?ପି", "OTP"), ("பின் ?நம்பர்", "PIN number"))]
-_FREE = re.compile(r"\b(?:free[ -]?fall|ஃப்ரீ ?ஃபால்|ப்ரீ ?ஃபால்|ஃப்ரீஃபால்|फ्री ?फॉल|फ्रीफॉल|ఫ్రీ ?ఫాల్|ಫ್ರೀ ?ಫಾಲ್|ഫ്രീ ?ഫാൾ|ফ্রি ?ফল|ફ્રી ?ફોલ|ਫ੍ਰੀ ?ਫਾਲ|فری ?فال)", re.I)
+_PRODUCT_NAME = called.PRODUCT_NAME
 
 
 # Words everybody uses. They stay as they were heard, though a name on the screen sounds the same: with a Mani among the chats “how many days” is no “how Mani days”.
@@ -184,7 +184,7 @@ class Indic:
                 latin.append(" ".join(unicodedata.normalize("NFC", self.ask(sound, "en")).split()))
             latin = " ".join(latin)
             self.latin = "" if tongues.OTHER.search(latin) or NOBODY.fullmatch(latin) else addresses(numerals(latin))
-        text = _FREE.sub("Freefall", " ".join(said))
+        text = _PRODUCT_NAME.sub("XenodeEase", " ".join(said))
         for pattern, english in SECRETS:
             text = pattern.sub(english, text)
         if (kept := tongues.secret(text)) != text:

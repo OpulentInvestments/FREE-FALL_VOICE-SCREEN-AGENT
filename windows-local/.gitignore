@@ -16,7 +16,7 @@ whisper-vulkan/
 *.msi
 *.zip
 fonts/
-freefall.env
+xenode-ease.env
 codex/
 skills/
 desk-settings.bak

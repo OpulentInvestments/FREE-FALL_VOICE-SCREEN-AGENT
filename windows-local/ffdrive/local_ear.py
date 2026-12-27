@@ -344,7 +344,7 @@ def distant(options, spoken, emit):
             kept.write_text(json.dumps({server: address}), "utf-8")
         except OSError:
             pass
-    line = sarvam_ear.Line(key, spoken, lambda: [called.APP_NAME, called.FREEFALL, *([called.name] if called.name else []), *reversed(own_words(options.get("--words", "")))]) if paid else \
+    line = sarvam_ear.Line(key, spoken, lambda: [called.APP_NAME, *([called.name] if called.name else []), *reversed(own_words(options.get("--words", "")))]) if paid else \
         far_ear.Line(server, key, known, keep)
     return far_ear.Far(line, far_ear.Near(spoken), spoken, flag(options.get("--here", "")), lambda text: emit("notice", text=text))
 

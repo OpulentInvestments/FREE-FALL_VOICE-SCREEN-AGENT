@@ -26,7 +26,7 @@ def features(pcm,noise):
 def stop_phrase(text):
     key=re.sub(r"[^\w ]","",text.casefold()).strip()
     return key in ("stop","stop now","stop it","cancel","cancel that","never mind","nevermind",
-                   "wait","freefall stop","free fall stop","stop freefall")
+                   "wait","xenodeease stop","xenode ease stop","stop xenodeease")
 
 
 def unfinished(text):

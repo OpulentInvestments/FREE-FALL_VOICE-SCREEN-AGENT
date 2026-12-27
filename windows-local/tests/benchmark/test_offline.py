@@ -56,7 +56,7 @@ class Bench(unittest.TestCase):
         self.client(lambda *a: {"status": "completed", "output": [{"type": "message", "content": [
             {"type": "output_text", "text": "ok"}]}]}, "openai").generate("gpt-6.1-terra", "s", "t")
         source = "".join((ROOT / "ffdrive" / f).read_text("utf-8") for f in ("host.py", "cloud.py", "router.py"))
-        for leftover in ("Field Lab", "Freefall Lab", "Field test", "field-test", "Test call limit"):
+        for leftover in ("Field Lab", "XenodeEase Lab", "Field test", "field-test", "Test call limit"):
             self.assertNotIn(leftover, source)
 
     # -- ledger

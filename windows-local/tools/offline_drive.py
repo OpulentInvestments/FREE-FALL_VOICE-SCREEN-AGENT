@@ -29,21 +29,21 @@ def audit(event,args):
 
 sys.addaudithook(audit)
 from PIL import Image
-from freefall.types import DisplayGeometry
-from freefall.config import load_config
-from freefall.capture.gate import encode_jpeg
-from freefall import commands
+from xenode_ease.types import DisplayGeometry
+from xenode_ease.config import load_config
+from xenode_ease.capture.gate import encode_jpeg
+from xenode_ease import commands
 from ffdrive.profiles import PROFILES
 
 win=NS(hwnd=48,pid=75,exe="explorer.exe",app="explorer",cls="CabinetWClass",title="Files",rect=(0,0,800,480))
 display=DisplayGeometry(1,0,0,800,480,1)
 backend=NS(post=forbidden)
-stub("freefall._win32",ensure_dpi_aware=lambda:None)
-stub("freefall.act.backend",make_input_backend=lambda _:backend)
-stub("freefall.act.interrupt",UserInputMonitor=lambda *a,**kw:NS(start=lambda:NS(error="",stop=lambda:None)))
-stub("freefall.capture.backends",make_backend=forbidden)
-stub("freefall.capture.displays",cursor_position=lambda:(0,0),list_displays=lambda:[display])
-stub("freefall.act.windows",WindowsBackend=type("Never",(),{}))
+stub("xenode_ease._win32",ensure_dpi_aware=lambda:None)
+stub("xenode_ease.act.backend",make_input_backend=lambda _:backend)
+stub("xenode_ease.act.interrupt",UserInputMonitor=lambda *a,**kw:NS(start=lambda:NS(error="",stop=lambda:None)))
+stub("xenode_ease.capture.backends",make_backend=forbidden)
+stub("xenode_ease.capture.displays",cursor_position=lambda:(0,0),list_displays=lambda:[display])
+stub("xenode_ease.act.windows",WindowsBackend=type("Never",(),{}))
 stub("ffdrive.winutil",user32=NS(GetForegroundWindow=lambda:win.hwnd),foreground=lambda:win,top_windows=lambda:[win],
      input_desktop=lambda:"Default",AUTH_TITLE=re.compile("password"),AI_CHAT_EXES=set(),protected_reason=lambda w:None,
      monitor_rect_for=lambda h:win.rect,window_at=lambda x,y:win,release_modifiers=lambda:None,ignore_empty_keys=lambda:None,focus=forbidden)
@@ -63,7 +63,7 @@ def emit(ev,**kw):
     if ev in ("action","verify","operation","failure","infer","confirm","log"):
         record.append((ev,kw))
 host.emit=emit
-from freefall.providers.openai_compatible import OpenAICompatibleProvider
+from xenode_ease.providers.openai_compatible import OpenAICompatibleProvider
 OpenAICompatibleProvider.stream=forbidden
 
 

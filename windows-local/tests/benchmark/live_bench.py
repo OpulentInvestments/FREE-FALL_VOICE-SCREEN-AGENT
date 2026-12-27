@@ -1,4 +1,4 @@
-"""Real tasks on real websites: spoken to the real Freefall, and looked up afterwards where the result really is.
+"""Real tasks on real websites: spoken to the real XenodeEase, and looked up afterwards where the result really is.
 
   python -B tests/benchmark/live_bench.py run music                          every wording of all cases of a part
   python -B tests/benchmark/live_bench.py run "song on the page" times=2 -v  one case, each wording twice, with everything that happens
@@ -6,7 +6,7 @@
 
 It works like voice_bench.py: speech goes in where the microphone would be, the local ear hears it, and everything
 after that is the shipped app. The pages are public ones, in a guest browser without any account. The runner opens the
-page that the person would have open, speaks, and looks. It never clicks, types or scrolls for Freefall.
+page that the person would have open, speaks, and looks. It never clicks, types or scrolls for XenodeEase.
 
 What a page showed and what was said stays in logs/benchmark/live.jsonl on this PC.
 """
@@ -44,7 +44,7 @@ class Web(bench.World):
     def visited(self): return self.place.visited()
 
     def until(self, test, seconds=6):
-        """Whether something comes true. A page may need a moment after Freefall is done."""
+        """Whether something comes true. A page may need a moment after XenodeEase is done."""
         end = time.monotonic() + seconds
         while not (ok := test()) and time.monotonic() < end:
             time.sleep(.3)

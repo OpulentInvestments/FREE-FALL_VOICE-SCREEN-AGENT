@@ -1,7 +1,7 @@
 """Xenode Ease Drive host: one task, run in View or Drive mode with real foreground input.
 
 Runs under the bundled brain interpreter:  app\\brain\\python\\python.exe -I -B ffdrive\\host.py ...
-It reuses Xenode Ease's own planner loop (freefall.brain.Brain), safety gate,
+It reuses Xenode Ease's own planner loop (xenode_ease.brain.Brain), safety gate,
 SendInput backend, Esc-twice / takeover hooks and frame ring, and adds what the
 Windows preview lacks for Drive:
 
@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from xenode_paths import ROOT  # noqa: E402
 
-from freefall._win32 import ensure_dpi_aware  # noqa: E402
+from xenode_ease._win32 import ensure_dpi_aware  # noqa: E402
 
 ensure_dpi_aware()
 
@@ -480,19 +480,19 @@ def wait_settled(killswitch=None, timeout: float = 3.0, quiet: float = 2.0, need
 
 
 async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, first_hints: list | None = None) -> dict:
-    from freefall.act.backend import make_input_backend
-    from freefall.act.executor import ExecResult, Executor
-    from freefall.brain import Brain, BrainConfig
-    from freefall.brain import prompt as P
-    from freefall.brain import loop as loopmod
-    from freefall.capture.backends import make_backend
-    from freefall.capture.capturer import Capturer
-    from freefall.capture.displays import cursor_position, list_displays
-    from freefall.capture.gate import ChangeGate
-    from freefall.capture.ring import FrameRing
-    from freefall.clock import SessionClock
-    from freefall.commands import POINTER
-    from freefall import commands
+    from xenode_ease.act.backend import make_input_backend
+    from xenode_ease.act.executor import ExecResult, Executor
+    from xenode_ease.brain import Brain, BrainConfig
+    from xenode_ease.brain import prompt as P
+    from xenode_ease.brain import loop as loopmod
+    from xenode_ease.capture.backends import make_backend
+    from xenode_ease.capture.capturer import Capturer
+    from xenode_ease.capture.displays import cursor_position, list_displays
+    from xenode_ease.capture.gate import ChangeGate
+    from xenode_ease.capture.ring import FrameRing
+    from xenode_ease.clock import SessionClock
+    from xenode_ease.commands import POINTER
+    from xenode_ease import commands
     # The bundled parser normalizes curly quotes even inside a typed string.
     clean=commands._clean
     def literal_line(line):
@@ -502,11 +502,11 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
     if not getattr(clean,"_literal",False):
         literal_line._literal=True
         commands._clean=literal_line
-    from freefall.providers import get_provider
-    from freefall.providers._http import aclose_all
-    from freefall.safety import KillSwitch, SafetyGate
-    from freefall.tasks import TaskStore
-    from freefall.telemetry import Telemetry
+    from xenode_ease.providers import get_provider
+    from xenode_ease.providers._http import aclose_all
+    from xenode_ease.safety import KillSwitch, SafetyGate
+    from xenode_ease.tasks import TaskStore
+    from xenode_ease.telemetry import Telemetry
 
     from ffdrive.verify import VisionDecider
 
@@ -542,7 +542,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
             name = "cloud-vision"
 
             async def decide(self, questions, *, text="", images=(), state=None):
-                from freefall.decide.base import Answer
+                from xenode_ease.decide.base import Answer
                 out = await self.local.decide(questions, text=text, images=images, state=state)
                 for i, q in enumerate(questions):
                     if q.name == "step_done" and images:
@@ -669,7 +669,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
             if v.action=="confirm" and v.reason=="the focused element is unknown":
                 # Streaming can assess Return before an earlier click/type reached Edge.
                 # Resolve it again in execution order, preserving the risk score and line rules.
-                from freefall.safety.gate import Verdict
+                from xenode_ease.safety.gate import Verdict
                 if (cmd.verb=="press" and list(cmd.args.get("keys",())) in (["enter"],["return"])
                         and not self.held_keys() and not self.mouse_held()
                         and v.risk is not None and v.risk<self.threshold):
@@ -728,7 +728,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
     backend.post=guarded_post
 
     def inside(frame,cmd,e):
-        from freefall.act.mapping import Mapping
+        from xenode_ease.act.mapping import Mapping
         x,y=Mapping.for_frame(frame).to_global(cmd.args["x"],cmd.args["y"])
         l,t,w,h=e["rect"]
         return l<=x<l+w and t<=y<t+h
@@ -825,8 +825,8 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
                 if any(sensitive(label) for label in labels) and (not sensitive(args.text) or
                         _re_mod.search(r"\b(?:draft|do not|don't|without|never)\b",args.text,_re_mod.I)):
                     return ExecResult(cmd,error="refused: this request does not authorize that action")
-            from freefall.commands import Command, SHOW_VERBS
-            from freefall.act.mapping import Mapping
+            from xenode_ease.commands import Command, SHOW_VERBS
+            from xenode_ease.act.mapping import Mapping
             if cmd.verb in SHOW_VERBS:
                 if not args.drawing or frame is None:
                     return ExecResult(cmd, error="drawing paused")
@@ -1052,7 +1052,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
                 except (OSError,ValueError):
                     return ExecResult(cmd,error="stale: browser document changed")
             if frame is not None and cmd.verb in POINTER and cmd.verb != "inspect":
-                from freefall.act.mapping import Mapping
+                from xenode_ease.act.mapping import Mapping
                 m = Mapping.for_frame(frame)
                 a = cmd.args
                 fx, fy = (a.get("x"), a.get("y")) if "x" in a else (a.get("x1"), a.get("y1"))
@@ -1314,7 +1314,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
     chose_target = {"v": False}  # this task clicked or opened something before typing
 
     async def gui_confirm(cmd, verdict) -> bool:
-        from freefall.safety.gate import describe_command
+        from xenode_ease.safety.gate import describe_command
         if verdict.reason=="the focused element is unknown":
             return False
         cid = os.urandom(6).hex()
@@ -1661,7 +1661,7 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
 
     # --- takeover: a mouse move pauses the agent (it re-checks the screen); a click,
     # key or wheel stops the task. Esc twice always stops (KillSwitch).
-    from freefall.act.interrupt import UserInputMonitor
+    from xenode_ease.act.interrupt import UserInputMonitor
     wu.ignore_empty_keys()
     start_t = time.monotonic()
 
@@ -1769,9 +1769,9 @@ async def run_drive(args, cfg, ctl: Control, preopened: dict | None = None, firs
 def arm_hooks(ctl: Control):
     """Esc twice and user takeover for the direct-command path (any real click,
     key or wheel from the user stops it; our own input is tagged and ignored)."""
-    from freefall.act.interrupt import UserInputMonitor
+    from xenode_ease.act.interrupt import UserInputMonitor
     wu.ignore_empty_keys()
-    from freefall.safety import KillSwitch
+    from xenode_ease.safety import KillSwitch
 
     ks = KillSwitch()
     t0 = time.monotonic()
@@ -1868,7 +1868,7 @@ def own_line():
 def standby():
     """Started ahead of time: everything is loaded, and the task comes over the pipe. Until then nothing is done. When the user begins
     to speak it looks at the window in front, and keeps that to itself until they have said what they want."""
-    from freefall.config import load_config  # noqa: F401
+    from xenode_ease.config import load_config  # noqa: F401
     from ffdrive import browser_actions, cloud, cloud_drive, consent, ground, media, mind, nowplaying, onpage, sequence, steps, window_actions  # noqa: F401
     import mss  # noqa: F401
     from PIL import Image, ImageChops, ImageDraw, ImageStat  # noqa: F401
@@ -1970,7 +1970,7 @@ def main() -> int:
     if args.benchmark_planner:
         args.no_router = True
 
-    from freefall.config import load_config
+    from xenode_ease.config import load_config
     cfg = load_config(args.config)
     if cfg.base_url("openai-compatible").rstrip("/")!="http://127.0.0.1:8080/v1":
         raise ValueError("Only the local vision service is supported")

@@ -1,4 +1,4 @@
-"""The log of what Freefall does: what is in it, what never is, and that it can be switched off.
+"""The log of what XenodeEase does: what is in it, what never is, and that it can be switched off.
 
   python -B tests/benchmark/test_journal.py
 """
@@ -38,7 +38,7 @@ class Log(unittest.TestCase):
         self.log.event(dict(ev="result", status="done", summary="A cube is there.", total_ms=4300, calls=2))
         text = self.text()
         self.assertEqual(self.kinds(), ["START", "HEARD", "LOOKS", "MODEL", "DID", "DID", "DID", "END"])
-        for part in ("Freefall · groq · some-model · ear: Tamil", "add a cube", 'Blender, window "Unsaved"', "may think: low", "1.2 s (in 7000, of it read again 5700, out 30): now: Add a cube / hover at 500,300: 3D view / press shift+a", "done after 4.3 s, 2 questions: A cube is there."):
+        for part in ("XenodeEase · groq · some-model · ear: Tamil", "add a cube", 'Blender, window "Unsaved"', "may think: low", "1.2 s (in 7000, of it read again 5700, out 30): now: Add a cube / hover at 500,300: 3D view / press shift+a", "done after 4.3 s, 2 questions: A cube is there."):
             self.assertIn(part, text)
 
     def test_what_a_long_task_did_is_noted_once(self):

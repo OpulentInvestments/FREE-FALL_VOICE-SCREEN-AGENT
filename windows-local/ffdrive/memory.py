@@ -14,7 +14,7 @@ from pathlib import Path
 from .cloud import permits_text
 from .mind import AGAIN, GO, HOLD, QUIET, SKIP, STOP, agreed, bare, nod, quick, refused
 
-FOLDER = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "FreefallLocal"
+FOLDER = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "XenodeEaseLocal"
 FILE = FOLDER / "memory.json"
 WORDS = FOLDER / "words.txt"        # one per line: the ear reads it
 MOST, MOST_LEARNED, MOST_WORDS, LONGEST = 200, 60, 60, 200

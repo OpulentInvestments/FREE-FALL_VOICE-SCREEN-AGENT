@@ -1,4 +1,4 @@
-"""How the parts of Freefall work together: who gets a phrase, steps that no model sees, questions with a clear answer,
+"""How the parts of XenodeEase work together: who gets a phrase, steps that no model sees, questions with a clear answer,
 and what happens after a failure.
 
 The window class is real. Microphone, speech worker, task process and model are stand-ins.
@@ -219,7 +219,7 @@ class Answers(Case):
         self.hear("Yes.")
         self.assertEqual((answers(), self.spoken), ([], ["Please say that again."]))
 
-    def test_questions_of_freefall_itself(self):
+    def test_questions_of_xenode_ease_itself(self):
         for answer, act, want in (("Yes.", "", [True]), ("No.", "", [False]), ("Yes.", "delete", [True]), ("Yes, delete them.", "delete", [True]), ("Stop.", "", [False])):
             got = []
             d.question("Forget everything about you. Shall I?", got.append, act)
@@ -239,7 +239,7 @@ class Repairs(Case):
 
     def test_every_stop_word_stops_also_with_right_now(self):
         for word in sorted(mind.STOP):
-            for text in (word, word + " right now", "Freefall, " + word + " please"):
+            for text in (word, word + " right now", "XenodeEase, " + word + " please"):
                 self.assertIn(mind.bare(text), mind.STOP, text)
 
     def test_sleep_words(self):
@@ -342,7 +342,7 @@ class Repairs(Case):
         self.assertIn("Asha", " ".join(self.shown))
         d.own.stop()
 
-    def test_any_window_of_freefall_closes_by_voice(self):
+    def test_any_window_of_xenode_ease_closes_by_voice(self):
         for text in ("Close.", "Cancel.", "Stop.", "Close this window."):
             closed = []
             sheet = QDialog(d)
@@ -406,7 +406,7 @@ class Repairs(Case):
             p.halt()
 
     def test_an_old_result_is_no_reason(self):
-        d.result = ("Freefall", "Your mail is open.")
+        d.result = ("XenodeEase", "Your mail is open.")
         with patch.object(d, "start_step", lambda *a, **k: None):
             self.replies = ["say I can't."]
             self.say("Press enter.")
@@ -520,12 +520,12 @@ class Trouble(Case):
         self.hear("What did you do?")
         self.assertEqual(self.spoken[-1], "Open Paint.: done.")
 
-    def test_a_sleeping_freefall_listens_on_this_pc_only(self):
+    def test_a_sleeping_xenode_ease_listens_on_this_pc_only(self):
         v.engine = v.chosen = "azure"
         self.hear("Go to sleep.")
         self.assertEqual(v.engine, "local")
         v.handle(dict(event="ready"))
-        self.hear("Freefall, wake up.")
+        self.hear("XenodeEase, wake up.")
         self.assertEqual((v.engine, v.asleep), ("azure", False))
         v.engine = v.chosen = "local"
 

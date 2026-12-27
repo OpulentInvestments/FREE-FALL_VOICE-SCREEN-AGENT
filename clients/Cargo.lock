@@ -477,10 +477,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
 
 [[package]]
-name = "freefall-client-core"
+name = "xenode-ease-client-core"
 version = "0.3.0"
 dependencies = [
- "freefall-protocol",
+ "xenode-ease-protocol",
  "getrandom",
  "serde",
  "serde_json",
@@ -488,30 +488,30 @@ dependencies = [
 ]
 
 [[package]]
-name = "freefall-gate"
+name = "xenode-ease-gate"
 version = "0.3.0"
 dependencies = [
  "fancy-regex",
- "freefall-lines",
- "freefall-pycompat",
+ "xenode-ease-lines",
+ "xenode-ease-pycompat",
  "regex",
  "serde",
  "serde_json",
 ]
 
 [[package]]
-name = "freefall-lines"
+name = "xenode-ease-lines"
 version = "0.3.0"
 dependencies = [
- "freefall-pycompat",
+ "xenode-ease-pycompat",
  "serde_json",
 ]
 
 [[package]]
-name = "freefall-linux"
+name = "xenode-ease-linux"
 version = "0.3.0"
 dependencies = [
- "freefall-client-core",
+ "xenode-ease-client-core",
  "jpeg-encoder",
  "pipewire",
  "serde",
@@ -521,7 +521,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "freefall-protocol"
+name = "xenode-ease-protocol"
 version = "0.3.0"
 dependencies = [
  "serde",
@@ -529,17 +529,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "freefall-pycompat"
+name = "xenode-ease-pycompat"
 version = "0.3.0"
 dependencies = [
  "fancy-regex",
 ]
 
 [[package]]
-name = "freefall-windows"
+name = "xenode-ease-windows"
 version = "0.3.0"
 dependencies = [
- "freefall-client-core",
+ "xenode-ease-client-core",
  "windows",
 ]
 

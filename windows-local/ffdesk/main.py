@@ -40,10 +40,10 @@ class Guard(QObject):
 
 def main():
     ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p
-    ctypes.windll.kernel32.CreateMutexW(None,False,"FreefallDeskSingleton")
+    ctypes.windll.kernel32.CreateMutexW(None,False,"XenodeEaseDeskSingleton")
     running = ctypes.windll.kernel32.GetLastError()==183
     ctypes.windll.kernel32.CreateEventW.restype = ctypes.c_void_p
-    knock = ctypes.c_void_p(ctypes.windll.kernel32.CreateEventW(None,False,False,"FreefallDeskShow"))
+    knock = ctypes.c_void_p(ctypes.windll.kernel32.CreateEventW(None,False,False,"XenodeEaseDeskShow"))
     if running:
         ctypes.windll.kernel32.SetEvent(knock)      # the one that runs shows itself: nobody has to close a message
         return 0

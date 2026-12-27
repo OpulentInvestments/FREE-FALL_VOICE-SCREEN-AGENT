@@ -20,7 +20,7 @@ OPEN = continuous.Continuous.open       # the tests of the listener replace it
 
 
 class Ways(unittest.TestCase):
-    """In which language Freefall writes is a setting, and no fact about somebody."""
+    """In which language XenodeEase writes is a setting, and no fact about somebody."""
 
     def test_one_sentence_changes_nothing_for_good(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(memory, "FILE", Path(folder) / "memory.json"):
@@ -176,7 +176,7 @@ class Facts(Case):
         self.assertIn("internet", self.spoken[-1], "the first time it says where it goes")
         self.hear("Please remember that I'm allergic to nuts.")
         self.assertEqual(self.spoken[-1], "Okay: you're allergic to nuts.")
-        self.hear("Freefall, remember my sister is Asha.")
+        self.hear("XenodeEase, remember my sister is Asha.")
         self.assertEqual(memory.load()["facts"], ["my doctor is Dr. Rao", "I'm allergic to nuts", "my sister is Asha"])
         self.assertEqual((self.asked, self.runs), ([], []))
 
@@ -358,7 +358,7 @@ class Commands(Case):
         self.assertIn("send my report to Asha", self.asked[0])
         self.assertEqual(len(self.runs), 1)
 
-    def test_it_reaches_freefalls_own_words_too(self):
+    def test_it_reaches_xenode_eases_own_words_too(self):
         self.hear("When I say good night, go to sleep.")
         self.hear("Good night.")
         self.assertTrue(v.asleep)

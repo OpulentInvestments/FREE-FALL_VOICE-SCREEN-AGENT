@@ -8,13 +8,13 @@ import json
 import httpx
 import pytest
 
-from freefall.brain import RunResult
-from freefall.config import Config
-from freefall.providers import _http, get_provider
-from freefall.providers.base import Message, ProviderError
-from freefall.redact import error_text
-from freefall.server.session import failure_message
-from freefall.types import Frame
+from xenode_ease.brain import RunResult
+from xenode_ease.config import Config
+from xenode_ease.providers import _http, get_provider
+from xenode_ease.providers.base import Message, ProviderError
+from xenode_ease.redact import error_text
+from xenode_ease.server.session import failure_message
+from xenode_ease.types import Frame
 
 import test_brain
 

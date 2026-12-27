@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from freefall._win32 import ensure_dpi_aware
+from xenode_ease._win32 import ensure_dpi_aware
 ensure_dpi_aware()
 import mss
 import mss.tools

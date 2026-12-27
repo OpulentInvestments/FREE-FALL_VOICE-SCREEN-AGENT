@@ -1,4 +1,4 @@
-"""What somebody says when Freefall has asked for a password or a code stays on this PC: neither the AI nor the log gets it. All of these are made up.
+"""What somebody says when XenodeEase has asked for a password or a code stays on this PC: neither the AI nor the log gets it. All of these are made up.
 
   python -B tests/benchmark/test_secrets.py
 """

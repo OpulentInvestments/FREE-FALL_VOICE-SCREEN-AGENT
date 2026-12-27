@@ -89,7 +89,7 @@ def setup(cache,download):
     for port in (8080,8178,8765):
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1",port))==0:
-                raise RuntimeError("Freefall or another local service is running. Quit Freefall first.")
+                raise RuntimeError("XenodeEase or another local service is running. Quit XenodeEase first.")
     if sp.run(["tasklist.exe","/FI","IMAGENAME eq llama-server.exe","/FO","CSV","/NH"],
               capture_output=True,check=True).stdout.lower().find(b"llama-server.exe")>=0:
         raise RuntimeError("A vision model is already running.")
@@ -101,7 +101,7 @@ def setup(cache,download):
     if not probe(MATE):
         raise RuntimeError("Visual, history, verifier or text gate failed. Preferred model unchanged.")
     if (settings.read_bytes() if settings.exists() else b"{}")!=before:
-        raise RuntimeError("Settings changed during the probe. Retry with Freefall closed.")
+        raise RuntimeError("Settings changed during the probe. Retry with XenodeEase closed.")
     cfg=json.loads(before.decode("utf-8-sig"))
     updated=migrate(cfg,True)
     if updated!=cfg:
@@ -112,7 +112,7 @@ def setup(cache,download):
         temp=settings.with_suffix(".migrating")
         temp.write_text(json.dumps(updated,indent=1),encoding="utf8")
         if settings.exists() and settings.read_bytes()!=before:
-            raise RuntimeError("Settings changed during validation. Retry with Freefall closed.")
+            raise RuntimeError("Settings changed during validation. Retry with XenodeEase closed.")
         temp.replace(settings)
     marker=ROOT/"models"/"ui-mate-validated.json"
     pending=marker.with_suffix(".tmp")

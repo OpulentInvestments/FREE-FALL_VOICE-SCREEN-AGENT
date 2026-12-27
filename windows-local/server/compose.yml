@@ -1,10 +1,10 @@
 # The ear of Xenode Ease behind Traefik, on a server that Coolify has set up. Beside this file: .env (see README.md), models/ and keys/
-name: freefall-ear
+name: xenode-ease-ear
 services:
   ear:
     build: .
-    image: freefall-ear
-    container_name: freefall-ear
+    image: xenode-ease-ear
+    container_name: xenode-ease-ear
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -26,16 +26,16 @@ services:
     labels:
       traefik.enable: "true"
       traefik.docker.network: coolify
-      traefik.http.routers.freefall-ear.entrypoints: https
-      traefik.http.routers.freefall-ear.rule: Host(`${EAR_NAME}`)
-      traefik.http.routers.freefall-ear.service: freefall-ear
-      traefik.http.routers.freefall-ear.tls: "true"
-      traefik.http.routers.freefall-ear.tls.certresolver: letsencrypt
-      traefik.http.services.freefall-ear.loadbalancer.server.port: "8090"
-      traefik.http.routers.freefall-ear-http.entrypoints: http
-      traefik.http.routers.freefall-ear-http.rule: Host(`${EAR_NAME}`)
-      traefik.http.routers.freefall-ear-http.middlewares: freefall-ear-https
-      traefik.http.middlewares.freefall-ear-https.redirectscheme.scheme: https
+      traefik.http.routers.xenode-ease-ear.entrypoints: https
+      traefik.http.routers.xenode-ease-ear.rule: Host(`${EAR_NAME}`)
+      traefik.http.routers.xenode-ease-ear.service: xenode-ease-ear
+      traefik.http.routers.xenode-ease-ear.tls: "true"
+      traefik.http.routers.xenode-ease-ear.tls.certresolver: letsencrypt
+      traefik.http.services.xenode-ease-ear.loadbalancer.server.port: "8090"
+      traefik.http.routers.xenode-ease-ear-http.entrypoints: http
+      traefik.http.routers.xenode-ease-ear-http.rule: Host(`${EAR_NAME}`)
+      traefik.http.routers.xenode-ease-ear-http.middlewares: xenode-ease-ear-https
+      traefik.http.middlewares.xenode-ease-ear-https.redirectscheme.scheme: https
 networks:
   coolify:
     external: true

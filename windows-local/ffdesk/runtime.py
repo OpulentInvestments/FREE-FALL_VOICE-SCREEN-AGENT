@@ -402,7 +402,7 @@ class Runtime(QWidget):
 
     @staticmethod
     def host_env():
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("FREEFALL_",))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("XENODE_EASE_",))}
         env["NO_PROXY"] = "127.0.0.1,localhost"
         return env
 

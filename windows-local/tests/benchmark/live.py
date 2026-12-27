@@ -1,7 +1,7 @@
 """Real websites for the tests: a guest Edge of its own, and a second look at what is really on its pages.
 
-Freefall works as always, with the mouse, the keyboard and what Windows tells about the controls. The tests ask the
-browser itself what happened (its debugging port, open on this PC only), so a check never relies on what Freefall says.
+XenodeEase works as always, with the mouse, the keyboard and what Windows tells about the controls. The tests ask the
+browser itself what happened (its debugging port, open on this PC only), so a check never relies on what XenodeEase says.
 Nothing here clicks, types or scrolls: it only looks.
 """
 import json

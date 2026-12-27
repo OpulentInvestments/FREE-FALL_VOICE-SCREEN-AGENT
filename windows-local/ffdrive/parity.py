@@ -6,8 +6,8 @@ import time
 import threading
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
-from freefall.capture.gate import downscale
-from freefall.elements import ElementStore
+from xenode_ease.capture.gate import downscale
+from xenode_ease.elements import ElementStore
 from . import winutil as wu, uia
 
 
@@ -320,7 +320,7 @@ class Tables(ElementStore):
 
 def enable_layout(backend):
     """Translate printable chord keys for the active thread. Unicode text stays native."""
-    from freefall.act import windows as native
+    from xenode_ease.act import windows as native
     u=wu.user32
     u.GetKeyboardLayout.restype=c.c_void_p
     u.VkKeyScanExW.argtypes=[c.c_wchar,c.c_void_p]

@@ -1,4 +1,4 @@
-"""All listeners together: sign-in, dictation, numbers, settings and memory in one Freefall, while a task runs, waits or asks.
+"""All listeners together: sign-in, dictation, numbers, settings and memory in one XenodeEase, while a task runs, waits or asks.
 
 The window class and every listener are real. The desktop, the page, the task process and the model are stand-ins.
 
@@ -261,7 +261,7 @@ class Answers(Case):
         self.buttons("Close", "Open")
         self.go("Start dictation.")
         self.done()
-        self.go("Freefall, show numbers.", "Two.")
+        self.go("XenodeEase, show numbers.", "Two.")
         self.assertEqual(self.clicked(), ("click", "Open"))
         self.done()
         self.go("Two.")

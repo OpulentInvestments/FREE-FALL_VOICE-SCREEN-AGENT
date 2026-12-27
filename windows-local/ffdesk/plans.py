@@ -1,6 +1,6 @@
 """Who thinks for Xenode Ease: the paid plan, a key of the user's own, or a model on this PC. Only what is behind it, without windows: brain.py shows it.
 
-The paid plan is not on sale yet. It shows only with the switch FREEFALL_PAID_PLAN=1, see `flag`, so a build without it has just the other two.
+The paid plan is not on sale yet. It shows only with the switch XENODE_EASE_PAID_PLAN=1, see `flag`, so a build without it has just the other two.
 """
 import json
 import os
@@ -12,7 +12,7 @@ from urllib.request import ProxyHandler, build_opener
 from ffdrive.cloud import PROVIDERS, RECOMMENDED, CloudError, at_home, credential, endpoint, valid_model
 
 from xenode_paths import ROOT
-FLAGS = ROOT / "freefall.env"           # never part of the source, see freefall.env.example
+FLAGS = ROOT / "xenode-ease.env"           # never part of the source, see xenode-ease.env.example
 PLANS = ("paid", "key", "local")
 BEHIND = "foundry"                      # what the paid plan runs on
 FIRST = ("openai", "anthropic", "gemini", "openrouter", "xai", "mistral", "deepseek", "groq", "azure")      # what most people have
@@ -20,7 +20,7 @@ HOMES = (("Ollama", 11434), ("LM Studio", 1234), ("llama.cpp", 8080), ("Jan", 13
 
 
 def flag(name):
-    """A switch for whoever builds or tests Xenode Ease: from the environment, or a line NAME=1 in freefall.env beside the program."""
+    """A switch for whoever builds or tests Xenode Ease: from the environment, or a line NAME=1 in xenode-ease.env beside the program."""
     value = os.environ.get(name)
     if value is None:
         try:
@@ -32,7 +32,7 @@ def flag(name):
 
 
 def paid():
-    return flag("FREEFALL_PAID_PLAN")
+    return flag("XENODE_EASE_PAID_PLAN")
 
 
 def offered():

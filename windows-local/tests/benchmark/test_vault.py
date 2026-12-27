@@ -650,7 +650,7 @@ if H:
         def kept(self, key=b""): return vault.load(self.path, key)
 
         def talk(self, *phrases):
-            """Say these, one after the other, each when Freefall waits for it. -> what it said to the last one"""
+            """Say these, one after the other, each when XenodeEase waits for it. -> what it said to the last one"""
             for text in phrases:
                 self.spoken.clear()
                 self.hear(text)
@@ -821,7 +821,7 @@ if H:
             self.assertEqual(len(self.asked), 1, "afterwards everything is as before")
 
         def test_only_whole_phrases_start_it(self):
-            for text, want in (("Log me in.", "login"), ("Freefall, please sign me in.", "login"), ("Save this login.", "save"), ("Make a new password.", "make"), ("Make a new account password.", "make"),
+            for text, want in (("Log me in.", "login"), ("XenodeEase, please sign me in.", "login"), ("Save this login.", "save"), ("Make a new password.", "make"), ("Make a new account password.", "make"),
                                ("Change my password here.", "change"), ("Export my logins.", "export"), ("Lock my logins.", "lock"), ("Read in the code.", "code"),
                                ("Delete my login for example dot com.", "delete"), ("Log me in to the discussion about cats", None), ("Click sign in.", None), ("Change my mind.", None),
                                ("Check my sign-in.", None), ("Open the log.", None), ("Save the file.", None)):
