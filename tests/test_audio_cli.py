@@ -401,6 +401,51 @@ def test_deepseek_stt_mocked(monkeypatch):
     assert b'name="file"' in seen[0].content and b"RIFF" in seen[0].content
 
 
+@pytest.mark.parametrize(
+    ("base", "expected"),
+    [
+        ("", "/v1/tools/asr"),
+        ("/v1", "/v1/tools/asr"),
+        ("/v1/", "/v1/tools/asr"),
+        ("/gateway/v1", "/gateway/v1/tools/asr"),
+        ("/gateway/v10", "/gateway/v10/v1/tools/asr"),
+        ("/gateway/myv1", "/gateway/myv1/v1/tools/asr"),
+        ("/v1/proxy", "/v1/proxy/v1/tools/asr"),
+        ("/proxy/v1/?lang=zh&team=a%2Fb", "/proxy/v1/tools/asr?lang=zh&team=a%2Fb"),
+        ("/proxy?prefix=/demo/", "/proxy/v1/tools/asr?prefix=/demo/"),
+    ],
+)
+def test_deepseek_speech_route_preserves_the_configured_base(monkeypatch, base, expected):
+    import httpx
+
+    from freefall.audio import stt
+    from freefall.cli import serve_notes
+    from freefall.config import Config
+
+    origin = "https://speech.example.org"
+    monkeypatch.setenv("FREEFALL_DEEPSEEK_BASE_URL", origin + base)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "fixture")
+    cfg = Config(provider="deepseek:deepseek-flash", key_envs={"deepseek": ["DEEPSEEK_API_KEY"]})
+    serve_notes(cfg)
+    assert cfg.stt == "deepseek:asr"
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"text": "open calendar"})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            monkeypatch.setattr(stt, "client", lambda _: client)
+            return await stt.make_stt(cfg.stt, cfg).transcribe(tone(0.1), RATE)
+
+    assert asyncio.run(run()) == "open calendar"
+    (request,) = requests
+    assert str(request.url) == origin + expected
+    assert request.method == "POST" and request.headers["authorization"] == "Bearer fixture"
+    assert b"RIFF" in request.content
+
+
 def test_deepseek_stt_refuses_audio_over_its_cap_before_sending(monkeypatch):
     from unittest.mock import patch
 

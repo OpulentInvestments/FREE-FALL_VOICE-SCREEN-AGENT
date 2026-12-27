@@ -27,6 +27,7 @@ import re
 import time
 import wave
 from typing import Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -418,9 +419,13 @@ class DeepSeekTranscription:
         # error after leaving the Mac. (Push to talk can run past 2 minutes.)
         if (seconds := pcm_seconds(pcm, rate)) > self.MAX_SECONDS:
             raise AudioTooLong("DeepSeek", seconds, self.MAX_SECONDS)
+        # The planner accepts both the service root and a versioned API base.
+        base = urlsplit(self.base_url)
+        prefix = base.path.rstrip("/").removesuffix("/v1")
+        endpoint = base._replace(path=f"{prefix}/v1/tools/asr").geturl()
         t0 = time.perf_counter()
         resp = await client(self.base_url).post(
-            f"{self.base_url}/v1/tools/asr",
+            endpoint,
             headers={"authorization": f"Bearer {self._key}"},
             files={"file": ("audio.wav", pcm_to_wav(pcm, rate), "audio/wav")},
             timeout=httpx.Timeout(30.0),

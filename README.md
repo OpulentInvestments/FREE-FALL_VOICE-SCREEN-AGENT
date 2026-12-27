@@ -450,6 +450,8 @@ With `run --voice-file`, the decision model checks whether you were addressing F
 
 Speech-to-text (`--stt`) for push to talk: `openai:gpt-4o-mini-transcribe` by default, `deepseek:asr`, `gemini:<model>`, or on this computer, with no key (table below). `freefall serve` and the app use `deepseek:asr` by themselves when DeepSeek is the model and no OpenAI key is set.
 
+For DeepSeek speech, `FREEFALL_DEEPSEEK_BASE_URL` can end at the service root or at `/v1`. Both forms send the recording once to `/v1/tools/asr` under the configured gateway prefix.
+
 | Model | Download | Notes |
 |---|---|---|
 | `parakeet:v3` | 670 MB | recommended, 25 European languages |
