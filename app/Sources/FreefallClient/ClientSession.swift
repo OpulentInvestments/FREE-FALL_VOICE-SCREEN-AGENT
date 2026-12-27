@@ -1181,7 +1181,9 @@ public final class ClientSession {
         // Its bundle id under the same rule, and only while keys go to it:
         // the safety gate lets Return in a text area run only in a short list
         // of editor apps it names.
-        let keysPID = executor.targetPID(at: nil)
+        // Never waits for a Background launch: this runs on the main thread
+        // that updates the running app list (Executor.targetPID).
+        let keysPID = executor.targetPID(at: nil, waitForLaunch: false)
         s.frontmost_bundle = Self.reportedBundle(
             Self.reportedFrontmost(name: front?.bundleIdentifier, pid: front?.processIdentifier,
                                    hasTarget: config.isPrivate, targetPID: targetPID),
