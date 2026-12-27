@@ -58,7 +58,9 @@ pub fn update(run: &mut Run<'_>, to: &Dict, from: &Value) -> Do<()> {
 }
 
 fn name_all(to: &Dict, named: Vec<(Rc<str>, Value)>) -> Do<()> {
-    named.into_iter().try_for_each(|(key, value)| to.put((&*key).into(), value))
+    named
+        .into_iter()
+        .try_for_each(|(key, value)| to.put((&*key).into(), value))
 }
 
 /// `dict(…)`, `OrderedDict(…)`, `defaultdict(make, …)`, `Counter(…)`
@@ -67,7 +69,11 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
         Kind::Counter => Extra::Counter,
         Kind::OrderedDict => Extra::Ordered,
         Kind::DefaultDict => {
-            let make = if args.plain.is_empty() { Value::None } else { args.plain.remove(0) };
+            let make = if args.plain.is_empty() {
+                Value::None
+            } else {
+                args.plain.remove(0)
+            };
             if !make.is_none() && !run.callable(&make) {
                 return Err(Stop::kind("first argument must be callable or None"));
             }
@@ -85,7 +91,11 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
         }
         count_more(run, &new, args)?;
     } else {
-        let short = if kind == Kind::OrderedDict { "update" } else { "dict" };
+        let short = if kind == Kind::OrderedDict {
+            "update"
+        } else {
+            "dict"
+        };
         takes::count(short, args.plain.len(), 0, 1)?;
         if let Some(from) = args.plain.first() {
             update(run, &new, from)?;
@@ -199,7 +209,10 @@ pub fn count_into(run: &mut Run<'_>, how: Op, a: &Dict, b: &Value) -> Do<bool> {
     }
     let Value::Dict(b) = b else {
         if how == Op::And {
-            return Err(Stop::kind(format!("'{}' object is not subscriptable", b.kind())));
+            return Err(Stop::kind(format!(
+                "'{}' object is not subscriptable",
+                b.kind()
+            )));
         }
         return Err(crate::parts::no_part(b, "items"));
     };
@@ -239,7 +252,10 @@ fn most_common(run: &mut Run<'_>, this: &Value, args: Args) -> Do<Value> {
     let takes = crate::calls::Takes::new("Counter.most_common", "self, n=None");
     let n = takes.bind(args)?.remove(0);
     let pairs = dict(this)?.pairs();
-    let mut all: Vec<Value> = pairs.into_iter().map(|(k, v)| Value::tuple(vec![k, v])).collect();
+    let mut all: Vec<Value> = pairs
+        .into_iter()
+        .map(|(k, v)| Value::tuple(vec![k, v]))
+        .collect();
     let by = Value::Native(Rc::new(crate::value::Native::Plain {
         name: "itemgetter",
         kind: Kind::Builtin,
@@ -247,9 +263,8 @@ fn most_common(run: &mut Run<'_>, this: &Value, args: Args) -> Do<Value> {
     }));
     lists::sort(run, &mut all, Some(&by), true)?;
     if !n.is_none() {
-        let n = takes::index(&n).map_err(|_| {
-            crate::compare::unordered(">=", &n, &Value::Int(0))
-        })?;
+        let n =
+            takes::index(&n).map_err(|_| crate::compare::unordered(">=", &n, &Value::Int(0)))?;
         all.truncate(usize::try_from(n).unwrap_or(0));
     }
     Ok(Value::list(all))
@@ -271,7 +286,10 @@ fn elements(run: &mut Run<'_>, this: &Value, args: Args) -> Do<Value> {
 
 fn view(name: &'static str, what: Kind, this: &Value, args: &Args) -> Do<Value> {
     takes::nothing(name, args)?;
-    Ok(Value::View(Rc::new(View { what, dict: dict(this)?.clone() })))
+    Ok(Value::View(Rc::new(View {
+        what,
+        dict: dict(this)?.clone(),
+    })))
 }
 
 pub fn dict_way(kind: Kind, name: &str) -> Option<(&'static str, Way)> {
@@ -318,7 +336,11 @@ pub fn dict_way(kind: Kind, name: &str) -> Option<(&'static str, Way)> {
             let all = takes::clinic("popitem", &["last"], 0, 0, 1, args)?;
             let last = all[0].as_ref().is_none_or(work::truth);
             let one = dict(this)?;
-            let pair = if last { one.before(usize::MAX) } else { one.next(0) };
+            let pair = if last {
+                one.before(usize::MAX)
+            } else {
+                one.next(0)
+            };
             let Some((_, key, value)) = pair else {
                 return Err(key_error("dictionary is empty"));
             };
@@ -334,9 +356,15 @@ pub fn dict_way(kind: Kind, name: &str) -> Option<(&'static str, Way)> {
                 _ => Err(no_key(&key)),
             }
         }),
-        (_, "keys") => ("keys", |_, this, args| view("dict.keys", Kind::Keys, this, &args)),
-        (_, "values") => ("values", |_, this, args| view("dict.values", Kind::Values, this, &args)),
-        (_, "items") => ("items", |_, this, args| view("dict.items", Kind::Items, this, &args)),
+        (_, "keys") => ("keys", |_, this, args| {
+            view("dict.keys", Kind::Keys, this, &args)
+        }),
+        (_, "values") => ("values", |_, this, args| {
+            view("dict.values", Kind::Values, this, &args)
+        }),
+        (_, "items") => ("items", |_, this, args| {
+            view("dict.items", Kind::Items, this, &args)
+        }),
         (_, "get") => ("get", |_, this, args| {
             let args = takes::some("dict.get", args, 1, 2)?;
             let found = dict(this)?.get(&args[0])?;

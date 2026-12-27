@@ -1696,7 +1696,8 @@ impl Re {
 
     /// The first place from `from` on where it fits. `moved`: it may not be empty right there.
     fn seek<'t>(&self, text: &'t str, from: usize, moved: bool) -> Option<Caps<'t>> {
-        self.seek_with(self.machine(text, false), from, moved).ok()?
+        self.seek_with(self.machine(text, false), from, moved)
+            .ok()?
     }
 
     fn seek_with<'t>(

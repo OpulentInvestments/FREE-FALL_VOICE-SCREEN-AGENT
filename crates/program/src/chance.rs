@@ -29,8 +29,14 @@ pub struct Chance {
 impl Chance {
     /// Numbers that nobody knows before.
     pub fn new() -> Chance {
-        let mut chance = Chance { all: [0; N], at: N, next: None };
-        let key: Vec<u32> = (0..8).map(|n| RandomState::new().hash_one(n) as u32).collect();
+        let mut chance = Chance {
+            all: [0; N],
+            at: N,
+            next: None,
+        };
+        let key: Vec<u32> = (0..8)
+            .map(|n| RandomState::new().hash_one(n) as u32)
+            .collect();
         chance.begin(&key);
         chance
     }
@@ -124,7 +130,9 @@ impl Chance {
 }
 
 fn index(value: &Value) -> Do<BigInt> {
-    big(value).map(|n| n.into_owned()).ok_or_else(|| takes::no_whole(value))
+    big(value)
+        .map(|n| n.into_owned())
+        .ok_or_else(|| takes::no_whole(value))
 }
 
 fn seed(run: &mut Run<'_>, args: Args) -> Do<Value> {
@@ -155,7 +163,8 @@ fn seed(run: &mut Run<'_>, args: Args) -> Do<Value> {
         },
     };
     let words = n.magnitude().to_u32_digits();
-    run.chance.begin(if words.is_empty() { &[0] } else { &words });
+    run.chance
+        .begin(if words.is_empty() { &[0] } else { &words });
     Ok(Value::None)
 }
 
@@ -177,7 +186,9 @@ fn range(run: &mut Run<'_>, start: &Value, stop: &Value, step: Option<&Value>) -
     let by = index(step)?;
     if by == 1.into() {
         if !width.is_positive() {
-            return Err(Stop::value(format!("empty range in randrange({start:?}, {stop:?})")));
+            return Err(Stop::value(format!(
+                "empty range in randrange({start:?}, {stop:?})"
+            )));
         }
         return Ok((first + run.chance.below(&width)).into());
     }
@@ -203,7 +214,12 @@ fn sample(run: &mut Run<'_>, args: Args) -> Do<Value> {
     let from = &args[0];
     let sequence = matches!(
         from,
-        Value::List(_) | Value::Tuple(_) | Value::Str(_) | Value::Range(_) | Value::Deque(_) | Value::Bytes(_)
+        Value::List(_)
+            | Value::Tuple(_)
+            | Value::Str(_)
+            | Value::Range(_)
+            | Value::Deque(_)
+            | Value::Bytes(_)
     ) || crate::compare::tuple(from).is_some();
     if !sequence {
         return Err(Stop::kind(
@@ -214,7 +230,9 @@ fn sample(run: &mut Run<'_>, args: Args) -> Do<Value> {
     if !args[2].is_none() {
         let mut sums = sums(run, &args[2])?;
         if sums.len() != many {
-            return Err(Stop::value("The number of counts does not match the population"));
+            return Err(Stop::value(
+                "The number of counts does not match the population",
+            ));
         }
         let total = sums.pop().unwrap_or(Value::Int(0));
         if !total.is_whole() {
@@ -242,9 +260,14 @@ fn picks(run: &mut Run<'_>, many: usize, k: &Value) -> Do<Vec<usize>> {
         return Err(crate::compare::unordered("<=", &Value::Int(0), k));
     }
     if !k.is_whole() {
-        return Err(Stop::kind("can't multiply sequence by non-int of type 'float'"));
+        return Err(Stop::kind(
+            "can't multiply sequence by non-int of type 'float'",
+        ));
     }
-    let Some(k) = small(k).and_then(|k| usize::try_from(k).ok()).filter(|k| *k <= many) else {
+    let Some(k) = small(k)
+        .and_then(|k| usize::try_from(k).ok())
+        .filter(|k| *k <= many)
+    else {
         return Err(Stop::value("Sample larger than population or is negative"));
     };
     let mut few = 21usize;
@@ -303,7 +326,10 @@ fn behind(all: &[Value], one: &Value, mut high: usize) -> Do<usize> {
 }
 
 fn choices(run: &mut Run<'_>, args: Args) -> Do<Value> {
-    let takes = Takes::new("Random.choices", "self, population, weights=None, *, cum_weights=None, k=1");
+    let takes = Takes::new(
+        "Random.choices",
+        "self, population, weights=None, *, cum_weights=None, k=1",
+    );
     let args = takes.bind(args)?;
     let (from, weights) = (&args[0], &args[1]);
     let many = size(from)?;
@@ -331,10 +357,14 @@ fn choices(run: &mut Run<'_>, args: Args) -> Do<Value> {
     } else if weights.is_none() {
         all_of(run, &args[2])?
     } else {
-        return Err(Stop::kind("Cannot specify both weights and cumulative weights"));
+        return Err(Stop::kind(
+            "Cannot specify both weights and cumulative weights",
+        ));
     };
     if sums.len() != many {
-        return Err(Stop::value("The number of weights does not match the population"));
+        return Err(Stop::value(
+            "The number of weights does not match the population",
+        ));
     }
     let Some(last) = sums.last() else {
         return Err(Stop::new(Kind::IndexError, "list index out of range"));
@@ -359,11 +389,16 @@ fn choices(run: &mut Run<'_>, args: Args) -> Do<Value> {
 }
 
 fn shuffle(run: &mut Run<'_>, args: Args) -> Do<Value> {
-    let all = Takes::new("Random.shuffle", "self, x").bind(args)?.remove(0);
+    let all = Takes::new("Random.shuffle", "self, x")
+        .bind(args)?
+        .remove(0);
     for n in (1..size(&all)?).rev() {
         run.step()?;
         let other = run.chance.place(n + 1);
-        let (a, b) = (lists::at(run, &all, &n.into())?, lists::at(run, &all, &other.into())?);
+        let (a, b) = (
+            lists::at(run, &all, &n.into())?,
+            lists::at(run, &all, &other.into())?,
+        );
         lists::set_at(run, &all, &n.into(), b)?;
         lists::set_at(run, &all, &other.into(), a)?;
     }
@@ -406,9 +441,14 @@ pub fn function(name: &str) -> Option<Value> {
             range(run, &args[0], &stop, None)
         }),
         "choice" => way("Random.choice", |run, args| {
-            let all = Takes::new("Random.choice", "self, seq").bind(args)?.remove(0);
+            let all = Takes::new("Random.choice", "self, seq")
+                .bind(args)?
+                .remove(0);
             match size(&all)? {
-                0 => Err(Stop::new(Kind::IndexError, "Cannot choose from an empty sequence")),
+                0 => Err(Stop::new(
+                    Kind::IndexError,
+                    "Cannot choose from an empty sequence",
+                )),
                 n => {
                     let at = run.chance.place(n);
                     lists::at(run, &all, &at.into())
@@ -438,5 +478,8 @@ pub fn count(_: &mut Run<'_>, args: Args) -> Do<Value> {
             return Err(Stop::kind("a number is required"));
         }
     }
-    Ok(Stream::value(Kind::Islice, State::Count(args[0].clone(), args[1].clone(), work::MOST)))
+    Ok(Stream::value(
+        Kind::Islice,
+        State::Count(args[0].clone(), args[1].clone(), work::MOST),
+    ))
 }

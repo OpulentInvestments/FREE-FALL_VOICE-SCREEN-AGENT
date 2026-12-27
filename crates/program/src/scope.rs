@@ -120,7 +120,12 @@ impl Scopes {
 
     // ---- which names there are
 
-    fn enter<T>(&mut self, sort: Sort, key: usize, doing: impl FnOnce(&mut Self) -> Read<T>) -> Read<T> {
+    fn enter<T>(
+        &mut self,
+        sort: Sort,
+        key: usize,
+        doing: impl FnOnce(&mut Self) -> Read<T>,
+    ) -> Read<T> {
         let was = self.now;
         self.all.push(Scope::new(sort, was));
         self.now = self.all.len() - 1;
@@ -134,14 +139,19 @@ impl Scopes {
         let scope = &mut self.all[scope];
         let was = scope.flags(name);
         if flag & PARAM != 0 && was & PARAM != 0 {
-            return wrong(line, format!("duplicate argument '{name}' in function definition"));
+            return wrong(
+                line,
+                format!("duplicate argument '{name}' in function definition"),
+            );
         }
         let mut flag = was | flag;
         if scope.is_target {
             if flag & (GLOBAL | NONLOCAL) != 0 {
                 return wrong(
                     line,
-                    format!("comprehension inner loop cannot rebind assignment expression target '{name}'"),
+                    format!(
+                        "comprehension inner loop cannot rebind assignment expression target '{name}'"
+                    ),
                 );
             }
             flag |= EACH;
@@ -182,7 +192,9 @@ impl Scopes {
                     self.block(body)?;
                     self.block(orelse)?;
                 }
-                St::Def { name, params, body, .. } => {
+                St::Def {
+                    name, params, body, ..
+                } => {
                     self.add(name, LOCAL, line)?;
                     self.defaults(params)?;
                     self.enter(Sort::Function, key(one), |me| {
@@ -190,7 +202,12 @@ impl Scopes {
                         me.block(body)
                     })?;
                 }
-                St::Try { body, handlers, orelse, finally } => {
+                St::Try {
+                    body,
+                    handlers,
+                    orelse,
+                    finally,
+                } => {
                     self.block(body)?;
                     for one in handlers {
                         self.exprs(&one.kind)?;
@@ -245,7 +262,11 @@ impl Scopes {
     }
 
     fn params(&mut self, params: &Params) -> Read<()> {
-        let plain = params.nameless.iter().chain(&params.plain).chain(&params.named);
+        let plain = params
+            .nameless
+            .iter()
+            .chain(&params.plain)
+            .chain(&params.named);
         for one in plain.chain(&params.all).chain(&params.more) {
             self.add(&one.name, PARAM, one.line)?;
         }
@@ -328,7 +349,9 @@ impl Scopes {
             if flags & EACH != 0 && flags & (LOCAL | GLOBAL) != 0 {
                 return wrong(
                     line,
-                    format!("assignment expression cannot rebind comprehension iteration variable '{name}'"),
+                    format!(
+                        "assignment expression cannot rebind comprehension iteration variable '{name}'"
+                    ),
                 );
             }
             at = self.all[at].parent;
@@ -350,7 +373,11 @@ impl Scopes {
     fn check(&self, scope: usize) -> Read<()> {
         let own = &self.all[scope];
         for (name, flags) in &own.names {
-            let line = own.said.iter().find(|one| one.0 == *name).map_or(1, |one| one.1);
+            let line = own
+                .said
+                .iter()
+                .find(|one| one.0 == *name)
+                .map_or(1, |one| one.1);
             if flags & NONLOCAL == 0 {
                 continue;
             }
@@ -358,7 +385,10 @@ impl Scopes {
                 return wrong(line, format!("name '{name}' is nonlocal and global"));
             }
             if scope == 0 {
-                return wrong(line, "nonlocal declaration not allowed at module level".into());
+                return wrong(
+                    line,
+                    "nonlocal declaration not allowed at module level".into(),
+                );
             }
             if self.home(scope, name).is_none() {
                 return wrong(line, format!("no binding for nonlocal '{name}' found"));
@@ -406,7 +436,9 @@ impl Scopes {
                 celled.push((*home, name.clone()));
             }
         }
-        let sorts: Vec<usize> = (0..self.all.len()).filter(|n| self.all[*n].sort != Sort::Comp).collect();
+        let sorts: Vec<usize> = (0..self.all.len())
+            .filter(|n| self.all[*n].sort != Sort::Comp)
+            .collect();
         for scope in &sorts {
             let mut frame = Frame::default();
             if self.all[*scope].sort == Sort::Gen {
@@ -417,14 +449,20 @@ impl Scopes {
         // First what each frame has itself. Its parameters come first of all, as they are the first names of a function
         for scope in 0..self.all.len() {
             let of = self.frame_of(scope);
-            let names: Vec<Rc<str>> = self.all[scope].names.iter().map(|one| one.0.clone()).collect();
+            let names: Vec<Rc<str>> = self.all[scope]
+                .names
+                .iter()
+                .map(|one| one.0.clone())
+                .collect();
             for name in names {
                 if self.home(scope, &name) != Some(scope) {
                     continue;
                 }
                 let is_param = self.all[scope].flags(&name) & PARAM != 0;
                 let in_cell = celled.iter().any(|one| one.0 == scope && one.1 == name);
-                let Some(frame) = self.frames.get_mut(&of) else { continue };
+                let Some(frame) = self.frames.get_mut(&of) else {
+                    continue;
+                };
                 if is_param || !in_cell {
                     frame.vars.push(name.clone());
                 }
@@ -483,6 +521,9 @@ impl Scope {
     }
 
     fn flags(&self, name: &str) -> u8 {
-        self.names.iter().find(|one| &*one.0 == name).map_or(0, |one| one.1)
+        self.names
+            .iter()
+            .find(|one| &*one.0 == name)
+            .map_or(0, |one| one.1)
     }
 }

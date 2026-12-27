@@ -20,8 +20,15 @@ fn text(this: &Value) -> Do<&Rc<Text>> {
 /// An argument that has to be a text.
 fn part<'a>(name: &str, n: usize, value: &'a Value) -> Do<&'a str> {
     value.as_str().ok_or_else(|| {
-        let which = if n == 0 { "argument".into() } else { format!("argument {n}") };
-        Stop::kind(format!("{name}() {which} must be str, not {}", value.kind()))
+        let which = if n == 0 {
+            "argument".into()
+        } else {
+            format!("argument {n}")
+        };
+        Stop::kind(format!(
+            "{name}() {which} must be str, not {}",
+            value.kind()
+        ))
     })
 }
 
@@ -41,8 +48,14 @@ fn found(name: &str, this: &Value, args: Args, last: bool) -> Do<Option<usize>> 
     let args = takes::some(name, args, 1, 3)?;
     let what = part(name, 1, &args[0])?;
     let text = text(this)?;
-    let Some((some, first)) = cut(text, &args[1..])? else { return Ok(None) };
-    let at = if last { some.rfind(what) } else { some.find(what) };
+    let Some((some, first)) = cut(text, &args[1..])? else {
+        return Ok(None);
+    };
+    let at = if last {
+        some.rfind(what)
+    } else {
+        some.find(what)
+    };
     Ok(at.map(|at| text.number(first + at)))
 }
 
@@ -73,7 +86,9 @@ fn edge(name: &str, this: &Value, args: Args, fits: fn(&str, &str) -> bool) -> D
         }
     };
     let some = cut(text(this)?, &args[1..])?;
-    Ok(some.is_some_and(|(some, _)| wanted.iter().any(|one| fits(some, one.as_str()))).into())
+    Ok(some
+        .is_some_and(|(some, _)| wanted.iter().any(|one| fits(some, one.as_str())))
+        .into())
 }
 
 /// `strip`, `lstrip`, `rstrip`
@@ -109,7 +124,10 @@ fn split(name: &str, this: &Value, args: Args, last: bool) -> Do<Value> {
         None | Some(Value::None) => None,
         Some(Value::Str(by)) => Some(by.as_str()),
         Some(other) => {
-            return Err(Stop::kind(format!("must be str or None, not {}", other.kind())));
+            return Err(Stop::kind(format!(
+                "must be str or None, not {}",
+                other.kind()
+            )));
         }
     };
     let Some(by) = by else {
@@ -160,7 +178,9 @@ fn wide(name: &str, this: &Value, args: Args, left: fn(usize, usize) -> usize) -
         Some(Value::Str(one)) => match (one.at(0), one.size()) {
             (Some(c), 1) => c,
             _ => {
-                return Err(Stop::kind("The fill character must be exactly one character long"));
+                return Err(Stop::kind(
+                    "The fill character must be exactly one character long",
+                ));
             }
         },
         Some(other) => {
@@ -190,7 +210,11 @@ fn apart(name: &str, this: &Value, args: Args, last: bool) -> Do<Value> {
         return Err(Stop::value("empty separator"));
     }
     let text = text(this)?.as_str();
-    let (a, b, c) = if last { text.rpartition(by) } else { text.partition(by) };
+    let (a, b, c) = if last {
+        text.rpartition(by)
+    } else {
+        text.partition(by)
+    };
     Ok(Value::tuple(vec![a.into(), b.into(), c.into()]))
 }
 
@@ -225,19 +249,28 @@ fn joined(run: &mut Run<'_>, this: &Value, args: Args) -> Do<Value> {
 fn replaced(this: &Value, args: Args) -> Do<Value> {
     let args = takes::clinic("replace", &["old", "new", "count"], 2, 2, 3, args)?;
     let none = Value::None;
-    let (old, new) = (args[0].as_ref().unwrap_or(&none), args[1].as_ref().unwrap_or(&none));
+    let (old, new) = (
+        args[0].as_ref().unwrap_or(&none),
+        args[1].as_ref().unwrap_or(&none),
+    );
     let (old, new) = (part("replace", 1, old)?, part("replace", 2, new)?);
     let most = args[2].as_ref().map_or(Ok(-1), takes::index)?;
     let most = usize::try_from(most).unwrap_or(usize::MAX);
     let text = text(this)?.as_str();
-    let many = if new.len() > old.len() { text.times(old).min(most) } else { 0 };
+    let many = if new.len() > old.len() {
+        text.times(old).min(most)
+    } else {
+        0
+    };
     roomy(many.saturating_mul(new.len()).saturating_add(text.len()))?;
     Ok(text.replace_some(old, new, most).into())
 }
 
 /// Some letters that are numbers, as a number of Unicode.
 fn is_numeric(c: char) -> bool {
-    c.is_numeric() || c.is_alnum() && !c.is_alpha() || "〇一二三四五六七八九十百千万亿兆零壹贰叁肆伍陆柒捌玖拾佰仟億萬參伍".contains(c)
+    c.is_numeric()
+        || c.is_alnum() && !c.is_alpha()
+        || "〇一二三四五六七八九十百千万亿兆零壹贰叁肆伍陆柒捌玖拾佰仟億萬參伍".contains(c)
 }
 
 macro_rules! plain {
@@ -266,15 +299,23 @@ pub fn text_way(name: &str) -> Option<(&'static str, Way)> {
             .collect::<String>()),
         "isdigit" => plain!("isdigit", text => text.is_digit()),
         "isdecimal" => plain!("isdecimal", text => text.is_decimal()),
-        "isnumeric" => plain!("isnumeric", text => !text.is_empty() && text.chars().all(is_numeric)),
+        "isnumeric" => {
+            plain!("isnumeric", text => !text.is_empty() && text.chars().all(is_numeric))
+        }
         "isalpha" => plain!("isalpha", text => text.is_alpha()),
         "isalnum" => plain!("isalnum", text => text.is_alnum()),
         "isspace" => plain!("isspace", text => text.is_space()),
         "isupper" => plain!("isupper", text => text.is_upper()),
         "islower" => plain!("islower", text => text.is_lower()),
-        "strip" => ("strip", |_, this, args| bare("strip", this, args, true, true)),
-        "lstrip" => ("lstrip", |_, this, args| bare("lstrip", this, args, true, false)),
-        "rstrip" => ("rstrip", |_, this, args| bare("rstrip", this, args, false, true)),
+        "strip" => ("strip", |_, this, args| {
+            bare("strip", this, args, true, true)
+        }),
+        "lstrip" => ("lstrip", |_, this, args| {
+            bare("lstrip", this, args, true, false)
+        }),
+        "rstrip" => ("rstrip", |_, this, args| {
+            bare("rstrip", this, args, false, true)
+        }),
         "split" => ("split", |_, this, args| split("split", this, args, false)),
         "rsplit" => ("rsplit", |_, this, args| split("rsplit", this, args, true)),
         "splitlines" => ("splitlines", |_, this, args| {
@@ -284,10 +325,14 @@ pub fn text_way(name: &str) -> Option<(&'static str, Way)> {
             if !args[0].as_ref().is_some_and(crate::work::truth) {
                 return Ok(list(lines));
             }
-            let starts = lines.iter().map(|line| line.as_ptr() as usize - text.as_ptr() as usize);
+            let starts = lines
+                .iter()
+                .map(|line| line.as_ptr() as usize - text.as_ptr() as usize);
             let mut starts: Vec<usize> = starts.collect();
             starts.push(text.len());
-            Ok(list(starts.windows(2).map(|two| &text[two[0]..two[1]]).collect()))
+            Ok(list(
+                starts.windows(2).map(|two| &text[two[0]..two[1]]).collect(),
+            ))
         }),
         "join" => ("join", joined),
         "replace" => ("replace", |_, this, args| replaced(this, args)),
@@ -297,11 +342,16 @@ pub fn text_way(name: &str) -> Option<(&'static str, Way)> {
         "endswith" => ("endswith", |_, this, args| {
             edge("endswith", this, args, |text, one| text.ends_with(one))
         }),
-        "find" => ("find", |_, this, args| Ok(number(found("find", this, args, false)?))),
-        "rfind" => ("rfind", |_, this, args| Ok(number(found("rfind", this, args, true)?))),
+        "find" => ("find", |_, this, args| {
+            Ok(number(found("find", this, args, false)?))
+        }),
+        "rfind" => ("rfind", |_, this, args| {
+            Ok(number(found("rfind", this, args, true)?))
+        }),
         "index" => ("index", |_, this, args| {
             let at = found("index", this, args, false)?;
-            at.map(Value::from).ok_or_else(|| Stop::value("substring not found"))
+            at.map(Value::from)
+                .ok_or_else(|| Stop::value("substring not found"))
         }),
         "count" => ("count", |_, this, args| {
             let args = takes::some("count", args, 1, 3)?;
@@ -316,19 +366,33 @@ pub fn text_way(name: &str) -> Option<(&'static str, Way)> {
             Ok(text(this)?.as_str().zfill(wide).into())
         }),
         "ljust" => ("ljust", |_, this, args| wide("ljust", this, args, |_, _| 0)),
-        "rjust" => ("rjust", |_, this, args| wide("rjust", this, args, |more, _| more)),
-        "center" => ("center", |_, this, args| {
-            wide("center", this, args, |more, width| more / 2 + (more & width & 1))
+        "rjust" => ("rjust", |_, this, args| {
+            wide("rjust", this, args, |more, _| more)
         }),
-        "partition" => ("partition", |_, this, args| apart("partition", this, args, false)),
-        "rpartition" => ("rpartition", |_, this, args| apart("rpartition", this, args, true)),
+        "center" => ("center", |_, this, args| {
+            wide("center", this, args, |more, width| {
+                more / 2 + (more & width & 1)
+            })
+        }),
+        "partition" => ("partition", |_, this, args| {
+            apart("partition", this, args, false)
+        }),
+        "rpartition" => ("rpartition", |_, this, args| {
+            apart("rpartition", this, args, true)
+        }),
         "removeprefix" => ("removeprefix", |_, this, args| {
             let one = takes::one("str.removeprefix", args)?;
-            Ok(text(this)?.as_str().without_start(part("removeprefix", 0, &one)?).into())
+            Ok(text(this)?
+                .as_str()
+                .without_start(part("removeprefix", 0, &one)?)
+                .into())
         }),
         "removesuffix" => ("removesuffix", |_, this, args| {
             let one = takes::one("str.removesuffix", args)?;
-            Ok(text(this)?.as_str().without_end(part("removesuffix", 0, &one)?).into())
+            Ok(text(this)?
+                .as_str()
+                .without_end(part("removesuffix", 0, &one)?)
+                .into())
         }),
         _ => return None,
     })

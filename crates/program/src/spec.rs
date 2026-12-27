@@ -34,7 +34,10 @@ fn unknown(how: char, kind: &str) -> Stop {
     Stop::value(if (' '..='~').contains(&how) {
         format!("Unknown format code '{how}' for object of type '{kind}'")
     } else {
-        format!("Unknown format code '\\x{:x}' for object of type '{kind}'", how as u32)
+        format!(
+            "Unknown format code '\\x{:x}' for object of type '{kind}'",
+            how as u32
+        )
     })
 }
 
@@ -152,8 +155,16 @@ impl Wish {
         };
         let before = format!("{sign}{start}");
         let zeros = self.fill == '0' && self.align == '=';
-        let least = if zeros { self.width.saturating_sub(before.len() + rest.len()) } else { 0 };
-        let each = if self.how.is_some_and(|how| "boxX".contains(how)) { 4 } else { 3 };
+        let least = if zeros {
+            self.width.saturating_sub(before.len() + rest.len())
+        } else {
+            0
+        };
+        let each = if self.how.is_some_and(|how| "boxX".contains(how)) {
+            4
+        } else {
+            3
+        };
         let digits = match self.group {
             Some(by) => grouped(digits, by, each, least),
             None => format!("{}{digits}", "0".repeat(least.saturating_sub(digits.len()))),
@@ -217,7 +228,11 @@ fn text_out(text: &str, wish: &Wish) -> Do<String> {
     if let Some(how) = wish.how.filter(|how| *how != 's') {
         return Err(unknown(how, "str"));
     }
-    let no = |what: &str| Err(Stop::value(format!("{what} not allowed in string format specifier")));
+    let no = |what: &str| {
+        Err(Stop::value(format!(
+            "{what} not allowed in string format specifier"
+        )))
+    };
     match wish.sign {
         Some(' ') => return no("Space"),
         Some(_) => return no("Sign"),
@@ -243,9 +258,7 @@ fn text_out(text: &str, wish: &Wish) -> Do<String> {
 }
 
 fn whole_out(value: &Value, wish: &Wish) -> Do<String> {
-    let no = |what: &str, more: &str| {
-        Err(Stop::value(format!("{what} not allowed {more}")))
-    };
+    let no = |what: &str, more: &str| Err(Stop::value(format!("{what} not allowed {more}")));
     const INTEGER: &str = "in integer format specifier";
     if wish.precision.is_some() {
         return no("Precision", INTEGER);
@@ -264,9 +277,10 @@ fn whole_out(value: &Value, wish: &Wish) -> Do<String> {
             if wish.other {
                 return no("Alternate form (#)", LETTER);
             }
-            let c = n.to_u32().filter(|n| *n < 0x11_0000).ok_or_else(|| {
-                Stop::new(Kind::OverflowError, "%c arg not in range(0x110000)")
-            })?;
+            let c = n
+                .to_u32()
+                .filter(|n| *n < 0x11_0000)
+                .ok_or_else(|| Stop::new(Kind::OverflowError, "%c arg not in range(0x110000)"))?;
             let c = char::from_u32(c).unwrap_or('\u{fffd}');
             return Ok(wish.padded(&c.to_string(), ""));
         }
@@ -276,7 +290,12 @@ fn whole_out(value: &Value, wish: &Wish) -> Do<String> {
         Some('X') => ("0X", digits.to_str_radix(16).to_uppercase()),
         _ => ("", number::written(&BigInt::from(digits.clone()))?),
     };
-    Ok(wish.number(n.is_negative(), if wish.other { start } else { "" }, &digits, ""))
+    Ok(wish.number(
+        n.is_negative(),
+        if wish.other { start } else { "" },
+        &digits,
+        "",
+    ))
 }
 
 fn float_out(mut x: f64, wish: &Wish, kind: &str) -> Do<String> {
@@ -303,7 +322,9 @@ fn float_out(mut x: f64, wish: &Wish, kind: &str) -> Do<String> {
     if percent {
         text.push('%');
     }
-    let split = text.find(|c: char| !c.is_ascii_digit()).unwrap_or(text.len());
+    let split = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
     let (digits, rest) = text.split_at(split);
     Ok(wish.number(minus, "", digits, rest))
 }
@@ -340,7 +361,10 @@ fn written(x: f64, how: char, precision: usize, other: bool, dot: bool) -> Strin
                     format!("{}e{power}", bare(digits))
                 } else {
                     let mut digits: String = digits.chars().filter(|c| *c != '.').collect();
-                    digits.extend(std::iter::repeat_n('0', precision.saturating_sub(digits.len())));
+                    digits.extend(std::iter::repeat_n(
+                        '0',
+                        precision.saturating_sub(digits.len()),
+                    ));
                     let mut out = if point <= 0 {
                         format!("0.{}{digits}", "0".repeat(-point as usize))
                     } else {
@@ -363,7 +387,11 @@ fn written(x: f64, how: char, precision: usize, other: bool, dot: bool) -> Strin
 }
 
 fn cased(text: String, how: char) -> String {
-    if how.is_ascii_uppercase() { text.to_uppercase() } else { text }
+    if how.is_ascii_uppercase() {
+        text.to_uppercase()
+    } else {
+        text
+    }
 }
 
 /// Without zeros at the end, and without a point that has nothing behind it.
@@ -383,7 +411,12 @@ fn exponent(x: f64, precision: usize, other: bool) -> String {
         out.push('.');
     }
     let power: i64 = power.parse().unwrap_or(0);
-    _ = write!(out, "e{}{:02}", if power < 0 { '-' } else { '+' }, power.abs());
+    _ = write!(
+        out,
+        "e{}{:02}",
+        if power < 0 { '-' } else { '+' },
+        power.abs()
+    );
     out
 }
 
@@ -411,7 +444,12 @@ impl Args<'_> {
             one if one.is_whole() => crate::takes::index(&one)
                 .ok()
                 .filter(|n| i32::try_from(*n).is_ok())
-                .ok_or_else(|| Stop::new(Kind::OverflowError, "Python int too large to convert to C int")),
+                .ok_or_else(|| {
+                    Stop::new(
+                        Kind::OverflowError,
+                        "Python int too large to convert to C int",
+                    )
+                }),
             _ => Err(Stop::kind(what)),
         }
     }
@@ -459,7 +497,9 @@ pub fn percent(text: &str, args: &Value) -> Do<String> {
             }
             let key: String = all[from..at - 1].iter().collect();
             let Value::Dict(dict) = args.all else {
-                return Err(Stop::kind("list indices must be integers or slices, not str"));
+                return Err(Stop::kind(
+                    "list indices must be integers or slices, not str",
+                ));
             };
             let key = Value::from(key);
             one = Some(match (dict.get(&key)?, dict.missing()) {
@@ -548,7 +588,9 @@ pub fn percent(text: &str, args: &Value) -> Do<String> {
         None => args.at == 0,
     };
     if left && !named && !mapping {
-        return Err(Stop::kind("not all arguments converted during string formatting"));
+        return Err(Stop::kind(
+            "not all arguments converted during string formatting",
+        ));
     }
     Ok(out)
 }
@@ -601,9 +643,15 @@ fn percent_one(how: char, value: &Value, wish: &mut Wish, at: usize) -> Do<Strin
             };
             let Some(n) = n else {
                 return Err(Stop::kind(if matches!(how, 'x' | 'X' | 'o') {
-                    format!("%{how} format: an integer is required, not {}", value.kind())
+                    format!(
+                        "%{how} format: an integer is required, not {}",
+                        value.kind()
+                    )
                 } else {
-                    format!("%{how} format: a real number is required, not {}", value.kind())
+                    format!(
+                        "%{how} format: a real number is required, not {}",
+                        value.kind()
+                    )
                 }));
             };
             let digits = n.magnitude();
@@ -615,11 +663,19 @@ fn percent_one(how: char, value: &Value, wish: &mut Wish, at: usize) -> Do<Strin
             };
             let least = wish.precision.unwrap_or(0).saturating_sub(digits.len());
             let digits = "0".repeat(least) + &digits;
-            Ok(wish.number(n.is_negative(), if wish.other { start } else { "" }, &digits, ""))
+            Ok(wish.number(
+                n.is_negative(),
+                if wish.other { start } else { "" },
+                &digits,
+                "",
+            ))
         }
         'e' | 'E' | 'f' | 'F' | 'g' | 'G' => {
             let Some(x) = float(value) else {
-                return Err(Stop::kind(format!("must be real number, not {}", value.kind())));
+                return Err(Stop::kind(format!(
+                    "must be real number, not {}",
+                    value.kind()
+                )));
             };
             let x = x?;
             let text = written(x.abs(), how, wish.precision.unwrap_or(6), wish.other, false);

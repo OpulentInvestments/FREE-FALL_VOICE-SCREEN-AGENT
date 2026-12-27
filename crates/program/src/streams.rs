@@ -368,7 +368,9 @@ impl State {
                 None => return Ok(None),
             },
             State::Filter(what, it) => loop {
-                let Some(one) = it.next(run)? else { return Ok(None) };
+                let Some(one) = it.next(run)? else {
+                    return Ok(None);
+                };
                 run.step()?;
                 let good = match &*what {
                     Value::None | Value::Kind(Kind::Bool) => work::truth(&one),
@@ -379,8 +381,18 @@ impl State {
                 }
             },
             State::Product(pools, at) => product(pools, at),
-            State::Permutations { pool, at, cycles, first } => permutation(pool, at, cycles, first),
-            State::Combinations { pool, at, again, first } => combination(pool, at, *again, first),
+            State::Permutations {
+                pool,
+                at,
+                cycles,
+                first,
+            } => permutation(pool, at, cycles, first),
+            State::Combinations {
+                pool,
+                at,
+                again,
+                first,
+            } => combination(pool, at, *again, first),
             State::Chain(more, now) => loop {
                 run.step()?;
                 if now.is_none() {
@@ -396,7 +408,13 @@ impl State {
                 }
                 *now = None;
             },
-            State::Islice { it, at, next, stop, step } => {
+            State::Islice {
+                it,
+                at,
+                next,
+                stop,
+                step,
+            } => {
                 while *at < *next {
                     run.step()?;
                     if it.next(run)?.is_none() {
@@ -414,12 +432,19 @@ impl State {
                     one
                 }
             }
-            State::Accumulate { it, how, total, first } => {
+            State::Accumulate {
+                it,
+                how,
+                total,
+                first,
+            } => {
                 if let Some(one) = first.take() {
                     *total = Some(one.clone());
                     return Ok(Some(one));
                 }
-                let Some(one) = it.next(run)? else { return Ok(None) };
+                let Some(one) = it.next(run)? else {
+                    return Ok(None);
+                };
                 let new = match (&*total, &*how) {
                     (None, _) => one,
                     (Some(sum), Value::None) => work::binary(run, Op::Add, sum, &one, false)?,
@@ -485,11 +510,15 @@ impl State {
                 None => return Ok(None),
             },
             State::TakeWhile(what, it) => {
-                let Some(one) = it.next(run)? else { return Ok(None) };
+                let Some(one) = it.next(run)? else {
+                    return Ok(None);
+                };
                 work::truth(&run.ask(what, vec![one.clone()])?).then_some(one)
             }
             State::DropWhile(what, it, began) => loop {
-                let Some(one) = it.next(run)? else { return Ok(None) };
+                let Some(one) = it.next(run)? else {
+                    return Ok(None);
+                };
                 run.step()?;
                 if *began || !work::truth(&run.ask(what, vec![one.clone()])?) {
                     *began = true;
@@ -521,7 +550,11 @@ impl State {
 }
 
 fn not_as_long(n: usize, how: &str) -> Stop {
-    let others = if n == 1 { "argument 1".into() } else { format!("arguments 1-{n}") };
+    let others = if n == 1 {
+        "argument 1".into()
+    } else {
+        format!("arguments 1-{n}")
+    };
     Stop::value(format!("zip() argument {} is {how} than {others}", n + 1))
 }
 
@@ -550,10 +583,20 @@ fn product(pools: &[Vec<Value>], at: &mut Option<Vec<usize>>) -> Option<Value> {
         }
     }
     let at = at.as_ref()?;
-    Some(Value::tuple(at.iter().zip(pools).map(|(n, pool)| pool[*n].clone()).collect()))
+    Some(Value::tuple(
+        at.iter()
+            .zip(pools)
+            .map(|(n, pool)| pool[*n].clone())
+            .collect(),
+    ))
 }
 
-fn permutation(pool: &[Value], at: &mut [usize], cycles: &mut [usize], first: &mut bool) -> Option<Value> {
+fn permutation(
+    pool: &[Value],
+    at: &mut [usize],
+    cycles: &mut [usize],
+    first: &mut bool,
+) -> Option<Value> {
     let (n, r) = (pool.len(), cycles.len());
     if r > n {
         return None;
@@ -597,7 +640,9 @@ fn read_on(run: &mut Run<'_>, groups: &Rc<RefCell<Groups>>) -> Do<bool> {
         let groups = groups.borrow();
         (groups.it.clone(), groups.how.clone())
     };
-    let Some(value) = it.next(run)? else { return Ok(false) };
+    let Some(value) = it.next(run)? else {
+        return Ok(false);
+    };
     let key = match how {
         Some(how) => run.ask(&how, vec![value.clone()])?,
         None => value.clone(),
@@ -632,6 +677,9 @@ fn next_group(run: &mut Run<'_>, groups: &Rc<RefCell<Groups>>) -> Do<Option<Valu
         groups.given = groups.key.clone();
         (groups.key.clone().unwrap_or(Value::None), groups.turn)
     };
-    let group = Stream::value(Kind::Grouper, State::Group(groups.clone(), key.clone(), turn));
+    let group = Stream::value(
+        Kind::Grouper,
+        State::Group(groups.clone(), key.clone(), turn),
+    );
     Ok(Some(Value::tuple(vec![key, group])))
 }

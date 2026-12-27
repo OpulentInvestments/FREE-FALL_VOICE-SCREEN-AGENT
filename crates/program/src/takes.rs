@@ -25,7 +25,9 @@ pub fn nothing(name: &str, args: &Args) -> Do<()> {
     no_names(name, args)?;
     match args.plain.len() {
         0 => Ok(()),
-        n => Err(Stop::kind(format!("{name}() takes no arguments ({n} given)"))),
+        n => Err(Stop::kind(format!(
+            "{name}() takes no arguments ({n} given)"
+        ))),
     }
 }
 
@@ -34,7 +36,9 @@ pub fn one(name: &str, mut args: Args) -> Do<Value> {
     no_names(name, &args)?;
     match (args.plain.len(), args.plain.pop()) {
         (1, Some(one)) => Ok(one),
-        (n, _) => Err(Stop::kind(format!("{name}() takes exactly one argument ({n} given)"))),
+        (n, _) => Err(Stop::kind(format!(
+            "{name}() takes exactly one argument ({n} given)"
+        ))),
     }
 }
 
@@ -55,7 +59,10 @@ pub fn count(short: &str, n: usize, least: usize, most: usize) -> Do<()> {
     } else {
         return Ok(());
     };
-    Err(Stop::kind(format!("{short} expected {how}{bound} argument{}, got {n}", s(bound))))
+    Err(Stop::kind(format!(
+        "{short} expected {how}{bound} argument{}, got {n}",
+        s(bound)
+    )))
 }
 
 /// One whose arguments have names. `nameless`: so many cannot be given by name. `least`: so many are needed. `plain`: so many can come without a name.
@@ -115,7 +122,11 @@ pub fn clinic(
         }
     }
     if let Some(at) = (0..least).find(|at| out[*at].is_none()) {
-        return fail(format!("missing required argument '{}' (pos {})", names[at], at + 1));
+        return fail(format!(
+            "missing required argument '{}' (pos {})",
+            names[at],
+            at + 1
+        ));
     }
     match wrong {
         Some(stop) => Err(stop),
@@ -136,7 +147,10 @@ pub fn index(value: &Value) -> Do<i64> {
 }
 
 pub fn no_whole(value: &Value) -> Stop {
-    Stop::kind(format!("'{}' object cannot be interpreted as an integer", value.kind()))
+    Stop::kind(format!(
+        "'{}' object cannot be interpreted as an integer",
+        value.kind()
+    ))
 }
 
 /// A bound of a slice. What is too large is as large as it can be. None: it was not said.
@@ -145,7 +159,11 @@ pub fn bound(value: &Value) -> Do<Option<i64>> {
         return Ok(None);
     }
     match big(value) {
-        Some(n) => Ok(Some(n.to_i64().unwrap_or(if n.is_negative() { i64::MIN } else { i64::MAX }))),
+        Some(n) => Ok(Some(n.to_i64().unwrap_or(if n.is_negative() {
+            i64::MIN
+        } else {
+            i64::MAX
+        }))),
         None => Err(Stop::kind(
             "slice indices must be integers or None or have an __index__ method",
         )),

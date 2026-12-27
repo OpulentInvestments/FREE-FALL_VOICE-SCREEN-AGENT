@@ -36,13 +36,23 @@ pub fn itertools(name: &str) -> Option<Value> {
     if name == "count" {
         return Some(native("_count", Kind::Function, crate::chance::count));
     }
-    KINDS.iter().find(|kind| kind.short() == name).map(|kind| Value::Kind(*kind))
+    KINDS
+        .iter()
+        .find(|kind| kind.short() == name)
+        .map(|kind| Value::Kind(*kind))
 }
 
 /// What the module `collections` has.
 pub fn collections(name: &str) -> Option<Value> {
-    let all = [Kind::Deque, Kind::Counter, Kind::DefaultDict, Kind::OrderedDict];
-    all.iter().find(|kind| kind.short() == name).map(|kind| Value::Kind(*kind))
+    let all = [
+        Kind::Deque,
+        Kind::Counter,
+        Kind::DefaultDict,
+        Kind::OrderedDict,
+    ];
+    all.iter()
+        .find(|kind| kind.short() == name)
+        .map(|kind| Value::Kind(*kind))
 }
 
 /// `product(…)` and the like.
@@ -64,7 +74,13 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
             for one in &args.plain {
                 pools.push(all_of(run, one)?);
             }
-            roomy_for(pools.iter().map(Vec::len).sum::<usize>().saturating_mul(times))?;
+            roomy_for(
+                pools
+                    .iter()
+                    .map(Vec::len)
+                    .sum::<usize>()
+                    .saturating_mul(times),
+            )?;
             roomy_for(pools.len().saturating_mul(times))?;
             let all = std::iter::repeat_n(&pools, times).flatten().cloned();
             State::Product(all.collect(), None)
@@ -126,9 +142,7 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
             let how = Some(get(&args, 1)).filter(|how| !how.is_none());
             return Ok(Stream::groups(iter(&get(&args, 0))?, how));
         }
-        Kind::Pairwise => {
-            State::Pairwise(iter(&takes::some("pairwise", args, 1, 1)?[0])?, None)
-        }
+        Kind::Pairwise => State::Pairwise(iter(&takes::some("pairwise", args, 1, 1)?[0])?, None),
         Kind::ZipLongest => {
             let mut fill = none;
             for (name, value) in args.named {
@@ -166,7 +180,10 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
         }
         _ => {
             args.plain.clear();
-            return Err(Stop::kind(format!("cannot create '{}' instances", kind.name())));
+            return Err(Stop::kind(format!(
+                "cannot create '{}' instances",
+                kind.name()
+            )));
         }
     };
     Ok(Stream::value(kind, state))
@@ -183,9 +200,11 @@ fn islice(args: &[Value]) -> Do<State> {
     };
     let (start, stop, step) = match args {
         [_, stop] => (Some(None), number(stop), Some(None)),
-        [_, start, stop, more @ ..] => {
-            (number(start), number(stop), more.first().map_or(Some(None), number))
-        }
+        [_, start, stop, more @ ..] => (
+            number(start),
+            number(stop),
+            more.first().map_or(Some(None), number),
+        ),
         _ => (None, None, None),
     };
     let Some(stop) = stop else {
@@ -202,7 +221,9 @@ fn islice(args: &[Value]) -> Do<State> {
     };
     let step = step.map(|step| step.unwrap_or(1)).filter(|step| *step > 0);
     let Some(step) = step else {
-        return Err(Stop::value("Step for islice() must be a positive integer or None."));
+        return Err(Stop::value(
+            "Step for islice() must be a positive integer or None.",
+        ));
     };
     Ok(State::Islice {
         it: iter(&args[0])?,
@@ -317,7 +338,9 @@ pub fn heapq(name: &str) -> Option<Value> {
             let args = takes::some("heappushpop", args, 2, 2)?;
             let all = heap(&args[0])?;
             let first = all.0.borrow().first().cloned();
-            let Some(first) = first else { return Ok(args[1].clone()) };
+            let Some(first) = first else {
+                return Ok(args[1].clone());
+            };
             if !crate::compare::less(&first, &args[1])? {
                 return Ok(args[1].clone());
             }
@@ -335,8 +358,12 @@ pub fn heapq(name: &str) -> Option<Value> {
             down(run, &all, 0)?;
             Ok(first)
         }),
-        "nlargest" => ("nlargest", Kind::Function, |run, args| best(run, "nlargest", args, true)),
-        "nsmallest" => ("nsmallest", Kind::Function, |run, args| best(run, "nsmallest", args, false)),
+        "nlargest" => ("nlargest", Kind::Function, |run, args| {
+            best(run, "nlargest", args, true)
+        }),
+        "nsmallest" => ("nsmallest", Kind::Function, |run, args| {
+            best(run, "nsmallest", args, false)
+        }),
         _ => return None,
     };
     Some(native(name, kind, what))

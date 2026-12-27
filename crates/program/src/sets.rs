@@ -52,7 +52,12 @@ fn new(one: Set) -> Value {
 }
 
 pub fn set_way(fixed: bool, name: &str) -> Option<(&'static str, Way)> {
-    if fixed && matches!(name, "add" | "discard" | "remove" | "pop" | "clear" | "update") {
+    if fixed
+        && matches!(
+            name,
+            "add" | "discard" | "remove" | "pop" | "clear" | "update"
+        )
+    {
         return None;
     }
     Some(match name {
@@ -73,7 +78,9 @@ pub fn set_way(fixed: bool, name: &str) -> Option<(&'static str, Way)> {
         }),
         "pop" => ("pop", |_, this, args| {
             takes::nothing("set.pop", &args)?;
-            set(this)?.pop().ok_or_else(|| no_key(&"pop from an empty set".into()))
+            set(this)?
+                .pop()
+                .ok_or_else(|| no_key(&"pop from an empty set".into()))
         }),
         "clear" => ("clear", |_, this, args| {
             takes::nothing("set.clear", &args)?;

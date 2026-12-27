@@ -21,7 +21,11 @@ const BLOCKS: usize = 20;
 #[derive(Clone)]
 enum Around {
     /// Where `break` and `continue` lead, and whether something to go through lies on the stack.
-    Loop { end: usize, next: usize, holds: bool },
+    Loop {
+        end: usize,
+        next: usize,
+        holds: bool,
+    },
     Try,
     /// The number of its list of ways out.
     Finally(usize),
@@ -67,13 +71,19 @@ pub fn steps(all: &Block) -> Read<Whole> {
 }
 
 fn wrong<T>(line: u32, why: impl Into<String>) -> Read<T> {
-    Err(Wrong { line, why: why.into() })
+    Err(Wrong {
+        line,
+        why: why.into(),
+    })
 }
 
 impl Unit {
     fn new(scope: usize, name: String) -> Unit {
         Unit {
-            code: Code { name, ..Code::default() },
+            code: Code {
+                name,
+                ..Code::default()
+            },
             scope,
             line: 1,
             around: vec![],
@@ -106,7 +116,11 @@ fn known(one: &E) -> Option<Fixed> {
             Fixed::Float(x) => Some(Fixed::Float(-x)),
             _ => None,
         },
-        Ex::Tuple(all) => all.iter().map(known).collect::<Option<_>>().map(Fixed::Tuple),
+        Ex::Tuple(all) => all
+            .iter()
+            .map(known)
+            .collect::<Option<_>>()
+            .map(Fixed::Tuple),
         _ => None,
     }
 }
@@ -138,7 +152,13 @@ impl Maker<'_> {
     /// The steps are complete: jumps get their places.
     fn done(&mut self) -> Code {
         let (marks, frame) = (&self.unit.marks, self.scopes.frame(self.unit.scope));
-        let ways: Vec<u32> = self.unit.ways.iter().flatten().map(|way| marks[way.at]).collect();
+        let ways: Vec<u32> = self
+            .unit
+            .ways
+            .iter()
+            .flatten()
+            .map(|way| marks[way.at])
+            .collect();
         // The ways of each `finally` lie behind those of the one before
         let mut first = vec![];
         let mut many = 0;
@@ -275,7 +295,14 @@ impl Maker<'_> {
             St::For(target, iter, body, orelse) => self.each(line, target, iter, body, orelse)?,
             St::While(test, body, orelse) => {
                 let (next, no, end) = (self.mark(), self.mark(), self.mark());
-                self.within(line, Around::Loop { end, next, holds: false })?;
+                self.within(
+                    line,
+                    Around::Loop {
+                        end,
+                        next,
+                        holds: false,
+                    },
+                )?;
                 self.here(next);
                 self.jump(test, false, no)?;
                 self.op_at(line, Op::Tick);
@@ -299,7 +326,11 @@ impl Maker<'_> {
             }
             St::Break | St::Continue => {
                 let is_break = matches!(one.what, St::Break);
-                let found = self.unit.around.iter().rposition(|one| matches!(one, Around::Loop { .. }));
+                let found = self
+                    .unit
+                    .around
+                    .iter()
+                    .rposition(|one| matches!(one, Around::Loop { .. }));
                 let Some(at) = found else {
                     return wrong(
                         line,
@@ -318,7 +349,9 @@ impl Maker<'_> {
                     self.op(Op::Jump(if is_break { end } else { next } as u32));
                 }
             }
-            St::Def { name, params, body, .. } => {
+            St::Def {
+                name, params, body, ..
+            } => {
                 self.function(key(one), name, params, |me| {
                     me.op_at(line, Op::Tick);
                     me.block(body)?;
@@ -341,7 +374,12 @@ impl Maker<'_> {
                 self.leave(0, true);
                 self.op(Op::Return);
             }
-            St::Try { body, handlers, orelse, finally } => {
+            St::Try {
+                body,
+                handlers,
+                orelse,
+                finally,
+            } => {
                 if finally.is_empty() {
                     self.attempt(line, body, handlers, orelse)?;
                 } else {
@@ -421,7 +459,12 @@ impl Maker<'_> {
         self.remove(name);
     }
 
-    fn finally(&mut self, line: u32, last: &Block, body: impl FnOnce(&mut Self) -> Read<()>) -> Read<()> {
+    fn finally(
+        &mut self,
+        line: u32,
+        last: &Block,
+        body: impl FnOnce(&mut Self) -> Read<()>,
+    ) -> Read<()> {
         let begin = self.mark();
         let which = self.unit.ways.len();
         // The first of its ways is the beginning of `finally` itself
@@ -440,7 +483,13 @@ impl Maker<'_> {
         Ok(())
     }
 
-    fn attempt(&mut self, line: u32, body: &Block, handlers: &[Rc<Handler>], orelse: &Block) -> Read<()> {
+    fn attempt(
+        &mut self,
+        line: u32,
+        body: &Block,
+        handlers: &[Rc<Handler>],
+        orelse: &Block,
+    ) -> Read<()> {
         let (caught, end) = (self.mark(), self.mark());
         self.within(line, Around::Try)?;
         self.op(Op::Try(caught as u32));
@@ -487,7 +536,14 @@ impl Maker<'_> {
 
     fn each(&mut self, line: u32, target: &E, iter: &E, body: &Block, orelse: &Block) -> Read<()> {
         let (next, over, end) = (self.mark(), self.mark(), self.mark());
-        self.within(line, Around::Loop { end, next, holds: true })?;
+        self.within(
+            line,
+            Around::Loop {
+                end,
+                next,
+                holds: true,
+            },
+        )?;
         self.expr(iter)?;
         self.op_at(iter.line, Op::Iter);
         self.here(next);
@@ -559,7 +615,10 @@ impl Maker<'_> {
                         return wrong(one.line, "multiple starred expressions in assignment");
                     }
                     if n >= 256 {
-                        return wrong(one.line, "too many expressions in star-unpacking assignment");
+                        return wrong(
+                            one.line,
+                            "too many expressions in star-unpacking assignment",
+                        );
                     }
                 }
                 self.op(match star {
@@ -574,7 +633,10 @@ impl Maker<'_> {
                 }
             }
             Ex::Starred(_) => {
-                return wrong(one.line, "starred assignment target must be in a list or tuple");
+                return wrong(
+                    one.line,
+                    "starred assignment target must be in a list or tuple",
+                );
             }
             _ => return wrong(one.line, "invalid syntax"),
         }
@@ -612,12 +674,16 @@ impl Maker<'_> {
         match &test.what {
             Ex::Unary(Un::Not, inner) => return self.jump(inner, !so, to),
             Ex::And(all) | Ex::Or(all) => {
-                let Some((last, first)) = all.split_last() else { return Ok(()) };
+                let Some((last, first)) = all.split_last() else {
+                    return Ok(());
+                };
                 let is_or = matches!(test.what, Ex::Or(_));
                 let behind = self.mark();
                 // `or` that shall lead there when it is true goes at the first true one. Else that one ends the question
                 let early = if is_or == so { to } else { behind };
-                first.iter().try_for_each(|one| self.jump(one, is_or, early))?;
+                first
+                    .iter()
+                    .try_for_each(|one| self.jump(one, is_or, early))?;
                 self.jump(last, so, to)?;
                 self.here(behind);
                 return Ok(());
@@ -626,7 +692,11 @@ impl Maker<'_> {
         }
         self.expr(test)?;
         self.unit.line = test.line;
-        self.op(if so { Op::JumpIf(to as u32) } else { Op::JumpUnless(to as u32) });
+        self.op(if so {
+            Op::JumpIf(to as u32)
+        } else {
+            Op::JumpUnless(to as u32)
+        });
         Ok(())
     }
 
@@ -779,14 +849,24 @@ impl Maker<'_> {
     /// `[a, *b, c]`
     fn several(&mut self, line: u32, all: &[E], make: fn(u32) -> Op) -> Read<()> {
         let is_star = |one: &&E| matches!(one.what, Ex::Starred(_));
-        let first = all.iter().position(|one| is_star(&one)).unwrap_or(all.len());
+        let first = all
+            .iter()
+            .position(|one| is_star(&one))
+            .unwrap_or(all.len());
         self.exprs(&all[..first])?;
         if first == all.len() {
             self.op_at(line, make(first as u32));
             return Ok(());
         }
         let is_set = make(0) == Op::Set(0);
-        self.op_at(line, if is_set { make(first as u32) } else { Op::List(first as u32) });
+        self.op_at(
+            line,
+            if is_set {
+                make(first as u32)
+            } else {
+                Op::List(first as u32)
+            },
+        );
         for one in &all[first..] {
             match &one.what {
                 Ex::Starred(inner) => {
@@ -865,7 +945,9 @@ impl Maker<'_> {
         let line = one.line;
         for (n, key) in named.iter().enumerate() {
             if let Some(name) = &key.name
-                && let Some(twice) = named[n + 1..].iter().find(|one| one.name.as_ref() == Some(name))
+                && let Some(twice) = named[n + 1..]
+                    .iter()
+                    .find(|one| one.name.as_ref() == Some(name))
             {
                 return wrong(twice.line, format!("keyword argument repeated: {name}"));
             }
@@ -888,7 +970,10 @@ impl Maker<'_> {
             let names = names.map(|name| Fixed::Str(name.to_string())).collect();
             self.whole.fixed.push(Fixed::Tuple(names));
             let names = self.whole.fixed.len() as u32 - 1;
-            self.op_at(line, Op::CallNamed((plain.len() + named.len()) as u32, names));
+            self.op_at(
+                line,
+                Op::CallNamed((plain.len() + named.len()) as u32, names),
+            );
             return Ok(());
         }
         if let [only] = plain
@@ -944,7 +1029,12 @@ impl Maker<'_> {
             all.iter().map(|one| one.name.to_string()).collect()
         };
         let code = &mut unit.code;
-        code.names = [text(&params.nameless), text(&params.plain), text(&params.named)].concat();
+        code.names = [
+            text(&params.nameless),
+            text(&params.plain),
+            text(&params.named),
+        ]
+        .concat();
         code.nameless = params.nameless.len();
         code.plain = code.nameless + params.plain.len();
         code.all = params.all.as_ref().map(|one| one.name.to_string());
@@ -1060,4 +1150,3 @@ impl Code {
         self.names.len() + usize::from(self.all.is_some()) + usize::from(self.more.is_some())
     }
 }
-

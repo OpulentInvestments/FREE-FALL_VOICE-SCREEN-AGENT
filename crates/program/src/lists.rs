@@ -137,13 +137,21 @@ impl Cut {
         let from = bound(&slice[0], if step < 0 { high } else { low })?;
         let to = bound(&slice[1], if step < 0 { low } else { high })?;
         let many = if step < 0 {
-            if to < from { (from - to - 1) / -step + 1 } else { 0 }
+            if to < from {
+                (from - to - 1) / -step + 1
+            } else {
+                0
+            }
         } else if from < to {
             (to - from - 1) / step + 1
         } else {
             0
         };
-        Ok(Cut { from, step, many: many as usize })
+        Ok(Cut {
+            from,
+            step,
+            many: many as usize,
+        })
     }
 
     fn places(self) -> impl DoubleEndedIterator<Item = usize> {
@@ -156,15 +164,22 @@ fn out_of(what: &str) -> Stop {
 }
 
 fn not_a_place(what: &str, at: &Value) -> Stop {
-    Stop::kind(format!("{what} indices must be integers or slices, not {}", at.kind()))
+    Stop::kind(format!(
+        "{what} indices must be integers or slices, not {}",
+        at.kind()
+    ))
 }
 
 /// One of them, or a part of them.
 fn cut(all: &[Value], at: &Value, what: &str, make: fn(Vec<Value>) -> Value) -> Do<Value> {
     if let Some(n) = which(at)? {
-        return place(n, all.len()).map(|n| all[n].clone()).ok_or_else(|| out_of(what));
+        return place(n, all.len())
+            .map(|n| all[n].clone())
+            .ok_or_else(|| out_of(what));
     }
-    let Value::Slice(slice) = at else { return Err(not_a_place(what, at)) };
+    let Value::Slice(slice) = at else {
+        return Err(not_a_place(what, at));
+    };
     let cut = Cut::new(slice, all.len())?;
     Ok(make(if cut.step == 1 {
         let from = cut.from as usize;
@@ -180,7 +195,10 @@ fn cut_text(text: &Rc<Text>, at: &Value) -> Do<Value> {
         return c.map(Value::from).ok_or_else(|| out_of("string"));
     }
     let Value::Slice(slice) = at else {
-        return Err(Stop::kind(format!("string indices must be integers, not '{}'", at.kind())));
+        return Err(Stop::kind(format!(
+            "string indices must be integers, not '{}'",
+            at.kind()
+        )));
     };
     let cut = Cut::new(slice, text.size())?;
     if cut.step == 1 {
@@ -208,7 +226,9 @@ pub fn at(run: &mut Run<'_>, one: &Value, at: &Value) -> Do<Value> {
                     .map(|n| range.at(n))
                     .ok_or_else(|| out_of("range object"));
             }
-            let Value::Slice(slice) = at else { return Err(not_a_place("range", at)) };
+            let Value::Slice(slice) = at else {
+                return Err(not_a_place("range", at));
+            };
             let cut = Cut::new(slice, range.size)?;
             let (from, step) = (i128::from(cut.from), i128::from(cut.step));
             // Behind the last one counts as a place here
@@ -230,23 +250,38 @@ pub fn at(run: &mut Run<'_>, one: &Value, at: &Value) -> Do<Value> {
                 let b = place(n, all.len()).map(|n| i64::from(all[n]).into());
                 return b.ok_or_else(|| out_of(""));
             }
-            let Value::Slice(slice) = at else { return Err(not_a_place("byte", at)) };
+            let Value::Slice(slice) = at else {
+                return Err(not_a_place("byte", at));
+            };
             let cut = Cut::new(slice, all.len())?;
-            Ok(Value::Bytes(Rc::new(cut.places().map(|n| all[n]).collect())))
+            Ok(Value::Bytes(Rc::new(
+                cut.places().map(|n| all[n]).collect(),
+            )))
         }
         Value::Deque(all) => {
-            let Some(n) = which(at)? else { return Err(not_whole_place(at)) };
+            let Some(n) = which(at)? else {
+                return Err(not_whole_place(at));
+            };
             let all = all.all.borrow();
-            place(n, all.len()).map(|n| all[n].clone()).ok_or_else(|| out_of("deque"))
+            place(n, all.len())
+                .map(|n| all[n].clone())
+                .ok_or_else(|| out_of("deque"))
         }
         Value::Found(found) => crate::patterns::group(found, at),
-        Value::Thing(thing) if thing.0.parts().is_some() => {
-            cut(&thing.0.parts().unwrap_or_default(), at, "tuple", Value::tuple)
-        }
-        Value::Kind(kind) => {
-            Err(Stop::kind(format!("type '{}' is not subscriptable", kind.name())))
-        }
-        _ => Err(Stop::kind(format!("'{}' object is not subscriptable", one.kind()))),
+        Value::Thing(thing) if thing.0.parts().is_some() => cut(
+            &thing.0.parts().unwrap_or_default(),
+            at,
+            "tuple",
+            Value::tuple,
+        ),
+        Value::Kind(kind) => Err(Stop::kind(format!(
+            "type '{}' is not subscriptable",
+            kind.name()
+        ))),
+        _ => Err(Stop::kind(format!(
+            "'{}' object is not subscriptable",
+            one.kind()
+        ))),
     }
 }
 
@@ -255,11 +290,18 @@ fn end_of(slice: &Row, size: usize, step: i128) -> Do<i128> {
     let size = size as i128;
     let n = i128::from(takes::bound(&slice[1])?.unwrap_or(0));
     let n = if n < 0 { n + size } else { n };
-    Ok(if step < 0 { n.clamp(-1, size - 1) } else { n.clamp(0, size) })
+    Ok(if step < 0 {
+        n.clamp(-1, size - 1)
+    } else {
+        n.clamp(0, size)
+    })
 }
 
 fn not_whole_place(at: &Value) -> Stop {
-    Stop::kind(format!("sequence index must be integer, not '{}'", at.kind()))
+    Stop::kind(format!(
+        "sequence index must be integer, not '{}'",
+        at.kind()
+    ))
 }
 
 /// `dict[key]` for a key that is not there.
@@ -287,7 +329,9 @@ pub fn set_at(run: &mut Run<'_>, one: &Value, at: &Value, value: Value) -> Do<()
                 drop(old);
                 return Ok(());
             }
-            let Value::Slice(slice) = at else { return Err(not_a_place("list", at)) };
+            let Value::Slice(slice) = at else {
+                return Err(not_a_place("list", at));
+            };
             let cut = Cut::new(slice, all.0.borrow().len())?;
             if !goes(&value) {
                 return Err(Stop::kind(if cut.step == 1 {
@@ -320,7 +364,9 @@ pub fn set_at(run: &mut Run<'_>, one: &Value, at: &Value, value: Value) -> Do<()
         }
         Value::Dict(dict) => dict.put(at.clone(), value),
         Value::Deque(all) => {
-            let Some(n) = which(at)? else { return Err(not_whole_place(at)) };
+            let Some(n) = which(at)? else {
+                return Err(not_whole_place(at));
+            };
             let n = place(n, all.all.borrow().len()).ok_or_else(|| out_of("deque"))?;
             let old = std::mem::replace(&mut all.all.borrow_mut()[n], value);
             drop(old);
@@ -343,7 +389,9 @@ pub fn del_at(one: &Value, at: &Value) -> Do<()> {
                 drop(old);
                 return Ok(());
             }
-            let Value::Slice(slice) = at else { return Err(not_a_place("list", at)) };
+            let Value::Slice(slice) = at else {
+                return Err(not_a_place("list", at));
+            };
             let cut = Cut::new(slice, all.0.borrow().len())?;
             let mut places: Vec<usize> = cut.places().collect();
             places.sort_unstable();
@@ -363,7 +411,9 @@ pub fn del_at(one: &Value, at: &Value) -> Do<()> {
             None => Err(no_key(at)),
         },
         Value::Deque(all) => {
-            let Some(n) = which(at)? else { return Err(not_whole_place(at)) };
+            let Some(n) = which(at)? else {
+                return Err(not_whole_place(at));
+            };
             let n = place(n, all.all.borrow().len()).ok_or_else(|| out_of("deque"))?;
             let old = all.all.borrow_mut().remove(n);
             all.changed();
@@ -384,7 +434,9 @@ pub fn del_at(one: &Value, at: &Value) -> Do<()> {
 
 /// `n in range`
 pub fn in_range(range: &Range, n: &Value) -> bool {
-    let Some(n) = big(n).and_then(|n| n.to_i128()) else { return false };
+    let Some(n) = big(n).and_then(|n| n.to_i128()) else {
+        return false;
+    };
     let (low, high) = if range.step > 0 {
         (range.start, range.stop - 1)
     } else {
@@ -398,7 +450,10 @@ pub fn in_range(range: &Range, n: &Value) -> bool {
 /// `a + b` when the first is something with places. None: it is not.
 pub fn joined(a: &Value, b: &Value) -> Do<Option<Value>> {
     let no = |what: &str| {
-        Err(Stop::kind(format!("can only concatenate {what} (not \"{}\") to {what}", b.kind())))
+        Err(Stop::kind(format!(
+            "can only concatenate {what} (not \"{}\") to {what}",
+            b.kind()
+        )))
     };
     Ok(Some(match (a, b) {
         (Value::Str(a), Value::Str(b)) => {
@@ -638,7 +693,10 @@ pub fn sort(run: &mut Run<'_>, all: &mut Vec<Value>, key: Option<&Value>, back: 
 pub fn sort_wishes(args: Args) -> Do<(Option<Value>, bool)> {
     let mut all = takes::clinic("sort", &["key", "reverse"], 0, 0, 0, args)?.into_iter();
     let key = all.next().flatten().filter(|key| !key.is_none());
-    let back = all.next().flatten().is_some_and(|one| crate::work::truth(&one));
+    let back = all
+        .next()
+        .flatten()
+        .is_some_and(|one| crate::work::truth(&one));
     Ok((key, back))
 }
 
@@ -701,7 +759,11 @@ pub fn list_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             let at = takes::index(&args[0])?;
             let mut all = list(this)?.borrow_mut();
             let size = all.len() as i64;
-            let at = if at < 0 { (at + size).max(0) } else { at.min(size) };
+            let at = if at < 0 {
+                (at + size).max(0)
+            } else {
+                at.min(size)
+            };
             all.insert(at as usize, args[1].clone());
             Ok(Value::None)
         }),
@@ -731,7 +793,10 @@ pub fn list_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             let all = list(this)?.borrow().clone();
             match find_between(run, &all, &args)? {
                 Some(n) => Ok(n.into()),
-                None => Err(Stop::value(format!("{} is not in list", show::repr(&args[0])?))),
+                None => Err(Stop::value(format!(
+                    "{} is not in list",
+                    show::repr(&args[0])?
+                ))),
             }
         }),
         "count" => ("count", |run, this, args| {
@@ -788,7 +853,9 @@ pub fn tuple_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
 
 pub fn range_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
     fn at(this: &Value, one: &Value) -> Option<Value> {
-        let Value::Range(range) = this else { return None };
+        let Value::Range(range) = this else {
+            return None;
+        };
         // A number with a point can be the same as a whole one
         let one = match one {
             Value::Float(x) if x.fract() == 0.0 && x.abs() < 9e15 => Value::Int(*x as i64),
@@ -803,9 +870,10 @@ pub fn range_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             let one = takes::one("range.index", args)?;
             match at(this, &one) {
                 Some(n) => Ok(n),
-                None if one.is_whole() => {
-                    Err(Stop::value(format!("{} is not in range", show::repr(&one)?)))
-                }
+                None if one.is_whole() => Err(Stop::value(format!(
+                    "{} is not in range",
+                    show::repr(&one)?
+                ))),
                 None => Err(Stop::value("sequence.index(x): x not in sequence")),
             }
         }),
@@ -841,18 +909,26 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
         "extend" => ("extend", |run, this, args| {
             let more = takes::one("collections.deque.extend", args)?;
             let all = deque(this)?;
-            all_of(run, &more)?.into_iter().for_each(|one| all.push(one));
+            all_of(run, &more)?
+                .into_iter()
+                .for_each(|one| all.push(one));
             Ok(Value::None)
         }),
         "extendleft" => ("extendleft", |run, this, args| {
             let more = takes::one("collections.deque.extendleft", args)?;
             let all = deque(this)?;
-            all_of(run, &more)?.into_iter().for_each(|one| all.push_first(one));
+            all_of(run, &more)?
+                .into_iter()
+                .for_each(|one| all.push_first(one));
             Ok(Value::None)
         }),
         "pop" | "popleft" => {
             fn take(this: &Value, args: &Args, first: bool) -> Do<Value> {
-                let name = if first { "collections.deque.popleft" } else { "collections.deque.pop" };
+                let name = if first {
+                    "collections.deque.popleft"
+                } else {
+                    "collections.deque.pop"
+                };
                 takes::nothing(name, args)?;
                 let all = deque(this)?;
                 let one = if first {
@@ -883,7 +959,10 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             let args = takes::some("collections.deque.index", args, 1, 3)?;
             match find_between(run, &copied(deque(this)?), &args)? {
                 Some(n) => Ok(n.into()),
-                None => Err(Stop::value(format!("{} is not in deque", show::repr(&args[0])?))),
+                None => Err(Stop::value(format!(
+                    "{} is not in deque",
+                    show::repr(&args[0])?
+                ))),
             }
         }),
         "count" => ("count", |run, this, args| {
@@ -896,9 +975,16 @@ pub fn deque_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
             let all = deque(this)?;
             let size = all.all.borrow().len() as i64;
             if all.most == Some(size as usize) {
-                return Err(Stop::new(Kind::IndexError, "deque already at its maximum size"));
+                return Err(Stop::new(
+                    Kind::IndexError,
+                    "deque already at its maximum size",
+                ));
             }
-            let at = if at < 0 { (at + size).max(0) } else { at.min(size) };
+            let at = if at < 0 {
+                (at + size).max(0)
+            } else {
+                at.min(size)
+            };
             all.all.borrow_mut().insert(at as usize, args[1].clone());
             all.changed();
             Ok(Value::None)
@@ -944,7 +1030,10 @@ pub fn range(args: &[Value]) -> Do<Value> {
     for (to, one) in all.iter_mut().zip(args) {
         let n = big(one).ok_or_else(|| takes::no_whole(one))?;
         *to = n.to_i128().filter(|n| n.abs() < 1 << 100).ok_or_else(|| {
-            Stop::new(Kind::OverflowError, "Python int too large to convert to C ssize_t")
+            Stop::new(
+                Kind::OverflowError,
+                "Python int too large to convert to C ssize_t",
+            )
         })?;
     }
     let (start, stop, step) = match args.len() {
@@ -971,7 +1060,12 @@ pub fn range(args: &[Value]) -> Do<Value> {
     if size > MOST as i128 {
         return Err(Stop::value("so many steps are not possible"));
     }
-    Ok(Value::Range(Rc::new(Range { start, stop, step, size: size as usize })))
+    Ok(Value::Range(Rc::new(Range {
+        start,
+        stop,
+        step,
+        size: size as usize,
+    })))
 }
 
 /// The larger or the smaller one of two, for `max` and `min`: the first one stays when they are the same.
@@ -979,8 +1073,17 @@ pub fn beats(run: &mut Run<'_>, one: &Value, best: &Value, largest: bool) -> Do<
     run.step()?;
     if one.is_number() && best.is_number() {
         let order = order(one, best);
-        return Ok(order == Some(if largest { Ordering::Greater } else { Ordering::Less }));
+        return Ok(order
+            == Some(if largest {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            }));
     }
-    let how = if largest { crate::compare::Cmp::Gt } else { crate::compare::Cmp::Lt };
+    let how = if largest {
+        crate::compare::Cmp::Gt
+    } else {
+        crate::compare::Cmp::Lt
+    };
     crate::compare::compare(how, one, best)
 }

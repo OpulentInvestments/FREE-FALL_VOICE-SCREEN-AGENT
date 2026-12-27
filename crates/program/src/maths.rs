@@ -21,7 +21,10 @@ pub const NAMES: &str = "sqrt hypot sin cos tan asin acos atan atan2 floor ceil 
 
 fn real(value: &Value) -> Do<f64> {
     number::float(value).unwrap_or_else(|| {
-        Err(Stop::kind(format!("must be real number, not {}", value.kind())))
+        Err(Stop::kind(format!(
+            "must be real number, not {}",
+            value.kind()
+        )))
     })
 }
 
@@ -115,7 +118,9 @@ fn log(value: &Value, what: fn(f64) -> f64, two: f64) -> Do<f64> {
 }
 
 fn whole(value: &Value) -> Do<BigInt> {
-    big(value).map(|n| n.into_owned()).ok_or_else(|| takes::no_whole(value))
+    big(value)
+        .map(|n| n.into_owned())
+        .ok_or_else(|| takes::no_whole(value))
 }
 
 /// `floor`, `ceil`, `trunc`
@@ -124,10 +129,14 @@ fn cut(name: &str, args: Args, what: fn(f64) -> f64) -> Do<Value> {
     match &one {
         Value::Float(x) => number::cut(what(*x)),
         one if one.is_whole() => Ok(whole(one)?.into()),
-        _ if name == "math.trunc" => {
-            Err(Stop::kind(format!("type {} doesn't define __trunc__ method", one.kind())))
-        }
-        _ => Err(Stop::kind(format!("must be real number, not {}", one.kind()))),
+        _ if name == "math.trunc" => Err(Stop::kind(format!(
+            "type {} doesn't define __trunc__ method",
+            one.kind()
+        ))),
+        _ => Err(Stop::kind(format!(
+            "must be real number, not {}",
+            one.kind()
+        ))),
     }
 }
 
@@ -147,7 +156,10 @@ fn product(run: &mut Run<'_>, low: &BigInt, high: &BigInt) -> Do<BigInt> {
         return Ok(out);
     }
     let middle: BigInt = low + many / 2;
-    let (a, b) = (product(run, low, &middle)?, product(run, &(middle + 1), high)?);
+    let (a, b) = (
+        product(run, low, &middle)?,
+        product(run, &(middle + 1), high)?,
+    );
     run.steps((a.bits() + b.bits()) as usize / 256)?;
     too_long(a.bits() + b.bits())?;
     Ok(a * b)
@@ -202,7 +214,12 @@ fn picked(run: &mut Run<'_>, name: &str, args: Args) -> Do<Value> {
         ));
     }
     let above = product(run, &(&n - &k + 1), &n)?;
-    Ok(if comb { above / product(run, &BigInt::one(), &k)? } else { above }.into())
+    Ok(if comb {
+        above / product(run, &BigInt::one(), &k)?
+    } else {
+        above
+    }
+    .into())
 }
 
 fn close(args: Args) -> Do<Value> {
@@ -293,12 +310,13 @@ pub fn function(name: &str) -> Option<Value> {
         }),
         "dist" => ("dist", |run, args| {
             let args = takes::some("math.dist", args, 2, 2)?;
-            let mut numbers = |one: &Value| -> Do<Vec<f64>> {
-                all_of(run, one)?.iter().map(real).collect()
-            };
+            let mut numbers =
+                |one: &Value| -> Do<Vec<f64>> { all_of(run, one)?.iter().map(real).collect() };
             let (a, b) = (numbers(&args[0])?, numbers(&args[1])?);
             if a.len() != b.len() {
-                return Err(Stop::value("both points must have the same number of dimensions"));
+                return Err(Stop::value(
+                    "both points must have the same number of dimensions",
+                ));
             }
             let far: Vec<f64> = a.iter().zip(&b).map(|(a, b)| a - b).collect();
             Ok(length(&far).into())
@@ -306,8 +324,12 @@ pub fn function(name: &str) -> Option<Value> {
         "comb" => ("comb", |run, args| picked(run, "math.comb", args)),
         "perm" => ("perm", |run, args| picked(run, "math.perm", args)),
         "factorial" => ("factorial", factorial),
-        "gcd" => ("gcd", |_, args| common("math.gcd", args, 0, |a, b| a.gcd(b))),
-        "lcm" => ("lcm", |_, args| common("math.lcm", args, 1, |a, b| a.lcm(b))),
+        "gcd" => ("gcd", |_, args| {
+            common("math.gcd", args, 0, |a, b| a.gcd(b))
+        }),
+        "lcm" => ("lcm", |_, args| {
+            common("math.lcm", args, 1, |a, b| a.lcm(b))
+        }),
         "prod" => ("prod", |run, args| {
             let args = takes::clinic("prod", &["", "start"], 1, 1, 1, args)?;
             let mut out = args[1].clone().unwrap_or(Value::Int(1));

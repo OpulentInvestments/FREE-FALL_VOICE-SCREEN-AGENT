@@ -62,7 +62,11 @@ impl<'p> Signs<'p> {
             match self.all.get(self.index) {
                 Some(c) => sign.push(*c),
                 None => {
-                    return Err(error("bad escape (end of pattern)", self.said, self.all.len() - 1));
+                    return Err(error(
+                        "bad escape (end of pattern)",
+                        self.said,
+                        self.all.len() - 1,
+                    ));
                 }
             }
         }
@@ -76,7 +80,11 @@ impl<'p> Signs<'p> {
     }
 
     fn wrong<T>(&self, why: impl AsRef<str>, back: usize) -> Do<T> {
-        Err(error(why.as_ref(), self.said, self.at().saturating_sub(back)))
+        Err(error(
+            why.as_ref(),
+            self.said,
+            self.at().saturating_sub(back),
+        ))
     }
 
     fn get(&mut self) -> Do<Option<String>> {
@@ -116,9 +124,7 @@ impl<'p> Signs<'p> {
             let Some(sign) = self.get()? else {
                 return match out.is_empty() {
                     true => self.wrong(format!("missing {what}"), 0),
-                    false => {
-                        self.wrong(format!("missing {end}, unterminated name"), out.size())
-                    }
+                    false => self.wrong(format!("missing {end}, unterminated name"), out.size()),
                 };
             };
             if sign == end {
@@ -137,7 +143,10 @@ impl<'p> Signs<'p> {
         if chars.next().is_some_and(start) && chars.all(unicode_ident::is_xid_continue) {
             return Ok(());
         }
-        self.wrong(format!("bad character in group name {}", name.repr()), name.size() + 1)
+        self.wrong(
+            format!("bad character in group name {}", name.repr()),
+            name.size() + 1,
+        )
     }
 
     /// `\x41`, `\u0041` and the like, which are the same everywhere. None: it is none of them.
@@ -151,7 +160,10 @@ impl<'p> Signs<'p> {
         };
         let digits = self.some(size, 16)?;
         if digits.len() < size {
-            return self.wrong(format!("incomplete escape {sign}{digits}"), 2 + digits.len());
+            return self.wrong(
+                format!("incomplete escape {sign}{digits}"),
+                2 + digits.len(),
+            );
         }
         let n = u32::from_str_radix(&digits, 16).unwrap_or(0);
         if n > 0x10_ffff {
@@ -273,7 +285,10 @@ impl Reader<'_> {
             let read = |digits: &str| match digits.parse::<u32>() {
                 _ if digits.is_empty() => Ok(None),
                 Ok(n) if n < u32::MAX => Ok(Some(n)),
-                _ => Err(Stop::new(Kind::OverflowError, "the repetition number is too large")),
+                _ => Err(Stop::new(
+                    Kind::OverflowError,
+                    "the repetition number is too large",
+                )),
             };
             let low = read(&low)?.unwrap_or(0);
             if let Some(high) = read(&high)?
@@ -329,7 +344,9 @@ impl Reader<'_> {
             match self.groups.get(group) {
                 Some(true) => self.look_back(group)?,
                 Some(false) => {
-                    return self.signs.wrong("cannot refer to an open group", digits.len() + 1);
+                    return self
+                        .signs
+                        .wrong("cannot refer to an open group", digits.len() + 1);
                 }
                 None => {
                     return self
@@ -351,9 +368,10 @@ impl Reader<'_> {
             return self.signs.wrong("cannot refer to an open group", 0);
         }
         if group >= back {
-            return self
-                .signs
-                .wrong("cannot refer to group defined in the same lookbehind subpattern", 0);
+            return self.signs.wrong(
+                "cannot refer to group defined in the same lookbehind subpattern",
+                0,
+            );
         }
         Ok(())
     }
@@ -448,7 +466,9 @@ impl Reader<'_> {
         let mut name = None;
         let mut kept = true;
         if self.signs.eat("?")? {
-            let Some(sign) = self.signs.get()? else { return self.signs.wrong(END, 0) };
+            let Some(sign) = self.signs.get()? else {
+                return self.signs.wrong(END, 0);
+            };
             match &*sign {
                 "P" => {
                     if self.signs.eat("<")? {
@@ -467,7 +487,9 @@ impl Reader<'_> {
                         self.look_back(group)?;
                         return Ok(true);
                     } else {
-                        let Some(sign) = self.signs.get()? else { return self.signs.wrong(END, 0) };
+                        let Some(sign) = self.signs.get()? else {
+                            return self.signs.wrong(END, 0);
+                        };
                         return self
                             .signs
                             .wrong(format!("unknown extension ?P{sign}"), sign.size() + 2);
@@ -486,7 +508,9 @@ impl Reader<'_> {
                 "=" | "!" | "<" => {
                     let was = self.back;
                     if sign == "<" {
-                        let Some(sign) = self.signs.get()? else { return self.signs.wrong(END, 0) };
+                        let Some(sign) = self.signs.get()? else {
+                            return self.signs.wrong(END, 0);
+                        };
                         if sign != "=" && sign != "!" {
                             return self
                                 .signs
@@ -552,9 +576,10 @@ impl Reader<'_> {
     fn known(&self, name: &str) -> Do<usize> {
         match self.names.iter().find(|one| one.0 == name) {
             Some(one) => Ok(one.1),
-            None => self
-                .signs
-                .wrong(format!("unknown group name {}", name.repr()), name.size() + 1),
+            None => self.signs.wrong(
+                format!("unknown group name {}", name.repr()),
+                name.size() + 1,
+            ),
         }
     }
 
@@ -568,7 +593,9 @@ impl Reader<'_> {
                 return self.signs.wrong("bad group number", back);
             }
             if group >= i32::MAX as usize / 2 {
-                return self.signs.wrong(format!("invalid group reference {name}"), back);
+                return self
+                    .signs
+                    .wrong(format!("invalid group reference {name}"), back);
             }
             if !self.asked.iter().any(|one| one.0 == group) {
                 self.asked.push((group, self.signs.at() - back));
@@ -603,15 +630,17 @@ impl Reader<'_> {
         let mut sign = first.to_owned();
         while sign != "-" {
             if sign == "L" {
-                return self
-                    .signs
-                    .wrong("bad inline flags: cannot use 'L' flag with a str pattern", 0);
+                return self.signs.wrong(
+                    "bad inline flags: cannot use 'L' flag with a str pattern",
+                    0,
+                );
             }
             on += &sign;
             if on.contains('a') && on.contains('u') {
-                return self
-                    .signs
-                    .wrong("bad inline flags: flags 'a', 'u' and 'L' are incompatible", 0);
+                return self.signs.wrong(
+                    "bad inline flags: flags 'a', 'u' and 'L' are incompatible",
+                    0,
+                );
             }
             let Some(next) = self.signs.get()? else {
                 return self.signs.wrong("missing -, : or )", 0);
@@ -621,7 +650,11 @@ impl Reader<'_> {
                 break;
             }
             if sign != "-" && !is_flag(&sign) {
-                let why = if is_letter(&sign) { "unknown flag" } else { "missing -, : or )" };
+                let why = if is_letter(&sign) {
+                    "unknown flag"
+                } else {
+                    "missing -, : or )"
+                };
                 return self.signs.wrong(why, sign.size());
             }
         }
@@ -634,14 +667,19 @@ impl Reader<'_> {
                 return self.signs.wrong("missing flag", 0);
             };
             if !is_flag(&sign) {
-                let why = if is_letter(&sign) { "unknown flag" } else { "missing flag" };
+                let why = if is_letter(&sign) {
+                    "unknown flag"
+                } else {
+                    "missing flag"
+                };
                 return self.signs.wrong(why, sign.size());
             }
             loop {
                 if "auL".contains(&*sign) {
-                    return self
-                        .signs
-                        .wrong("bad inline flags: cannot turn off flags 'a', 'u' and 'L'", 0);
+                    return self.signs.wrong(
+                        "bad inline flags: cannot turn off flags 'a', 'u' and 'L'",
+                        0,
+                    );
                 }
                 off += &sign;
                 let Some(next) = self.signs.get()? else {
@@ -652,7 +690,11 @@ impl Reader<'_> {
                     break;
                 }
                 if !is_flag(&sign) {
-                    let why = if is_letter(&sign) { "unknown flag" } else { "missing :" };
+                    let why = if is_letter(&sign) {
+                        "unknown flag"
+                    } else {
+                        "missing :"
+                    };
                     return self.signs.wrong(why, sign.size());
                 }
             }

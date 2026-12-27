@@ -29,8 +29,16 @@ const MOST: usize = 512;
 fn read(run: &mut Run<'_>, pattern: &Value, flags: &Value) -> Do<Rc<Kept>> {
     let said = match pattern {
         Value::Str(text) => text.as_str().to_owned(),
-        Value::Bytes(_) => return Err(Stop::kind("cannot use a bytes pattern on a string-like object")),
-        _ => return Err(Stop::kind("first argument must be string or compiled pattern")),
+        Value::Bytes(_) => {
+            return Err(Stop::kind(
+                "cannot use a bytes pattern on a string-like object",
+            ));
+        }
+        _ => {
+            return Err(Stop::kind(
+                "first argument must be string or compiled pattern",
+            ));
+        }
     };
     let Some(bits) = small(flags) else {
         return Err(Stop::kind(format!(
@@ -64,7 +72,9 @@ fn read(run: &mut Run<'_>, pattern: &Value, flags: &Value) -> Do<Rc<Kept>> {
 fn text_of(value: &Value) -> Do<&Rc<Text>> {
     match value {
         Value::Str(text) => Ok(text),
-        Value::Bytes(_) => Err(Stop::kind("cannot use a string pattern on a bytes-like object")),
+        Value::Bytes(_) => Err(Stop::kind(
+            "cannot use a string pattern on a bytes-like object",
+        )),
         _ => Err(Stop::kind(format!(
             "expected string or bytes-like object, got '{}'",
             value.kind()
@@ -96,7 +106,9 @@ fn find(run: &mut Run<'_>, kept: &Kept, text: &str, from: usize, at: Where) -> D
 fn all(run: &mut Run<'_>, kept: &Kept, text: &str, most: usize) -> Do<Vec<Spans>> {
     let (mut out, mut from, mut moved) = (vec![], 0, false);
     while out.len() < most {
-        let Some(spans) = find(run, kept, text, from, Where::From(moved))? else { break };
+        let Some(spans) = find(run, kept, text, from, Where::From(moved))? else {
+            break;
+        };
         let (a, b) = spans[0].unwrap_or_default();
         (from, moved) = (b, a == b);
         out.push(spans);
@@ -180,7 +192,11 @@ fn split(run: &mut Run<'_>, mut args: Args) -> Do<Value> {
     for one in all(run, &kept, text, most)? {
         let (a, b) = one[0].unwrap_or_default();
         out.push(text[last..a].into());
-        out.extend(one[1..].iter().map(|one| Value::from(one.map(|(a, b)| &text[a..b]))));
+        out.extend(
+            one[1..]
+                .iter()
+                .map(|one| Value::from(one.map(|(a, b)| &text[a..b]))),
+        );
         last = b;
     }
     out.push(text[last..].into());
@@ -192,7 +208,11 @@ fn replace(run: &mut Run<'_>, mut args: Args) -> Do<Value> {
     let args = Takes::new("sub", "pattern, repl, string, *args, count=0, flags=0").bind(args)?;
     let kept = read(run, &args[0], &flags)?;
     let new = match &args[1] {
-        Value::Str(new) => Some(pattern::template(new.as_str(), kept.re.groups(), &kept.names)?),
+        Value::Str(new) => Some(pattern::template(
+            new.as_str(),
+            kept.re.groups(),
+            &kept.names,
+        )?),
         what if run.callable(what) => None,
         other => {
             return Err(Stop::kind(format!(
@@ -243,9 +263,13 @@ fn replace(run: &mut Run<'_>, mut args: Args) -> Do<Value> {
 pub fn function(name: &str) -> Option<Value> {
     let what: (&'static str, fn(&mut Run<'_>, Args) -> Do<Value>) = match name {
         "I" | "IGNORECASE" => return Some(Value::Flag(2)),
-        "search" => ("search", |run, args| first(run, "search", args, Where::From(false))),
+        "search" => ("search", |run, args| {
+            first(run, "search", args, Where::From(false))
+        }),
         "match" => ("match", |run, args| first(run, "match", args, Where::Here)),
-        "fullmatch" => ("fullmatch", |run, args| first(run, "fullmatch", args, Where::Whole)),
+        "fullmatch" => ("fullmatch", |run, args| {
+            first(run, "fullmatch", args, Where::Whole)
+        }),
         "findall" => ("findall", find_all),
         "finditer" => ("finditer", |run, args| {
             let args = Takes::new("finditer", "pattern, string, flags=0").bind(args)?;
@@ -283,9 +307,11 @@ fn this(value: &Value) -> Do<&Rc<Found>> {
 
 fn number(found: &Found, group: &Value) -> Do<usize> {
     let n = match group {
-        Value::Str(name) => {
-            found.names.iter().find(|one| one.0 == name.as_str()).map(|one| one.1)
-        }
+        Value::Str(name) => found
+            .names
+            .iter()
+            .find(|one| one.0 == name.as_str())
+            .map(|one| one.1),
         group => small(group).and_then(|n| usize::try_from(n).ok()),
     };
     n.filter(|n| *n < found.spans.len())
@@ -316,7 +342,9 @@ pub fn match_way(name: &str) -> Option<(&'static str, Way)> {
             match &args.plain[..] {
                 [] => group(found, &Value::Int(0)),
                 [one] => group(found, one),
-                all => Ok(Value::tuple(all.iter().map(|one| group(found, one)).collect::<Do<_>>()?)),
+                all => Ok(Value::tuple(
+                    all.iter().map(|one| group(found, one)).collect::<Do<_>>()?,
+                )),
             }
         }),
         "groups" => ("groups", |_, value, args| {
@@ -330,8 +358,12 @@ pub fn match_way(name: &str) -> Option<(&'static str, Way)> {
             };
             Ok(Value::tuple(found.spans[1..].iter().map(one).collect()))
         }),
-        "start" => ("start", |_, value, args| Ok(span("start", value, args)?.0.into())),
-        "end" => ("end", |_, value, args| Ok(span("end", value, args)?.1.into())),
+        "start" => ("start", |_, value, args| {
+            Ok(span("start", value, args)?.0.into())
+        }),
+        "end" => ("end", |_, value, args| {
+            Ok(span("end", value, args)?.1.into())
+        }),
         "span" => ("span", |_, value, args| {
             let (a, b) = span("span", value, args)?;
             Ok(Value::tuple(vec![a.into(), b.into()]))
@@ -343,7 +375,10 @@ pub fn match_way(name: &str) -> Option<(&'static str, Way)> {
 /// How a match is shown: only the first letters of it.
 pub fn shown(found: &Found) -> String {
     let (a, b) = found.spans[0].unwrap_or_default();
-    let what: String = show::quoted(&found.text.as_str()[a..b]).chars().take(50).collect();
+    let what: String = show::quoted(&found.text.as_str()[a..b])
+        .chars()
+        .take(50)
+        .collect();
     let (from, to) = (found.text.number(a), found.text.number(b));
     format!("<re.Match object; span=({from}, {to}), match={what}>")
 }

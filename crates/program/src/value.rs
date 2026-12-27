@@ -279,7 +279,9 @@ pub type Names = Vec<(Rc<str>, Value)>;
 /// `one.name`, among names that somebody has given it.
 pub fn named(all: &RefCell<Names>, name: &str) -> Option<Value> {
     let all = all.borrow();
-    all.iter().find(|one| &*one.0 == name).map(|one| one.1.clone())
+    all.iter()
+        .find(|one| &*one.0 == name)
+        .map(|one| one.1.clone())
 }
 
 /// `one.name = value`. Without a value the name goes away. The answer is whether it was there.

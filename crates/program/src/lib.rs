@@ -95,9 +95,9 @@ impl Program {
         match Run::new(alive, world).all() {
             Ok(()) => Ok(()),
             Err(Stop::Halt(why)) => Err(End::Halt(*why)),
-            Err(Stop::Raise(one)) if one.kind.is(Kind::RecursionError) => {
-                Err(End::Wrong("a function of it calls itself without an end".into()))
-            }
+            Err(Stop::Raise(one)) if one.kind.is(Kind::RecursionError) => Err(End::Wrong(
+                "a function of it calls itself without an end".into(),
+            )),
             Err(Stop::Raise(one)) => Err(End::Wrong(self.place(&one))),
         }
     }
@@ -122,7 +122,10 @@ fn read(code: &str, given: &[&str]) -> Result<tree::Whole, String> {
     use syntax::ast::St;
     let wrong = |wrong: syntax::Wrong| format!("line {}: {}", wrong.line.max(1), wrong.why);
     let tree = syntax::parse(code).map_err(wrong)?;
-    if tree.iter().all(|one| matches!(one.what, St::Import(_) | St::ImportFrom(..))) {
+    if tree
+        .iter()
+        .all(|one| matches!(one.what, St::Import(_) | St::ImportFrom(..)))
+    {
         return Err("line 1: there is nothing to do in it".into());
     }
     let tree = clean::clean(&tree, given).map_err(wrong)?;
@@ -137,14 +140,25 @@ pub fn tidy(code: &str) -> String {
         .filter(|line| !line.lbare().starts_with("```"))
         .map(|line| line.rbare())
         .collect();
-    let first = lines.iter().position(|line| !line.is_empty()).unwrap_or(lines.len());
+    let first = lines
+        .iter()
+        .position(|line| !line.is_empty())
+        .unwrap_or(lines.len());
     lines.drain(..first);
     while lines.last().is_some_and(|line| line.is_empty()) {
         lines.pop();
     }
     let edge = |line: &&str| line.size() - line.lbare().size();
-    let edge = lines.iter().filter(|line| !line.is_empty()).map(edge).min().unwrap_or(0);
-    let lines: Vec<&str> = lines.iter().map(|line| line.cut(edge as isize, isize::MAX)).collect();
+    let edge = lines
+        .iter()
+        .filter(|line| !line.is_empty())
+        .map(edge)
+        .min()
+        .unwrap_or(0);
+    let lines: Vec<&str> = lines
+        .iter()
+        .map(|line| line.cut(edge as isize, isize::MAX))
+        .collect();
     lines.join("\n")
 }
 

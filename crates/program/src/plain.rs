@@ -96,7 +96,10 @@ pub fn plain(name: &str) -> Option<Value> {
         "next" => ("next", |run, args| {
             let args = takes::some("next", args, 1, 2)?;
             let Value::Stream(stream) = &args[0] else {
-                return Err(Stop::kind(format!("'{}' object is not an iterator", args[0].kind())));
+                return Err(Stop::kind(format!(
+                    "'{}' object is not an iterator",
+                    args[0].kind()
+                )));
             };
             match (run.next(stream)?, args.get(1)) {
                 (Some(one), _) => Ok(one),
@@ -155,7 +158,9 @@ pub fn plain(name: &str) -> Option<Value> {
         "hash" => ("hash", |_, args| {
             Ok(crate::compare::hash(&takes::one("hash", args)?)?.into())
         }),
-        "repr" => ("repr", |_, args| Ok(show::repr(&takes::one("repr", args)?)?.into())),
+        "repr" => ("repr", |_, args| {
+            Ok(show::repr(&takes::one("repr", args)?)?.into())
+        }),
         "bin" => ("bin", |_, args| based(&takes::one("bin", args)?, "0b", 2)),
         "hex" => ("hex", |_, args| based(&takes::one("hex", args)?, "0x", 16)),
         "range" => {
@@ -178,7 +183,10 @@ fn abs(one: &Value) -> Do<Value> {
         _ => match big(one) {
             Some(n) => num_bigint::BigInt::from(n.magnitude().clone()).into(),
             None => {
-                return Err(Stop::kind(format!("bad operand type for abs(): '{}'", one.kind())));
+                return Err(Stop::kind(format!(
+                    "bad operand type for abs(): '{}'",
+                    one.kind()
+                )));
             }
         },
     })
@@ -198,7 +206,11 @@ fn any(run: &mut Run<'_>, name: &str, args: Args, wanted: bool) -> Do<Value> {
 
 fn based(one: &Value, start: &str, base: u32) -> Do<Value> {
     let n = big(one).ok_or_else(|| takes::no_whole(one))?;
-    let sign = if n.sign() == num_bigint::Sign::Minus { "-" } else { "" };
+    let sign = if n.sign() == num_bigint::Sign::Minus {
+        "-"
+    } else {
+        ""
+    };
     Ok(format!("{sign}{start}{}", n.magnitude().to_str_radix(base)).into())
 }
 
@@ -227,7 +239,9 @@ fn is_a(value: &Value, kind: &Value) -> Do<bool> {
 fn most(run: &mut Run<'_>, name: &str, args: Args, largest: bool) -> Do<Value> {
     let (mut key, mut other) = (None, None);
     if args.plain.is_empty() {
-        return Err(Stop::kind(format!("{name} expected at least 1 argument, got 0")));
+        return Err(Stop::kind(format!(
+            "{name} expected at least 1 argument, got 0"
+        )));
     }
     for (what, value) in args.named {
         match &*what {
@@ -281,7 +295,10 @@ fn round(one: &Value, digits: Option<&Value>) -> Do<Value> {
         return Ok(number::round_to(*x, n)?.into());
     }
     let Some(n) = big(one) else {
-        return Err(Stop::kind(format!("type {} doesn't define __round__ method", one.kind())));
+        return Err(Stop::kind(format!(
+            "type {} doesn't define __round__ method",
+            one.kind()
+        )));
     };
     match digits {
         None => Ok(n.into_owned().into()),
@@ -314,7 +331,11 @@ pub fn sum(run: &mut Run<'_>, all: &Value, start: Value) -> Do<Value> {
         sum = match (&sum, &one) {
             (Value::Float(x), Value::Float(y)) => {
                 let next = x + y;
-                lost += if x.abs() >= y.abs() { (x - next) + y } else { (y - next) + x };
+                lost += if x.abs() >= y.abs() {
+                    (x - next) + y
+                } else {
+                    (y - next) + x
+                };
                 Value::Float(next)
             }
             (Value::Float(x), Value::Int(n)) => Value::Float(x + *n as f64),
@@ -373,13 +394,19 @@ fn read(value: &Value, base: u32) -> Do<Value> {
             Ok(text) => number::read_whole(text, base)?,
             Err(_) => None,
         },
-        _ => return Err(Stop::kind("int() can't convert non-string with explicit base")),
+        _ => {
+            return Err(Stop::kind(
+                "int() can't convert non-string with explicit base",
+            ));
+        }
     };
     match n {
         Some(n) => Ok(n.into()),
         None => {
             let shown: String = show::repr(value)?.chars().take(200).collect();
-            Err(Stop::value(format!("invalid literal for int() with base {base}: {shown}")))
+            Err(Stop::value(format!(
+                "invalid literal for int() with base {base}: {shown}"
+            )))
         }
     }
 }
@@ -496,7 +523,11 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
             let none = Value::None;
             Value::Slice(Rc::new(Row(match args.len() {
                 1 => vec![none.clone(), args[0].clone(), none],
-                _ => vec![args[0].clone(), args[1].clone(), args.get(2).cloned().unwrap_or(none)],
+                _ => vec![
+                    args[0].clone(),
+                    args[1].clone(),
+                    args.get(2).cloned().unwrap_or(none),
+                ],
             })))
         }
         Kind::Enumerate => {
@@ -546,7 +577,10 @@ fn reversed(one: &Value) -> Do<Value> {
             (_, Kind::Values) => Kind::ValueBack,
             _ => Kind::ItemBack,
         };
-        Stream::value(kind, State::DictBack(dict.clone(), what, usize::MAX, dict.size()))
+        Stream::value(
+            kind,
+            State::DictBack(dict.clone(), what, usize::MAX, dict.size()),
+        )
     };
     Ok(match one {
         Value::List(all) => {
@@ -573,9 +607,16 @@ fn reversed(one: &Value) -> Do<Value> {
         Value::Str(_) | Value::Tuple(_) | Value::Bytes(_) | Value::Thing(_)
             if lists::size(one).is_some() =>
         {
-            Stream::value(Kind::Reversed, State::Back(one.clone(), lists::size(one).unwrap_or(0)))
+            Stream::value(
+                Kind::Reversed,
+                State::Back(one.clone(), lists::size(one).unwrap_or(0)),
+            )
         }
-        _ => return Err(Stop::kind(format!("'{}' object is not reversible", one.kind()))),
+        _ => {
+            return Err(Stop::kind(format!(
+                "'{}' object is not reversible",
+                one.kind()
+            )));
+        }
     })
 }
-

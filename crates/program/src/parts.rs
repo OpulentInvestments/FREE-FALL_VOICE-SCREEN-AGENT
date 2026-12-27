@@ -4,7 +4,8 @@ use crate::{
     calls::Args,
     dicts,
     kind::Kind,
-    lists, machine::Run,
+    lists,
+    machine::Run,
     number::big,
     patterns, sets,
     streams::{State, Stream},
@@ -65,7 +66,10 @@ fn float_way(name: &str) -> Option<(&'static str, Way)> {
     Some(match name {
         "is_integer" => ("is_integer", |_, this, args| {
             takes::nothing("float.is_integer", &args)?;
-            Ok(this.as_float().is_some_and(|x| x.is_finite() && x.fract() == 0.0).into())
+            Ok(this
+                .as_float()
+                .is_some_and(|x| x.is_finite() && x.fract() == 0.0)
+                .into())
         }),
         _ => return None,
     })
@@ -87,17 +91,21 @@ pub fn part(value: &Value, name: &str) -> Do<Value> {
         Value::Thing(one) => match one.0.part(name)? {
             Some(value) => Some(value),
             None => match way(value.sort(), name) {
-                Some((name, what)) if one.0.is_tuple() => Some(Value::Native(Rc::new(Native::Bound {
-                    name,
-                    this: value.clone(),
-                    what,
-                }))),
+                Some((name, what)) if one.0.is_tuple() => {
+                    Some(Value::Native(Rc::new(Native::Bound {
+                        name,
+                        this: value.clone(),
+                        what,
+                    })))
+                }
                 _ => None,
             },
         },
         Value::Function(one) => named(&one.parts, name),
         Value::Raised(one) => named(&one.parts, name).or_else(|| {
-            let about = [Kind::NameError, Kind::AttributeError].iter().any(|kind| one.kind.is(*kind));
+            let about = [Kind::NameError, Kind::AttributeError]
+                .iter()
+                .any(|kind| one.kind.is(*kind));
             (about && name == "name").then_some(Value::None)
         }),
         Value::Range(one) if name == "start" => Some(crate::value::whole(one.start)),
@@ -135,15 +143,26 @@ fn of_kind(kind: Kind, value: &Value, name: &str) -> Option<Value> {
     }
     let (name, what) = way(kind, name)?;
     Some(Value::Native(Rc::new(if name == "fromkeys" {
-        Native::Bound { name, this: value.clone(), what }
+        Native::Bound {
+            name,
+            this: value.clone(),
+            what,
+        }
     } else {
-        Native::Loose { name, of: kind, what }
+        Native::Loose {
+            name,
+            of: kind,
+            what,
+        }
     })))
 }
 
 fn chain_of(_: &mut Run<'_>, _: &Value, args: Args) -> Do<Value> {
     let all = takes::one("type.from_iterable", args)?;
-    Ok(Stream::value(Kind::Chain, State::Chain(work::iter(&all)?, None)))
+    Ok(Stream::value(
+        Kind::Chain,
+        State::Chain(work::iter(&all)?, None),
+    ))
 }
 
 /// `value.name = new`, or `del value.name` without a new one.
@@ -196,5 +215,9 @@ pub fn called(value: &Value) -> String {
 /// With its module, when it is not one that is always there.
 fn long_name(name: &str) -> String {
     let math = crate::maths::NAMES.split(' ').any(|one| one == name);
-    if math { format!("math.{name}") } else { name.to_owned() }
+    if math {
+        format!("math.{name}")
+    } else {
+        name.to_owned()
+    }
 }

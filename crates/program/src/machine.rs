@@ -9,9 +9,7 @@ use crate::{
     compare::{self, Cmp},
     dict::Dict,
     kind::Kind,
-    lists, number,
-    parts,
-    plain,
+    lists, number, parts, plain,
     room::room,
     set::Set,
     show, spec,
@@ -52,7 +50,11 @@ impl World {
         World {
             fixed: whole.fixed.iter().map(fixed).collect(),
             names: whole.names.iter().map(|one| one.as_str().into()).collect(),
-            bodies: whole.codes.iter().map(|code| Rc::new(Body::new(code.clone()))).collect(),
+            bodies: whole
+                .codes
+                .iter()
+                .map(|code| Rc::new(Body::new(code.clone())))
+                .collect(),
             globals: RefCell::new(globals),
             plain,
             called: whole.globals.clone(),
@@ -88,7 +90,9 @@ fn module(name: &str) -> Option<Value> {
     let (_, parts) = crate::clean::MODULES.iter().find(|one| one.0 == name)?;
     let more = (name == "itertools").then_some("count");
     let parts = parts.split(' ').chain(more);
-    Some(Space::new(parts.filter_map(|part| Some((part, what(part)?)))))
+    Some(Space::new(
+        parts.filter_map(|part| Some((part, what(part)?))),
+    ))
 }
 
 /// A program that runs. Every sense and hand gets it: to call what the program has given it, and to read values as Python does.
@@ -269,7 +273,10 @@ impl<'a> Run<'a> {
                 self.deeper()?;
                 plain::make(self, *kind, args)
             }
-            _ => Err(Stop::kind(format!("'{}' object is not callable", what.kind()))),
+            _ => Err(Stop::kind(format!(
+                "'{}' object is not callable",
+                what.kind()
+            ))),
         }
     }
 
@@ -519,7 +526,10 @@ impl<'a> Run<'a> {
                     drop(old);
                 }
                 Op::DelGlobal(n) => {
-                    let old = std::mem::replace(&mut world.globals.borrow_mut()[n as usize], Value::Unset);
+                    let old = std::mem::replace(
+                        &mut world.globals.borrow_mut()[n as usize],
+                        Value::Unset,
+                    );
                     if matches!(old, Value::Unset) {
                         return Err(no_name(&world.called[n as usize]));
                     }
@@ -688,7 +698,10 @@ impl<'a> Run<'a> {
                 Op::Update => {
                     let value = f.pop();
                     let Value::Dict(more) = &value else {
-                        return Err(Stop::kind(format!("'{}' object is not a mapping", value.kind())));
+                        return Err(Stop::kind(format!(
+                            "'{}' object is not a mapping",
+                            value.kind()
+                        )));
                     };
                     if let Value::Dict(all) = f.deep(0) {
                         for (key, value) in more.pairs() {
@@ -900,7 +913,10 @@ impl<'a> Run<'a> {
                     let code = &body.code;
                     let many = code.named_defaults.iter().filter(|one| **one).count();
                     let mut named = f.many(many as u32).into_iter();
-                    let named = code.named_defaults.iter().map(|one| one.then(|| named.next()).flatten());
+                    let named = code
+                        .named_defaults
+                        .iter()
+                        .map(|one| one.then(|| named.next()).flatten());
                     let named = named.collect();
                     let plain = f.many(code.defaults as u32);
                     let cells = code.from.iter().map(|n| f.cells[*n as usize].clone());
@@ -914,8 +930,12 @@ impl<'a> Run<'a> {
                 Op::Generator(n) => {
                     let body = &world.bodies[n as usize];
                     let first = f.pop();
-                    let cells: Vec<Rc<Cell>> =
-                        body.code.from.iter().map(|n| f.cells[*n as usize].clone()).collect();
+                    let cells: Vec<Rc<Cell>> = body
+                        .code
+                        .from
+                        .iter()
+                        .map(|n| f.cells[*n as usize].clone())
+                        .collect();
                     let frame = Frame::new(body, vec![first], &cells);
                     let name = body.code.name.clone();
                     f.push(Stream::generator(name, State::Frame(frame)));
@@ -997,7 +1017,9 @@ impl<'a> Run<'a> {
     fn unpack(&mut self, f: &mut Frame, value: &Value, n: usize) -> Do<()> {
         let too_many = || Stop::value(format!("too many values to unpack (expected {n})"));
         let few = |got: usize| {
-            Stop::value(format!("not enough values to unpack (expected {n}, got {got})"))
+            Stop::value(format!(
+                "not enough values to unpack (expected {n}, got {got})"
+            ))
         };
         let check = |got: usize| match got.cmp(&n) {
             std::cmp::Ordering::Less => Err(few(got)),
@@ -1085,14 +1107,22 @@ impl<'a> Run<'a> {
 }
 
 fn cannot_unpack(value: &Value) -> Stop {
-    Stop::kind(format!("cannot unpack non-iterable {} object", value.kind()))
+    Stop::kind(format!(
+        "cannot unpack non-iterable {} object",
+        value.kind()
+    ))
 }
 
 fn unset(name: &str) -> Stop {
-    let why = format!("cannot access local variable '{name}' where it is not associated with a value");
+    let why =
+        format!("cannot access local variable '{name}' where it is not associated with a value");
     Raised::about(Kind::UnboundLocalError, why, name)
 }
 
 fn no_name(name: &str) -> Stop {
-    Raised::about(Kind::NameError, format!("name '{name}' is not defined"), name)
+    Raised::about(
+        Kind::NameError,
+        format!("name '{name}' is not defined"),
+        name,
+    )
 }

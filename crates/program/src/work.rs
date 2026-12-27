@@ -66,7 +66,10 @@ pub fn unary(how: Un, a: &Value) -> Do<Value> {
             Un::Plus => "+",
             _ => "~",
         };
-        Err(Stop::kind(format!("bad operand type for unary {sign}: '{}'", a.kind())))
+        Err(Stop::kind(format!(
+            "bad operand type for unary {sign}: '{}'",
+            a.kind()
+        )))
     };
     if let Value::Dict(one) = a
         && one.kind() == Kind::Counter
@@ -107,7 +110,9 @@ fn too_big(how: Op, a: &Value, b: &Value) -> bool {
     if !matches!((a, b), (Value::Big(_), _) | (_, Value::Big(_))) {
         return false;
     }
-    let (Some(a), Some(b)) = (big(a), big(b)) else { return false };
+    let (Some(a), Some(b)) = (big(a), big(b)) else {
+        return false;
+    };
     match how {
         Op::Mul => a.bits() + b.bits() > BITS,
         Op::Floor | Op::Mod | Op::Div => {
@@ -159,7 +164,11 @@ pub fn binary(run: &mut Run<'_>, how: Op, a: &Value, b: &Value, into: bool) -> D
         }
         Op::Mod => match a {
             Value::Str(text) => return spec::percent(text.as_str(), b).map(Value::from),
-            Value::Bytes(_) => return Err(Stop::kind("not all arguments converted during bytes formatting")),
+            Value::Bytes(_) => {
+                return Err(Stop::kind(
+                    "not all arguments converted during bytes formatting",
+                ));
+            }
             _ => {}
         },
         Op::Or | Op::And | Op::Xor | Op::Sub => {
@@ -244,7 +253,9 @@ pub fn into(run: &mut Run<'_>, how: Op, a: Value, b: &Value) -> Do<Value> {
             all.0.borrow_mut().extend(more);
         }
         (Value::List(all), Op::Mul) if b.is_whole() => {
-            let Value::List(new) = lists::repeated(&a, b)? else { return Ok(a) };
+            let Value::List(new) = lists::repeated(&a, b)? else {
+                return Ok(a);
+            };
             let old = all.0.replace(new.0.take());
             drop(old);
         }
@@ -253,7 +264,9 @@ pub fn into(run: &mut Run<'_>, how: Op, a: Value, b: &Value) -> Do<Value> {
             more.into_iter().for_each(|one| all.push(one));
         }
         (Value::Deque(all), Op::Mul) if b.is_whole() => {
-            let Value::Deque(new) = lists::repeated(&a, b)? else { return Ok(a) };
+            let Value::Deque(new) = lists::repeated(&a, b)? else {
+                return Ok(a);
+            };
             let old = all.all.replace(new.all.take());
             all.state.set(all.state.get() + 1);
             drop(old);
@@ -356,20 +369,29 @@ pub fn iter(value: &Value) -> Do<Rc<Stream>> {
         Value::List(all) => Stream::new(Kind::ListIter, State::List(all.clone(), 0)),
         Value::Tuple(all) => Stream::new(Kind::TupleIter, State::Tuple(all.clone(), 0)),
         Value::Range(one) => {
-            let kind = if is_long(one) { Kind::LongRangeIter } else { Kind::RangeIter };
+            let kind = if is_long(one) {
+                Kind::LongRangeIter
+            } else {
+                Kind::RangeIter
+            };
             Stream::new(kind, State::Range(**one, 0))
         }
         Value::Str(text) => {
-            let kind = if text.is_ascii() { Kind::AsciiIter } else { Kind::StrIter };
+            let kind = if text.is_ascii() {
+                Kind::AsciiIter
+            } else {
+                Kind::StrIter
+            };
             Stream::new(kind, State::Text(text.clone(), 0))
         }
         Value::Bytes(all) => Stream::new(Kind::BytesIter, State::Bytes(all.clone(), 0)),
         Value::Dict(one) => of_dict(one, Kind::Keys),
         Value::View(one) => of_dict(&one.dict, one.what),
         Value::Set(one) => Stream::new(Kind::SetIter, State::Set(one.clone(), 0, one.size())),
-        Value::Deque(one) => {
-            Stream::new(Kind::DequeIter, State::Deque(one.clone(), 0, one.state.get()))
-        }
+        Value::Deque(one) => Stream::new(
+            Kind::DequeIter,
+            State::Deque(one.clone(), 0, one.state.get()),
+        ),
         Value::Thing(one) => match one.0.parts() {
             Some(all) => Stream::new(Kind::TupleIter, State::Tuple(Rc::new(Row(all)), 0)),
             None => return Err(not_through(value)),
@@ -383,7 +405,9 @@ fn not_through(value: &Value) -> Stop {
 }
 
 fn is_long(one: &Range) -> bool {
-    [one.start, one.stop, one.step].iter().any(|n| i32::try_from(*n).is_err())
+    [one.start, one.stop, one.step]
+        .iter()
+        .any(|n| i32::try_from(*n).is_err())
 }
 
 /// `one in all`
@@ -439,4 +463,3 @@ pub fn has(run: &mut Run<'_>, all: &Value, one: &Value) -> Do<bool> {
         ))),
     }
 }
-

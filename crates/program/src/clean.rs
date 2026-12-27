@@ -508,9 +508,7 @@ impl Clean<'_> {
             Ex::Joined(all) => Ex::Joined(self.all(all)?),
             Ex::Formatted(a, how, spec) => Ex::Formatted(self.expr(a)?, *how, self.may(spec)?),
             Ex::Named(a, b) => Ex::Named(self.expr(a)?, self.expr(b)?),
-            Ex::Lambda(params, body) => {
-                Ex::Lambda(Rc::new(self.params(params)?), self.expr(body)?)
-            }
+            Ex::Lambda(params, body) => Ex::Lambda(Rc::new(self.params(params)?), self.expr(body)?),
             Ex::Call(func, plain, named) => self.call(line, func, plain, named)?,
         };
         Ok(new(line, one.end, what))

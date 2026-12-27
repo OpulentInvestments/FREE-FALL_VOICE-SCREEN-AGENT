@@ -404,6 +404,14 @@ fn everything_about_it_is_on_one_page() {
     life.desk.meet_old(old.clone(), None, true);
     life.desk.open_settings("About");
     life.wait(0.5);
+    if let Some(folder) = std::env::var_os("XENODE_SHOW_IN") {
+        // To look at: the Python app has no such rows
+        let picture = life.stage.picture(xenode_float::stage::Piece::Sheet);
+        let picture = picture.expect("a picture");
+        let dots = xenode_fixtures::pictures::on_ground(&picture.dots, [255; 3]);
+        let file = std::path::Path::new(&folder).join("about-with-the-old-app.png");
+        xenode_fixtures::pictures::write(file, picture.wide as usize, &dots);
+    }
     let now = texts(&life);
     for part in [
         "The old app",
