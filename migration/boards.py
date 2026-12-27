@@ -1,6 +1,6 @@
 """What the live Python app sees on invented chess boards: where they are, what stands on them, and which move that was.
 
-    python -B migration/boards.py ROOT theatre.dll > migration/fixtures/boards.json
+    python -B migration/boards.py ROOT theatre.dll [GAMES] > migration/fixtures/boards.json
 
 ROOT is the folder of the Python app. The boards are drawn by the stage of crates/theatre, so Rust can look at the same pictures without keeping them.
 """
@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT, DLL = sys.argv[1:3]
+GAMES = int(sys.argv[3]) if len(sys.argv) > 3 else 24
 sys.path[:0] = [ROOT, str(Path(__file__).resolve().parent)]
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
@@ -103,7 +104,7 @@ def signs_of(game):
 
 def games():
     """The start of a game, and what is seen after some moves with what was learned there."""
-    for _ in range(46):
+    for _ in range(GAMES):
         at, how, game = place(), style(), chess.Game()
         seen, one = [], None
         for steps in (0, dice.choice([1, 2]), dice.randrange(1, 12), dice.randrange(1, 30), dice.randrange(1, 60)):

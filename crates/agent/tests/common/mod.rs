@@ -4,15 +4,16 @@
 
 use serde_json::{Map, Value, json};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use xenode_agent::{
     Ahead, Desk, Drawing, Eyes, Memo, Question, Secret, Silence, Start, Ways, desk::Early,
 };
+use xenode_chess::{Game, Move, Thought, Way, stockfish::written as written_move};
 use xenode_hands::{Body, Done, Halt, Line, Outcome, world::World};
-use xenode_py::Str;
+use xenode_py::{Str, number::round_to};
 use xenode_theatre::{
     Theatre,
     play::{Play, written},
@@ -56,6 +57,8 @@ struct Said {
     answers: HashMap<String, Vec<String>>,
     yes: Vec<bool>,
     late: Option<(f64, String)>,
+    /// The next moves of the stand-in that thinks about chess.
+    moves: VecDeque<Value>,
 }
 
 pub struct Pretend {
@@ -104,19 +107,30 @@ fn hears(said: &mut Said, words: &str) {
     }
 }
 
+/// What the AI answers, by what it is asked for.
+fn lines(told: &Value) -> HashMap<String, Vec<String>> {
+    let some =
+        |all: &Value| -> Vec<String> { serde_json::from_value(all.clone()).expect("answers") };
+    match told {
+        Value::Null => HashMap::new(),
+        Value::Object(all) => all.iter().map(|(k, v)| (k.clone(), some(v))).collect(),
+        all => HashMap::from([("see".to_owned(), some(all))]),
+    }
+}
+
 impl Pretend {
     pub fn new(stage: &Arc<Theatre>, args: &Value) -> Arc<Pretend> {
-        let lines =
-            |all: &Value| -> Vec<String> { serde_json::from_value(all.clone()).expect("answers") };
-        let answers = match &args["answers"] {
-            Value::Null => HashMap::new(),
-            Value::Object(all) => all.iter().map(|(k, v)| (k.clone(), lines(v))).collect(),
-            all => HashMap::from([("see".to_owned(), lines(all))]),
-        };
+        let answers = lines(&args["answers"]);
         let yes = serde_json::from_value(args["yes"].clone()).unwrap_or_default();
+        let moves = args["thinks"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into();
         let said = Arc::new(Mutex::new(Said {
             answers,
             yes,
+            moves,
             ..Said::default()
         }));
         let ear = said.clone();
@@ -134,6 +148,14 @@ impl Pretend {
             pace: number("pace", 0.0),
             first: number("first", 0.3),
         })
+    }
+
+    /// Another task, and what the AI answers in it.
+    #[allow(dead_code)]
+    pub fn answers(&self, all: &Value) {
+        let mut now = self.now();
+        now.answers = lines(all);
+        (now.asked, now.heard) = (0, 0);
     }
 
     fn now(&self) -> MutexGuard<'_, Said> {
@@ -276,6 +298,59 @@ impl Desk for Pretend {
             reply
         } else {
             String::new()
+        }
+    }
+
+    /// Plays what the piece tells: the same as `do_board` in migration/plays/board.py.
+    fn thinks(&self, game: &Game, way: &Way, own: f64) -> Thought {
+        let mut avoid: Vec<String> = way.avoid.iter().copied().map(written_move).collect();
+        avoid.sort();
+        let asked = json!([
+            "think",
+            game.fen(),
+            way.seconds,
+            round_to(own, 3),
+            way.book,
+            avoid
+        ]);
+        self.stage.write(asked);
+        for _ in 0..4 {
+            if (way.stop)() {
+                break;
+            }
+            self.stage.sleep(0.05);
+        }
+        let mut legal: Vec<(String, Move)> = game
+            .legal()
+            .into_iter()
+            .map(|one| (written_move(one), one))
+            .collect();
+        legal.retain(|one| !way.avoid.contains(&one.1));
+        legal.sort();
+        let Some(first) = legal.first().cloned() else {
+            return Thought::default();
+        };
+        let one = self.now().moves.pop_front().unwrap_or_default();
+        let by = legal
+            .into_iter()
+            .find(|by| one["by"] == by.0)
+            .unwrap_or(first);
+        let (mut line, mut then) = (vec![], game.clone());
+        let more = one["line"].as_array().into_iter().flatten();
+        for word in [&json!(by.0)].into_iter().chain(more) {
+            let next = then
+                .legal()
+                .into_iter()
+                .find(|one| *word == written_move(*one));
+            let Some(next) = next else { break };
+            line.push(next);
+            then.play(next);
+        }
+        Thought {
+            by: by.1,
+            worth: one["worth"].as_i64().unwrap_or(0) as i32,
+            line,
+            depth: 9,
         }
     }
 }
