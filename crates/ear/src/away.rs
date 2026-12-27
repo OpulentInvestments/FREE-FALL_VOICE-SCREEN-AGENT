@@ -151,8 +151,16 @@ impl Far {
     /// The words of one phrase, from wherever they may come right now.
     pub fn read(&mut self, job: &Job) -> io::Result<Heard> {
         let here = (self.setup.here)();
+        let secret = here && (self.setup.asked)();
+        if job.secret && !secret {
+            // They were asked for a password when they said it, and are not any more: it goes to no server, and is no command either
+            return Ok(Heard {
+                excuse: " ".into(),
+                ..Heard::default()
+            });
+        }
         if here || job.apart {
-            return if here && (self.setup.asked)() {
+            return if secret {
                 self.secret(job)
             } else {
                 self.asleep(job)

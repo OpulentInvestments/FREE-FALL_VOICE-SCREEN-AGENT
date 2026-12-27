@@ -9,6 +9,7 @@ pub mod ear;
 pub mod here;
 pub mod line;
 pub mod names;
+pub mod pc;
 pub mod phrase;
 pub mod sarvam;
 pub mod serve;

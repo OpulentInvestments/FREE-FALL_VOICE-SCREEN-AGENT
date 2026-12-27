@@ -6,7 +6,8 @@ use crate::{
     here::{Near, Tools},
     line::Line,
     names::on_screen,
-    phrase::{FRAME, brisk, frames_of},
+    pc,
+    phrase::{BEAT, FRAME, brisk, frames_of},
     sarvam::{self, Sarvam, Whose},
     server::{self, Server},
 };
@@ -26,7 +27,7 @@ use windows::{
     core::HSTRING,
 };
 use xenode_cloud::{keys, office};
-use xenode_hands::{Body, fault, world::World};
+use xenode_hands::{Body, fault, real::Real, world::World};
 use xenode_mind::{called::Called, tongues};
 use xenode_py::{Str, json::plain, number::round_to};
 use xenode_sound::indic::own_words;
@@ -75,6 +76,27 @@ pub struct Outside {
     pub back: f64,
     /// Seconds between two signs of life while the model loads.
     pub beat: f64,
+}
+
+impl Outside {
+    /// The real one.
+    pub fn new() -> Outside {
+        Outside {
+            world: Arc::new(Real::new()),
+            tools: pc::tools,
+            sarvam: sarvam::WAY.to_owned(),
+            sarvam_times: sarvam::Times::default(),
+            server_times: server::Times::default(),
+            back: away::BACK,
+            beat: BEAT,
+        }
+    }
+}
+
+impl Default for Outside {
+    fn default() -> Outside {
+        Outside::new()
+    }
 }
 
 /// A sign that the desk gives without a word: while it is up, somebody is asked for a password or a code, for example.
@@ -151,7 +173,8 @@ fn distant(
     here: bool,
 ) -> io::Result<Option<Arc<dyn Line>>> {
     let server = options.get("--server");
-    if server.is_empty() {
+    // In a trial of the program nobody is asked
+    if server.is_empty() || std::env::var_os("XENODE_HARMLESS").is_some() {
         return Ok(None);
     }
     let (paid, plan) = (server == sarvam::NAME, server == office::NAME);
@@ -249,6 +272,7 @@ fn load(own: u32, options: &Options, outside: &Outside, emit: &Emit) -> io::Resu
                 .collect()
         }),
     };
+    let here = flag(options.get("--here"));
     let tools = (outside.tools)(told.clone());
     let line = distant(options, spoken, outside, tools.there())?;
     let mut far = None;
@@ -260,8 +284,8 @@ fn load(own: u32, options: &Options, outside: &Outside, emit: &Emit) -> io::Resu
             language: told.language.clone(),
             words: told.words.clone(),
             apps: Box::new(move || apps()),
-            here: flag(options.get("--here")),
-            asked,
+            here: here.clone(),
+            asked: asked.clone(),
             tell: Box::new(move |text| tell(json!({"event": "notice", "text": text}))),
             back: outside.back,
         });
@@ -291,6 +315,11 @@ fn load(own: u32, options: &Options, outside: &Outside, emit: &Emit) -> io::Resu
         notify: emit.clone(),
         names: (own != 0).then_some(names),
         pause: frames_of(options.get("--pause")),
+        secret: if line.is_some() {
+            Arc::new(move || here() && asked())
+        } else {
+            Arc::new(|| false) // it stays here in any case
+        },
         owned: if line.is_some() {
             flag(options.get("--own"))
         } else {

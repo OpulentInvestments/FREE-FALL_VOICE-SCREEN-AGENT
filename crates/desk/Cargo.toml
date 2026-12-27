@@ -24,6 +24,7 @@ xenode-py = { path = "../py" }
 xenode-reading = { path = "../reading" }
 xenode-screen = { path = "../screen" }
 xenode-secrets = { path = "../secrets" }
+xenode-sound = { path = "../sound" }
 xenode-task = { path = "../task" }
 xenode-thinker = { path = "../thinker" }
 xenode-update = { path = "../update" }

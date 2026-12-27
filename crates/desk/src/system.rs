@@ -52,6 +52,7 @@ use xenode_cloud::{
 use xenode_hands::{forms, real::Real, world::World as Screen};
 use xenode_mind::{veil::Veil, window::Window};
 use xenode_secrets::Look;
+use xenode_sound::{Problem, microphone};
 use xenode_task::{
     serve::let_go,
     worker::{self, TASK, Told},
@@ -208,6 +209,29 @@ impl System {
     /// Something that happened to the sign beside the clock.
     pub fn tray_events(&self) -> crate::tray::Events {
         self.tray.events()
+    }
+}
+
+/// The microphone of this PC, and since when it is open.
+struct Opened(microphone::Microphone, Instant);
+
+fn heard_nothing(problem: Problem) -> io::Error {
+    io::Error::other(problem.0)
+}
+
+impl Microphone for Opened {
+    fn read(&mut self) -> io::Result<Vec<u8>> {
+        let now = self.1.elapsed().as_secs_f64();
+        self.0.read(now, false).map_err(heard_nothing)
+    }
+    fn clean(&mut self, on: bool) {
+        self.0.clean = on;
+    }
+    fn cleaning(&self) -> bool {
+        self.0.cleaning(self.1.elapsed().as_secs_f64())
+    }
+    fn silent(&self) -> f64 {
+        self.0.silent
     }
 }
 
@@ -537,8 +561,12 @@ impl World for System {
     // ---- the ear
 
     fn microphone(&mut self) -> io::Result<Box<dyn Microphone>> {
-        // The way to it comes with the crate for sound
-        Err(io::Error::other("no microphone"))
+        if std::env::var_os("XENODE_HARMLESS").is_some() {
+            return Err(io::Error::other("no microphone in a trial"));
+        }
+        let screen = self.screen.clone();
+        let open = microphone::Microphone::open(move || screen.loud()).map_err(heard_nothing)?;
+        Ok(Box::new(Opened(open, Instant::now())))
     }
 
     fn ear(&mut self, number: u64, how: &[String]) -> io::Result<Box<dyn Ear>> {

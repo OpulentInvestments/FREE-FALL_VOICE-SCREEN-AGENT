@@ -5,7 +5,9 @@ OUT = []
 
 
 def scene(title, who, *steps, **more):
-    OUT.append(dict(title=title, who=who, sounds=SOUNDS, steps=[["back", 5], *(list(one) for one in steps)], **more))
+    says = more.get("says", {})
+    wait = 0.1 if says.get("status") else 5  # it was waited for already, and nobody comes
+    OUT.append(dict(title=title, who=who, sounds=SOUNDS, steps=[["back", wait], *(list(one) for one in steps)], **more))
 
 
 def scenes():
@@ -45,7 +47,7 @@ def sarvam():
     scene("credits are used up in the middle", "plan", ("stream", "one"), ("read", "one"), ("hang up", 4402), ("read", "one"), near=dict(call=["", 0.0]), times=refused)
     scene("a connection that breaks off is made again", "sarvam", ("stream", "one"), ("hang up", 0), ("back", 5), ("read", "one"), ("hang up", 1000), ("back", 5), ("read", "quiet"))
     scene("without an answer the words on the way count", "sarvam", ("stream", "one"), ("read", "one"), says=dict(dumb=True, live="on the way"), times=dict(slow=0.3))
-    scene("something else than a greeting", "sarvam", ("read", "half"), says=dict(hello='{"event": "error"}'), times=dict(back=0.2, tries=[0.1, 0.4, 1]))
+    scene("something else than a greeting", "sarvam", ("read", "half"), says=dict(hello='{"event": "error"}'), times=dict(back=0.2, tries=[0.1, 0.4, 1]), loose=True)
     scene("they go on after a pause", "sarvam", ("begin", "two", 6), ("so far",), ("settle",), ("settle",), ("so far",), ("more", "two", 6, 8), ("begin", "two", 9), ("so far",), ("more", "two", 9, 14), ("read", "two", dict(frames=14)), ("spent",), says=live)
     scene("a phrase that was asked for already", "sarvam", ("begin", "two", 8), ("settle",), ("read", "two", dict(frames=8, rank=1)), ("read", "two", dict(frames=8)), says=live)
     scene("more than three phrases", "sarvam", *[("begin", name, 4) for name in ("one", "quiet", "three", "half", "two")], ("read", "one", dict(frames=4)), ("read", "two", dict(frames=4)))
@@ -73,7 +75,7 @@ def ahead():
     one("stop waits for nothing", [8, -14], dict(live="Stop", dumb=True), times=dict(slow=0.4))
     one("somebody who pauses often is not paid for again and again", [6, -3, 6, -3, 6, -3, 6, -14], come)
     one("a long phrase is sent once", [85, -3, 6, -14], come)
-    one("a dictated one is sent once", [8, -3, 8, -14], come, writes=True)
+    one("a dictated one is sent once", [6, -14, 8, -3, 8, -14], dict(live="", words=[[0.95, "Start dictation."], [99, "Tell her that I come tomorrow."]]))
     one("who set a longer pause gets it", [8, -14], come, pause=10)
     one("what stays on this PC is not asked for", [8, -14], come, here=True, near=dict(call=["", 0.0]))
     one("a call while it sleeps", [8, -14], dict(words="Hey Ada, open my mail."), here=True, near=dict(call=["hey ada ...", 0.8]))
@@ -88,7 +90,7 @@ def server():
     scene("names are compared here", "server", ("read", "one", dict(names=["Asha Rao"])), says=dict(hello, words="open Ashurao"))
     scene("something newer came in between", "server", ("read", "one", dict(rank=2)), says=dict(hello, skips=True))
     scene("something more important waits", "server", ("read", "one", dict(rank=2, hurry=True)), ("says", dict(dumb=False)), ("read", "one"), says=dict(hello, dumb=True))
-    scene("it hangs", "server", ("read", "one"), says=dict(hello, dumb=True), times=dict(slow=0.3, back=0.3), near=dict(call=["stop", 0.9]))
+    scene("it hangs", "server", ("read", "one"), says=dict(hello, dumb=True), times=dict(slow=0.3, back=0.3), near=dict(call=["stop", 0.9]), loose=True)
     scene("a password never goes there", "server", ("here", True), ("asked", True), ("begin", "two", 5), ("more", "two", 5, 20), ("read", "two"), ("windows", dict(spell=["capital mike alpha seven", 0.1])), ("read", "two"), ("windows", dict(spell=["capital nine alpha", 0.95])), ("read", "two"),
           says=hello, near=dict(spell=["capital mike alpha seven", 0.9]))  # fmt: skip
     scene("while it sleeps only its name is let through", "server", ("here", True), ("begin", "two", 20), ("read", "two"), ("windows", dict(call=["hey ada", 0.2])), ("read", "two"), ("windows", dict(call=["hey ada ...", 0.8])), ("read", "two"), ("windows", dict(call=["stop", 0.9])), ("read", "two"), ("windows", dict(call=["stop", 0.5])), ("read", "two"),

@@ -61,6 +61,8 @@ pub struct Job<'a> {
     pub rank: u8,
     /// It is much quieter than the user.
     pub apart: bool,
+    /// A password or a code was asked for while it was said.
+    pub secret: bool,
     /// Something waits that counts more than a glance at half a sentence.
     pub hurry: &'a dyn Fn() -> bool,
 }
@@ -96,6 +98,8 @@ pub struct Ways {
     pub far: Option<Box<dyn Stream>>,
     /// Whether the last phrase was meant for the app: then it was the user, and that is how loud they are.
     pub owned: Flag,
+    /// Whether a password or a code is asked for right now, and nothing of it may leave this PC.
+    pub secret: Flag,
     pub called: Called,
     pub apps: Arc<dyn Fn() -> Arc<Apps> + Send + Sync>,
     /// Seconds that only go on.
@@ -105,8 +109,8 @@ pub struct Ways {
 struct State {
     detector: Box<dyn Detector>,
     far: Option<Box<dyn Stream>>,
-    /// Frames from before the voice was noticed.
-    lead: VecDeque<Vec<u8>>,
+    /// Frames from before the voice was noticed, and whether a secret was asked for at that time.
+    lead: VecDeque<(Vec<u8>, bool)>,
     /// Phrases that are not finished yet, the oldest first.
     todo: Vec<Phrase>,
     /// The one that is being said.
@@ -133,6 +137,7 @@ pub struct Ear {
     names: Option<Names>,
     pause: usize,
     owned: Flag,
+    secret: Flag,
     called: Called,
     apps: Arc<dyn Fn() -> Arc<Apps> + Send + Sync>,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
@@ -184,6 +189,7 @@ impl Ear {
             names: ways.names,
             pause: ways.pause,
             owned: ways.owned,
+            secret: ways.secret,
             called: ways.called,
             apps: ways.apps,
             clock: ways.clock,
@@ -217,19 +223,27 @@ impl Ear {
         let n = match here {
             None => {
                 s.now = None;
-                push(&mut s.lead, frame.to_vec(), LEAD);
+                let secret = (self.secret)();
+                push(&mut s.lead, (frame.to_vec(), secret), LEAD);
                 if !voice {
                     return Ok(());
                 }
                 s.count += 1;
-                let sound = s.lead.drain(..).flatten().collect();
-                s.todo.push(Phrase::new(s.count, sound, self.now()));
+                // The end of a password does not get into what is said after it
+                let lead = s.lead.drain(..).filter(|one| secret || !one.1);
+                let sound = lead.flat_map(|one| one.0).collect();
+                let mut phrase = Phrase::new(s.count, sound, self.now());
+                phrase.secret = secret;
+                s.todo.push(phrase);
                 s.now = Some(s.count);
                 self.tell(json!({"event": "hearing"}));
                 self.learn(s.count);
                 Some(s.todo.len() - 1)
             }
-            Some(n) => self.goes_on(s, n, frame, voice),
+            Some(n) => {
+                s.todo[n].secret |= (self.secret)();
+                self.goes_on(s, n, frame, voice)
+            }
         };
         // It may be over and finished by now
         if let Some(n) = n {
@@ -241,7 +255,9 @@ impl Ear {
                 let apart = self.apart(s, n);
                 let phrase = &mut s.todo[n];
                 (phrase.sent, phrase.apart) = (true, apart);
-                if !apart && let Some(far) = &mut s.far {
+                if !(apart || phrase.secret)
+                    && let Some(far) = &mut s.far
+                {
                     far.begin(&phrase.sound);
                 }
             }
@@ -261,7 +277,7 @@ impl Ear {
         // What stays here because it is too quiet is added to nothing that was sent before
         if let Some(far) = &mut s.far
             && phrase.sent
-            && !phrase.apart
+            && !(phrase.apart || phrase.secret)
         {
             if voice && phrase.settled > 0 {
                 // They go on: all of it once more, as one sentence
@@ -311,6 +327,7 @@ impl Ear {
         if !s.settles()
             || !phrase.sent
             || phrase.apart
+            || phrase.secret
             || phrase.settled > 0
             || phrase.quiet == 0
             || phrase.told >= AHEAD
@@ -475,6 +492,7 @@ impl Ear {
                     2
                 },
                 apart: phrase.apart,
+                secret: phrase.secret,
                 hurry: &|| self.pressing(),
             };
             drop(state);

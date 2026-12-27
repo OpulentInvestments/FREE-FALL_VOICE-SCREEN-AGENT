@@ -123,6 +123,7 @@ impl Stage {
                 }) as _
             }),
             owned: Arc::new(move || own.swap(false, Ordering::SeqCst)),
+            secret: Arc::new(|| false),
             called: Called::new(about["called"].as_str().unwrap_or("Ada")),
             apps: Arc::new(move || apps.clone()),
             clock: Arc::new(move || f64::from_bits(now.load(Ordering::SeqCst))),

@@ -491,7 +491,10 @@ impl Line for Sarvam {
         });
         let phrase = match phrase.cloned() {
             Some(phrase) => {
-                let (over, has) = (own(&phrase).over, own(&phrase).sound.len());
+                let (over, has) = {
+                    let one = own(&phrase); // once: a second time in the same line would wait for itself
+                    (one.over, one.sound.len())
+                };
                 if !over {
                     if has < pcm.len() {
                         state.add(&phrase, &pcm[has..]);

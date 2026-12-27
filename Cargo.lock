@@ -1248,6 +1248,7 @@ dependencies = [
  "xenode-reading",
  "xenode-screen",
  "xenode-secrets",
+ "xenode-sound",
  "xenode-task",
  "xenode-theatre",
  "xenode-thinker",
@@ -1263,6 +1264,7 @@ dependencies = [
  "windows",
  "winresource",
  "xenode-desk",
+ "xenode-ear",
  "xenode-task",
  "xenode-update",
 ]

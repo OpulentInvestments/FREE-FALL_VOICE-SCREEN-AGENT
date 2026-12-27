@@ -168,6 +168,8 @@ pub struct Phrase {
     /// It was sent to the server. Or it stays here, because it is too quiet.
     pub sent: bool,
     pub apart: bool,
+    /// A password or a code was asked for while it was said.
+    pub secret: bool,
     /// Frames in it when the server was told that this may be all, 0 when they go on. And how often it was told that.
     pub settled: usize,
     pub told: u32,
@@ -194,6 +196,7 @@ impl Phrase {
             levels: vec![],
             sent: false,
             apart: false,
+            secret: false,
             settled: 0,
             told: 0,
             whole: false,
