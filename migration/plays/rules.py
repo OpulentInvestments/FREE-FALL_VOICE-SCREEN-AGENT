@@ -233,7 +233,7 @@ def switching():
 
 # ---- test_onpage: playing
 YTM = "https://music.youtube.com/"
-LIST = row("Evening Walks - YouTube Music", DOC, 0, 90, 1200, 660, value=YTM + "playlist?list=L1")
+LIST = row("Evening Walks - YouTube Music", DOC, 0, 80, 1200, 690, value=YTM + "playlist?list=L1")
 SONGS = [*song(0, "Silver Lines", "Tara Quill"), *song(1, "Copper Moon", "Omar Vey"), *song(2, "Twenty One Steps", "Ada Finch")]
 FIRST, CLIP, ALL = "Play number 1 on this page", "Play the video on this page", "Play this playlist"
 

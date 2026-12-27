@@ -318,6 +318,12 @@ fn the_hands_do_what_the_python_app_does() {
     play::all("hands", act);
 }
 
+/// See migration/plays/rules.py.
+#[test]
+fn what_the_tests_of_the_python_app_ask() {
+    play::all("rules", act);
+}
+
 /// See migration/plays/chance.py: windows, pages, stops and the hand of the user, all of it at random.
 #[test]
 fn the_same_when_anything_may_happen() {
