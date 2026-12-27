@@ -404,7 +404,10 @@ class DeepSeekTranscription:
     def __init__(self, api_key: str | None, base_url: str):
         self.name = "deepseek:asr"
         self._key = api_key
-        self.base_url = base_url
+        # The planner accepts a base address that already ends in the version
+        # segment. The speech route below adds that segment, so it comes off
+        # here first or the request goes to a doubled path (issue 3275).
+        self.base_url = base_url.rstrip("/").removesuffix("/v1")
         self.last_ms = 0.0
 
     @property
