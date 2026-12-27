@@ -1417,6 +1417,7 @@ dependencies = [
  "num-traits",
  "serde_json",
  "sha2",
+ "unicode-ident",
  "windows",
  "xenode-py",
 ]

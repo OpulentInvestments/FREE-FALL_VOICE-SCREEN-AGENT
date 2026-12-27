@@ -50,7 +50,10 @@ pub enum Done {
     Ok,
     /// Everything is read.
     End,
+    /// The reader knows what is wrong.
     Wrong,
+    /// It cannot go on. Python tells that only when nothing else is wrong.
+    Stuck,
 }
 
 pub const KEYWORDS: &[&str] = &[
@@ -179,6 +182,12 @@ impl Reader {
         })
     }
 
+    fn stuck<T>(&mut self, why: &str) -> Read<T> {
+        let wrong = self.wrong(why);
+        self.done = Done::Stuck;
+        wrong
+    }
+
     fn slice(&self, from: usize, to: usize) -> Rc<str> {
         String::from_utf8_lossy(&self.text[from..to]).into()
     }
@@ -225,7 +234,7 @@ impl Reader {
     /// The next line after a `\`.
     fn go_on(&mut self) -> Read<Option<u8>> {
         if self.next() != Some(b'\n') {
-            return self.wrong("unexpected character after line continuation character");
+            return self.stuck("unexpected character after line continuation character");
         }
         let c = self.next();
         if c.is_none() {
@@ -285,14 +294,14 @@ impl Reader {
         let mixed = "inconsistent use of tabs and spaces in indentation";
         if col == now {
             if other != now_other {
-                return self.wrong(mixed);
+                return self.stuck(mixed);
             }
         } else if col > now {
             if self.indents.len() >= INDENTS {
-                return self.wrong("too many levels of indentation");
+                return self.stuck("too many levels of indentation");
             }
             if other <= now_other {
-                return self.wrong(mixed);
+                return self.stuck(mixed);
             }
             self.pending += 1;
             self.indents.push((col, other));
@@ -303,10 +312,10 @@ impl Reader {
             }
             let (now, now_other) = self.indents.last().copied().unwrap_or_default();
             if col != now {
-                return self.wrong("unindent does not match any outer indentation level");
+                return self.stuck("unindent does not match any outer indentation level");
             }
             if other != now_other {
-                return self.wrong(mixed);
+                return self.stuck(mixed);
             }
         }
         Ok(true)
@@ -564,12 +573,8 @@ impl Reader {
         }
         match c {
             Some(b'.') => self.end_number(start, c, "decimal"),
-            _ => self.behind_digits_and_point(start, c),
+            _ => self.behind_digits(start, c),
         }
-    }
-
-    fn behind_digits_and_point(&mut self, start: usize, c: Option<u8>) -> Read<Token> {
-        self.behind_digits(start, c)
     }
 
     fn exponent(&mut self, start: usize, e: Option<u8>) -> Read<Token> {

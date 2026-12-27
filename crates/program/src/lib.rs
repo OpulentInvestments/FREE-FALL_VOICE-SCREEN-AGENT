@@ -19,7 +19,9 @@ pub mod machine;
 pub mod number;
 pub mod set;
 pub mod show;
+mod signs;
 pub mod streams;
+mod syntax;
 pub mod tree;
 pub mod value;
 
