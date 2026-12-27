@@ -9,6 +9,8 @@ pub mod app;
 pub mod brain;
 pub mod clock;
 pub mod dictation;
+pub mod ear;
+pub mod hearing;
 pub mod leaving;
 pub mod listener;
 pub mod log;
@@ -638,27 +640,13 @@ impl Desk {
 
     /// The microphone in the field, its shortcut, and the tray.
     pub fn toggle_microphone(&mut self) {
-        let can = self.allowed() && self.s.on_or("gemini_continuous", true);
-        if self.listener.wanted || self.listener.active || can {
+        if self.listener.wanted || self.listener.active || self.may_listen() {
             self.toggle_listening();
             self.arrange();
         } else {
             self.agree(Desk::toggle_microphone);
         }
     }
-
-    pub(crate) fn toggle_listening(&mut self) {
-        let on = !(self.listener.wanted || self.listener.active);
-        self.listener.wanted = on;
-        let now = self.now;
-        if on {
-            self.float.say("Listening", Some(Mood::Listening), now);
-        }
-        self.arrange();
-    }
-
-    /// The ear starts anew, with other settings.
-    pub(crate) fn listen_again(&mut self) {}
 
     /// Another shortcut for the microphone. False when some other program uses it.
     pub(crate) fn take_key(&mut self, key: u32) -> bool {
@@ -902,6 +890,7 @@ impl Desk {
     pub fn quit(&mut self) {
         self.closing = true;
         self.close_menu();
+        self.end_ear();
         self.end_tasks();
         self.window = None;
         self.tip_away();

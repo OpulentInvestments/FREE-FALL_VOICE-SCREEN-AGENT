@@ -97,6 +97,7 @@ fn desk(dark: bool, first: bool) -> Life {
     life.write("memory.json", &facts.to_string());
     life.desk.now += 1.0;
     if first {
+        life.desk.listener.wanted = true;
         life.desk.begin_setup();
         life.desk.listener.wanted = false;
         life.desk.listener.state = "Getting ready…".into();

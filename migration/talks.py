@@ -110,14 +110,18 @@ from PySide6.QtGui import QFocusEvent, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 
 app = QApplication([])
-from ffdesk import account, caption, codex, common, continuous, desk, field, journal, overlay, own, plan, runtime, settings, setup, spoken, status  # noqa: E402, F401
+from ffdesk import account, caption, codex, common, continuous, desk, field, journal, overlay, own, plan, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
 from ffdesk import theme as themes  # noqa: E402
-from ffdrive import called, launcher, media, memory, names, nowplaying, steps, switching, winutil  # noqa: E402
+from ffdrive import called, indic_ear, launcher, media, memory, names, nowplaying, steps, switching, winutil  # noqa: E402
 import talking  # noqa: E402
 
 for module in list(sys.modules.values()):
     if getattr(module, "__name__", "").startswith("ffdesk.") and hasattr(module, "QTimer"):
         module.QTimer = Timer
+# No Codex app is started for a conversation, and nobody looks into the Start menu of the user
+codex.find = lambda *a: None
+codex.Agent.warm = lambda self: None
+launcher.start_apps = lambda *a, **k: {}
 themes.preferences = lambda: (False, False, True, False)
 caption.protect = overlay.protect = status.protect = lambda window: None
 runtime.load_settings = lambda: dict(runtime.DEFAULTS, **dict(cloud_provider="local", cloud_models=dict(local="model-1"), cloud_endpoints=dict(local="http://127.0.0.1:9/v1"), local_direct_tasks=True, onboarded=True, called="Ada", ear_server="sarvam"))
@@ -196,6 +200,183 @@ class Voice(spoken.Spoken):
         return 0
 
 
+# ---- the ear, for conversations with `ear=True`: the real listener, with an invented microphone, ear process and voice
+
+
+class Talker(spoken.Spoken):
+    """The voice of the Python app. Nothing is heard: `speaks` stands until a step says that it has finished."""
+
+    speaks = False
+
+    def start(self):
+        if self.on and not self.voice:
+            self.voice = 1
+            self.tune()
+
+    def _call(self, place, types, *values):
+        if place == spoken.SPEAK:
+            self.speaks = bool(values[0])
+            now.events.append(["voice", values[0]] if values[0] else ["hush"])
+        return int(self.speaks) if place == spoken.WAIT else 0
+
+    def stop(self):
+        self.hush()
+        self.voice = None
+
+
+class Mic:
+    """An invented microphone. `now.mic`: what it gives."""
+
+    clean = True
+
+    def __init__(self):
+        if now.mic.broken:
+            raise OSError("no microphone")
+        now.mic.open = True
+
+    @property
+    def silent(self):
+        return now.mic.silent
+
+    @property
+    def cleaning(self):
+        return now.mic.cleaning
+
+    def read(self, last=False):
+        if now.mic.broken:
+            raise OSError("no microphone")
+        return b"" if now.mic.level is None else now.mic.level.to_bytes(2, "little", signed=True) * 1600
+
+    def close(self):
+        now.mic.open = False
+
+
+class Process:
+    """An ear process that only writes down how it is treated."""
+
+    NotRunning, Running, FailedToStart = 0, 2, 0
+
+    def __init__(self, parent=None):
+        self.lines, self.runs = [], False
+
+    def state(self):
+        return self.Running if self.runs else self.NotRunning
+
+    def canReadLine(self):
+        return bool(self.lines)
+
+    def readLine(self):
+        return self.lines.pop(0)
+
+    def bytesToWrite(self):
+        return 0
+
+    def write(self, sound):
+        return len(sound)
+
+    def kill(self):
+        if self.runs:
+            now.events.append(["ear ends"])
+        self.runs = False
+
+    closeWriteChannel = deleteLater = lambda self: None
+
+    def waitForFinished(self, ms):
+        return True
+
+
+def open_ear(self, proc):
+    self.paced = self.pace()
+    if now.deaf:
+        return self.closed(proc)
+    told = self.how()[1:]
+    for name in ("--asked", "--words", "--here", "--own"):
+        if name in told:
+            told[told.index(name) + 1] = name[2:]
+    now.events.append(["ear", told])
+    proc.runs = True
+    self.running(proc)
+
+
+continuous.Microphone, continuous.QProcess, continuous.Continuous.open = Mic, Process, open_ear
+continuous.stay_awake = lambda on: now.events.append(["awake", on]) if now.hears else None
+winutil.input_desktop, signin.prompted = lambda: now.desktop, lambda: now.prompted
+indic_ear.there = lambda: now.model
+real_spell, real_meant = continuous.Continuous.spell, continuous.Continuous.meant
+
+
+def spell(self):
+    before = self.shown
+    real_spell(self)
+    if self.shown != before and now.hears:
+        now.events.append(["signs", *self.shown])
+
+
+def meant(self, ok=True):
+    real_meant(self, ok)
+    if ok and now.hears:
+        now.events.append(["owned"])
+
+
+continuous.Continuous.spell, continuous.Continuous.meant = spell, meant
+real_date = time.strftime
+time.strftime = lambda form, *a: {"%Y-%m-%d": "2026-12-27", "%Y-%m": "2026-12"}.get(form) or real_date(form, *a)
+
+
+def tell_ear(d, step):
+    """What the ear and the microphone do. False: it is something else."""
+    what, *args = step
+    v = d.listener
+    if what == "ear":
+        v.proc.lines.append(json.dumps(args[0]).encode() + b"\n")
+        v.receive(v.proc)
+    elif what == "waiting ear":  # the one that is loaded, and has no turn yet
+        v.spare.lines.append(json.dumps(args[0]).encode() + b"\n")
+    elif what == "garbled":
+        v.proc.lines += [b"nonsense\n"] * args[0]
+        v.receive(v.proc)
+    elif what == "ear dies":
+        v.proc.runs = False
+        v.closed(v.proc)
+    elif what == "waiting ear dies":
+        v.spare.runs = False
+        v.closed(v.spare)
+    elif what == "toggle":
+        d.toggle_microphone()
+    elif what == "switch":  # as the welcome does it
+        v.toggle()
+    elif what == "keep":
+        v.keep = True
+        v.prepare()
+    elif what == "again":
+        v.again()
+    elif what == "world":
+        for name, value in args[0].items():
+            setattr(now.mic if hasattr(now.mic, name) else now, name, value)
+    elif what == "speaks":
+        v.voice.speaks = args[0]
+    elif what == "first":
+        d.setup.on = args[0]
+    elif what == "asked":
+        d.plan.asked = args[0]
+    elif what == "closes":
+        d.closing = True
+        v.shut()
+    else:
+        return False
+    return True
+
+
+def ear_state(d):
+    v = d.listener
+    return dict(
+        active=v.active, wanted=v.wanted, asleep=v.asleep, resting=v.resting, muted=v.muted, up=v.up, state=v.state, slow=v.slow, lost=bool(v.lost), away=bool(v.away),
+        failures=getattr(v, "failures", 0), strangers=v.strangers, echoes=v.echoes, clean=v.clean, late=v.late, unheard=len(v.unheard), told=bool(v.unheard_told),
+        talks=v.talking, writes=v.writing, tip=d.tray.toolTip(), mic=now.mic.open, filters=v.mic.clean if v.mic else None, waits=bool(v.spare), took=v.took,
+        rest=v.voice.rest, said=len(v.voice.said), speech=(d.s.get("cloud_usage") or {}).get("daily", {}).get("speech"), rest_told=d.s.get("rest_told", 0), limit_told=d.s.get("limit_told", ""),
+    )  # fmt: skip
+
+
 class Overlay:
     """What is drawn was compared elsewhere."""
 
@@ -259,11 +440,15 @@ def remember(some):
 
 def speaker(d):
     """The real one, that only writes down what it would say."""
+
+    def call(place, types, *values):
+        if place == spoken.SPEAK and values[0]:
+            now.said.append(values[0])
+            now.events.append(["voice", values[0]])
+        return 0
+
     one = spoken.Spoken()
-    one.voice, one.on, one.stop = 1, bool(d.s.get("voice_replies")), one.hush
-    one._call = lambda place, types, *values: now.said.append(values[0]) if place == spoken.SPEAK and values[0] else 0
-    real = one._call
-    one._call = lambda *a: real(*a) or 0
+    one.voice, one.on, one.stop, one._call = 1, bool(d.s.get("voice_replies")), one.hush, call
     return one
 
 
@@ -273,6 +458,8 @@ def begin(talk):
     called.use("Ada")
     now.volume, now.exe = 40, talk.get("exe", window.exe)
     now.events, now.playing, now.rows = [], [dict(one) for one in talk.get("playing", ())], [dict(one) for one in talk.get("rows", ())]
+    now.hears, now.deaf, now.desktop, now.prompted, now.model = bool(talk.get("ear")), False, "Default", False, bool(talk.get("model"))
+    now.mic = NS(broken=False, level=0, silent=0.0, cleaning=False, open=False)
     t = themes.Theme(False)
     t.reduce = True
     d = desk.Desk(t, QSystemTrayIcon(), True)
@@ -285,9 +472,14 @@ def begin(talk):
     p, v = d.plan, d.listener
     p.agent.warm = p.agent.over = lambda *a: None
     p.model.warm = lambda *a, **k: None
-    v.voice, v.active = speaker(d) if talk.get("speaks") else Voice(d), talk.get("voice", False)
-    v.wanted, v.again = v.active, lambda: None  # no ear is started
+    v.voice, v.active = Talker(v) if now.hears else speaker(d) if talk.get("speaks") else Voice(d), talk.get("voice", False)
+    v.wanted = v.active
+    if not now.hears:
+        v.again = lambda: None  # no ear is started
     d.setup.wear()
+    if now.hears:
+        d.tray.setToolTip("Freefall")
+        p.model.warm = lambda *a, **k: now.events.append(["warm"])
     d.keep_spare, d.spare = bool(talk.get("spare")), Host() if talk.get("spare") else None
     d.journal.live = True
     d.journal.write = lambda kind, text="", about="", d=d: now.events.append(["log", f"{kind:<7} {about}{journal.safe(text)}"]) if d.journal.on else None
@@ -382,6 +574,8 @@ def begin(talk):
 def do(d, step):
     what, *args = step
     p, v = d.plan, d.listener
+    if now.hears and tell_ear(d, step):
+        return
     if what == "say":
         if not d.mine(args[0]):
             p.hear(args[0], True)
@@ -474,6 +668,7 @@ def state(d):
         question=d.own.question[0] if d.own.question else None,
         works=bool(d.task),
         last=d.listener.voice.last if d.listener.active else "",
+        **(dict(ear=ear_state(d)) if now.hears else {}),
     )  # fmt: skip
 
 

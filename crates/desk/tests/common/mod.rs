@@ -16,7 +16,10 @@ use xenode_desk::{
     Desk,
     store::Settings,
     system::System,
-    world::{Ask, Found, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
+    world::{
+        Ask, Ear, Found, Heard, Home, Microphone, Office, Refused, Thought, Wishes, Work, Worker,
+        World,
+    },
 };
 use xenode_float::memory::Memory;
 use xenode_hands::world::World as Screen;
@@ -69,6 +72,83 @@ pub struct Outside {
     pub installs: Result<(), No>,
     pub installed: Vec<String>,
     pub day: String,
+    pub mic: Rc<RefCell<Mic>>,
+    /// What the ear process gets is noted among the events.
+    pub hears: bool,
+    /// The number of the last ear process, whether it lives, and what it was told when it began.
+    pub ear: u64,
+    pub ear_lives: Rc<Cell<bool>>,
+    pub how: Vec<String>,
+    /// No ear process can be started.
+    pub deaf: bool,
+    /// Letters count now, and nothing may leave this PC.
+    pub signs: (bool, bool),
+    pub awake: bool,
+    pub prompted: bool,
+}
+
+/// An invented microphone. Nothing of the user's is ever opened.
+#[derive(Default)]
+pub struct Mic {
+    /// There is none, or it stops working.
+    pub broken: bool,
+    /// How far the samples swing. None: it gives nothing at all.
+    pub level: Option<i16>,
+    /// Seconds without any sound at all.
+    pub silent: f64,
+    pub cleaning: bool,
+    pub clean: bool,
+    pub open: bool,
+}
+
+struct Plug(Rc<RefCell<Mic>>);
+
+impl Microphone for Plug {
+    fn read(&mut self) -> io::Result<Vec<u8>> {
+        let mic = self.0.borrow();
+        if mic.broken {
+            return Err(io::Error::other("no microphone"));
+        }
+        let level = mic.level.map(|level| level.to_le_bytes().repeat(1600));
+        Ok(level.unwrap_or_default())
+    }
+
+    fn clean(&mut self, on: bool) {
+        self.0.borrow_mut().clean = on;
+    }
+
+    fn cleaning(&self) -> bool {
+        self.0.borrow().cleaning
+    }
+
+    fn silent(&self) -> f64 {
+        self.0.borrow().silent
+    }
+}
+
+impl Drop for Plug {
+    fn drop(&mut self) {
+        self.0.borrow_mut().open = false;
+    }
+}
+
+/// An ear process that only writes down how it is treated.
+struct Listens {
+    events: Events,
+    noted: bool,
+    lives: Rc<Cell<bool>>,
+}
+
+impl Ear for Listens {
+    fn hear(&self, sound: Vec<u8>) -> bool {
+        !sound.is_empty()
+    }
+
+    fn kill(&self) {
+        if self.lives.replace(false) && self.noted {
+            self.events.borrow_mut().push(json!(["ear ends"]));
+        }
+    }
 }
 
 pub type Workers = Rc<dyn Fn(u64) -> io::Result<Box<dyn Worker>>>;
@@ -182,6 +262,18 @@ impl Default for Invented {
             installs: Ok(()),
             installed: Vec::new(),
             day: "2026-12-27".into(),
+            mic: Rc::new(RefCell::new(Mic {
+                level: Some(0),
+                ..Mic::default()
+            })),
+            hears: false,
+            ear: 0,
+            ear_lives: Rc::default(),
+            how: Vec::new(),
+            deaf: false,
+            signs: (false, false),
+            awake: false,
+            prompted: false,
         })))
     }
 }
@@ -244,6 +336,10 @@ impl World for Invented {
         if let Some(real) = &mut self.0.borrow_mut().real {
             real.warm(agent);
         }
+        let world = self.0.borrow();
+        if world.hears && !agent {
+            world.events.borrow_mut().push(json!(["warm"]));
+        }
     }
 
     fn rest(&mut self) {
@@ -282,6 +378,67 @@ impl World for Invented {
         world.installs
     }
 
+    fn microphone(&mut self) -> io::Result<Box<dyn Microphone>> {
+        let mic = self.0.borrow().mic.clone();
+        if mic.borrow().broken {
+            return Err(io::Error::other("no microphone"));
+        }
+        (mic.borrow_mut().open, mic.borrow_mut().clean) = (true, true);
+        Ok(Box::new(Plug(mic)))
+    }
+
+    fn ear(&mut self, number: u64, how: &[String]) -> io::Result<Box<dyn Ear>> {
+        let mut world = self.0.borrow_mut();
+        if world.deaf {
+            return Err(io::Error::other("no process"));
+        }
+        (world.ear, world.how) = (number, how.to_vec());
+        world.ear_lives = Rc::new(Cell::new(true));
+        if world.hears {
+            // Without what is another one on each PC and in each process
+            let mut told = how[1..].to_vec();
+            for name in ["--asked", "--words", "--here", "--own"] {
+                if let Some(n) = told.iter().position(|one| one == name) {
+                    told[n + 1] = name[2..].into();
+                }
+            }
+            world.events.borrow_mut().push(json!(["ear", told]));
+        }
+        Ok(Box::new(Listens {
+            events: world.events.clone(),
+            noted: world.hears,
+            lives: world.ear_lives.clone(),
+        }))
+    }
+
+    fn signs(&mut self, letters: bool, here: bool) {
+        let mut world = self.0.borrow_mut();
+        world.signs = (letters, here);
+        if world.hears {
+            let told = json!(["signs", letters, here]);
+            world.events.borrow_mut().push(told);
+        }
+    }
+
+    fn owned(&mut self) {
+        let world = self.0.borrow();
+        if world.hears {
+            world.events.borrow_mut().push(json!(["owned"]));
+        }
+    }
+
+    fn stay_awake(&mut self, on: bool) {
+        let mut world = self.0.borrow_mut();
+        world.awake = on;
+        if world.hears {
+            world.events.borrow_mut().push(json!(["awake", on]));
+        }
+    }
+
+    fn prompted(&self) -> bool {
+        self.0.borrow().prompted
+    }
+
     fn wishes(&self) -> Wishes {
         self.0.borrow().wishes
     }
@@ -308,9 +465,12 @@ impl World for Invented {
     }
 
     fn speak(&mut self, text: &str) -> bool {
-        let events = self.0.borrow().events.clone();
-        events.borrow_mut().push(json!(["voice", text]));
-        self.0.borrow_mut().spoken.push(text.to_owned());
+        let mut world = self.0.borrow_mut();
+        world.spoken.push(text.to_owned());
+        if world.hears {
+            world.speaks = true; // until a step says that it has finished
+        }
+        world.events.borrow_mut().push(json!(["voice", text]));
         true
     }
 
@@ -319,7 +479,11 @@ impl World for Invented {
     }
 
     fn hush(&mut self) {
-        self.0.borrow_mut().speaks = false;
+        let mut world = self.0.borrow_mut();
+        world.speaks = false;
+        if world.hears {
+            world.events.borrow_mut().push(json!(["hush"]));
+        }
     }
 
     fn tune_voice(&mut self, rate: i32, volume: i32) {
@@ -483,6 +647,19 @@ impl Life {
             let Some(work) = work else { return };
             work()(&mut self.desk);
         }
+    }
+
+    /// The ear process that is there tells this.
+    pub fn ear(&mut self, event: Value) {
+        let number = self.world.0.borrow().ear;
+        self.desk.ear_told(number, Heard::Event(event));
+    }
+
+    /// Somebody says this, and the ear understands it.
+    pub fn say(&mut self, text: &str) {
+        self.ear(json!({"event": "hearing"}));
+        self.ear(json!({"event": "quiet"}));
+        self.ear(json!({"event": "final", "text": text}));
     }
 
     /// What the captions show.

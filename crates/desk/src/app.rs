@@ -110,6 +110,7 @@ pub fn run() -> Result<i32> {
     }
     tell("alive");
     desk.begin();
+    desk.listen_from_now(was.is_some());
     if let Some(was) = was {
         desk.back_again(&was.to_string_lossy());
     }

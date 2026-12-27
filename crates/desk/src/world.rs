@@ -68,6 +68,36 @@ pub trait Worker {
     fn kill(&self);
 }
 
+/// What comes from the ear process.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Heard {
+    Event(Value),
+    /// A line that nobody can read.
+    Garbled,
+    /// It is over.
+    Ended,
+}
+
+/// The ear process, as the desk has it.
+pub trait Ear {
+    /// Sound for it: 16,000 samples a second, one channel, two bytes each. It never waits. False: it takes nothing any more.
+    fn hear(&self, sound: Vec<u8>) -> bool;
+    /// End it at once.
+    fn kill(&self);
+}
+
+/// The microphone. It is closed when nobody has it any more.
+pub trait Microphone {
+    /// What has come since the last time, always whole frames of 100 ms.
+    fn read(&mut self) -> io::Result<Vec<u8>>;
+    /// Whether what the loudspeaker of this PC plays is taken out.
+    fn clean(&mut self, on: bool);
+    /// That is being done right now, because something plays.
+    fn cleaning(&self) -> bool;
+    /// Seconds without any sound at all: it is switched off somewhere.
+    fn silent(&self) -> f64;
+}
+
 /// A question to the office with the accounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Office {
@@ -158,6 +188,18 @@ pub trait World {
     fn whereabouts(&self) -> String;
 
     // ---- the ear
+
+    fn microphone(&mut self) -> io::Result<Box<dyn Microphone>>;
+    /// A new ear process, with what it has to know. What it tells goes to `Desk::ear_told` with this number.
+    fn ear(&mut self, number: u64, how: &[String]) -> io::Result<Box<dyn Ear>>;
+    /// Signs that the ear process sees at once. `letters`: a password or a code comes. `here`: nothing that is said may leave this PC.
+    fn signs(&mut self, letters: bool, here: bool);
+    /// The last phrase was meant for the app: so the ear process knows how loud the user is.
+    fn owned(&mut self);
+    /// The PC does not fall asleep, or it could not hear the user any more.
+    fn stay_awake(&mut self, on: bool);
+    /// Windows asks for the permission of an administrator right now.
+    fn prompted(&self) -> bool;
 
     // ---- passwords
 

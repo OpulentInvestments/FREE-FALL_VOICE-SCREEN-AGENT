@@ -17,4 +17,10 @@ impl Desk {
     }
 
     pub(crate) fn dictation_stop(&mut self) {}
+
+    /// The words of a sentence so far. What is to be typed appears while they say it.
+    pub(crate) fn dictation_partial(&mut self, _said: &str, _paused: bool) {}
+
+    /// The phrase is over: what was typed of it so far is what counts.
+    pub(crate) fn dictation_settle(&mut self) {}
 }

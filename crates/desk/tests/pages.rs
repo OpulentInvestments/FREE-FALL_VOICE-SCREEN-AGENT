@@ -235,8 +235,9 @@ fn moment(one: &Value, ratio: f64) -> Life {
             life.desk.open_settings(xenode_desk::settings::PAGES[n].0);
         }
         Some(page) => {
-            life.desk.begin_setup();
             // It is about the look, not about what listens
+            life.desk.listener.wanted = true;
+            life.desk.begin_setup();
             life.desk.listener.wanted = false;
             for _ in 0..page[1..].parse::<usize>().expect("a number") {
                 let sees = json!({"sight": "pixels", "ms": 100});

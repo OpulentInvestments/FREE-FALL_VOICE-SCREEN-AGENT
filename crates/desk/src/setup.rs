@@ -302,6 +302,8 @@ impl Desk {
         }
         if !(done || before || self.allowed()) {
             self.quit();
+        } else if std::mem::take(&mut self.listener.later) {
+            self.listen_from_now(false);
         }
     }
 

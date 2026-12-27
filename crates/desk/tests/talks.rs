@@ -7,7 +7,7 @@ mod common;
 use common::Life;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use xenode_desk::{Desk, plan::Step};
+use xenode_desk::{Desk, plan::Step, world::Heard};
 use xenode_float::{Act, Input, entry::Key, field::Shape, stage::Piece};
 use xenode_glass::look::Mood;
 use xenode_mind::mind::State;
@@ -40,7 +40,9 @@ fn begin(talk: &Value) -> Life {
     if talk["exe"].is_string() {
         piece["windows"] = json!([{"hwnd": 42, "title": "Notes", "exe": talk["exe"], "cls": "Notes", "pid": 420, "rect": [0, 0, 1000, 700], "page": "all"}]);
     }
+    let hears = talk["ear"] == true;
     let mut life = Life::with(settings(talk), 1920, 1080, 1.0, |world| {
+        (world.hears, world.model) = (hears, talk["model"] == true);
         world.screen = common::screen(piece);
     });
     if let Some(some) = talk["memory"].as_object() {
@@ -72,8 +74,78 @@ fn begin(talk: &Value) -> Life {
         events.borrow_mut().push(json!(["log", line]))
     }));
     desk.arrange();
+    life.world.0.borrow_mut().trays.clear();
     life.world.0.borrow().events.borrow_mut().clear();
     life
+}
+
+/// What the ear and the microphone do. False: it is something else.
+fn ear(life: &mut Life, step: &Value) -> bool {
+    let number = life.world.0.borrow().ear;
+    let desk = &mut life.desk;
+    match text(step, 0) {
+        "ear" | "waiting ear" => desk.ear_told(number, Heard::Event(step[1].clone())),
+        "garbled" => {
+            for _ in 0..step[1].as_u64().unwrap_or(0) {
+                desk.ear_told(number, Heard::Garbled);
+            }
+        }
+        "ear dies" | "waiting ear dies" => {
+            life.world.0.borrow().ear_lives.set(false);
+            desk.ear_told(number, Heard::Ended);
+        }
+        "toggle" => desk.toggle_microphone(),
+        "switch" => desk.toggle_listening(),
+        "keep" => {
+            desk.listener.keep = true;
+            desk.prepare_ear();
+        }
+        "again" => desk.listen_again(),
+        "world" => {
+            let mut world = life.world.0.borrow_mut();
+            for (name, value) in step[1].as_object().into_iter().flatten() {
+                let (on, mut mic) = (value == true, world.mic.borrow_mut());
+                match name.as_str() {
+                    "broken" => mic.broken = on,
+                    "level" => mic.level = value.as_i64().map(|level| level as i16),
+                    "silent" => mic.silent = value.as_f64().unwrap_or(0.0),
+                    "cleaning" => mic.cleaning = on,
+                    other => {
+                        drop(mic);
+                        match other {
+                            "deaf" => world.deaf = on,
+                            "prompted" => world.prompted = on,
+                            "model" => world.model = on,
+                            "desktop" => world.screen.stage().shut = value != "Default",
+                            other => panic!("nobody knows {other}"),
+                        }
+                    }
+                }
+            }
+        }
+        "speaks" => life.world.0.borrow_mut().speaks = step[1] == true,
+        "first" => desk.setup.on = step[1] == true,
+        "asked" => desk.plan.asked = text(step, 1).to_owned(),
+        "closes" => {
+            desk.closing = true;
+            desk.end_ear();
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn ear_state(life: &Life) -> Value {
+    let (desk, world) = (&life.desk, life.world.0.borrow());
+    let (l, s, mic) = (&desk.listener, &desk.s, world.mic.borrow());
+    let tip = world.trays.last().map_or("Freefall", |one| one.0.as_str());
+    json!({
+        "active": l.active, "wanted": l.wanted, "asleep": l.asleep, "resting": l.resting, "muted": l.muted, "up": l.up, "state": l.state, "slow": l.slow,
+        "lost": l.lost > 0.0, "away": l.away > 0.0, "failures": l.failures, "strangers": l.strangers, "echoes": l.echoes, "clean": l.clean, "late": l.late,
+        "unheard": l.unheard.len(), "told": l.unheard_told > 0.0, "talks": desk.talking(), "writes": desk.writing(), "tip": tip, "mic": mic.open,
+        "filters": mic.open.then_some(mic.clean), "waits": l.spare.is_some(), "took": l.took, "rest": desk.voice.rest, "said": desk.voice.said.len(),
+        "speech": s.get("cloud_usage")["daily"]["speech"], "rest_told": s.number("rest_told") as i64, "limit_told": s.text("limit_told"),
+    })
 }
 
 fn text(step: &Value, n: usize) -> &str {
@@ -81,6 +153,9 @@ fn text(step: &Value, n: usize) -> &str {
 }
 
 fn act(life: &mut Life, step: &Value, reported: &mut bool) {
+    if life.world.0.borrow().hears && ear(life, step) {
+        return;
+    }
     let now = life.desk.now;
     let desk = &mut life.desk;
     let number = desk.tasks.job.as_ref().map_or(0, |job| job.number);
@@ -362,6 +437,9 @@ fn a_conversation_goes_like_in_python() {
                 .collect();
             let (mut now, then) = (state(&life.desk), &one["log"][n]);
             more(&life, &mut now, &then["state"]);
+            if talk["ear"] == true {
+                now["ear"] = ear_state(&life);
+            }
             let theirs = then["events"].as_array().expect("events");
             let (their_sounds, theirs): (Vec<_>, Vec<_>) = theirs.iter().cloned().partition(sound);
             let mut differ = vec![];
@@ -394,7 +472,14 @@ fn a_conversation_goes_like_in_python() {
                 if name == "field" && value == "ask" && nobody {
                     continue; // in Python the two buttons go within half a second
                 }
-                if now[name] != *value {
+                if name == "ear" {
+                    for (name, value) in value.as_object().expect("an ear") {
+                        if now["ear"][name] != *value {
+                            let mine = &now["ear"][name];
+                            differ.push(format!("    ear, {name}: Python {value}, Rust {mine}"));
+                        }
+                    }
+                } else if now[name] != *value {
                     differ.push(format!("    {name}: Python {value}, Rust {}", now[name]));
                 }
             }

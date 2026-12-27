@@ -210,4 +210,12 @@ impl Desk {
     pub(crate) fn private_written(&mut self, _event: &Value) {}
 
     pub(crate) fn private_stop(&mut self) {}
+
+    /// It is over, and everything about it is forgotten.
+    pub(crate) fn private_end(&mut self) {}
+
+    /// What is said now is a secret. A user name is none.
+    pub(crate) fn private_hidden(&self) -> bool {
+        true
+    }
 }

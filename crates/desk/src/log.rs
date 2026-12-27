@@ -253,7 +253,7 @@ impl Desk {
         if !by.is_empty() {
             about += &format!("({by}) ");
         }
-        if spoken && self.listener.cleaning {
+        if spoken && self.listener.cleaning() {
             about += "(with sound) "; // it may come from the loudspeaker
         }
         if spoken && self.listener.took > 0 {

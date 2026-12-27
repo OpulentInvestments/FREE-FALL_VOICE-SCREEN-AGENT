@@ -1,8 +1,11 @@
 //! The world outside as it really is: Windows, other programs, the internet.
 
 use crate::{
-    Desk, plans,
-    world::{Ask, Errand, Found, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
+    Desk, hearing, plans,
+    world::{
+        Ask, Ear, Errand, Found, Heard, Home, Microphone, Office, Refused, Thought, Wishes, Work,
+        Worker, World,
+    },
 };
 use chrono::Local;
 use serde_json::{Value, json};
@@ -84,6 +87,7 @@ pub struct System {
     tray: crate::tray::Tray,
     screen: Arc<dyn Screen>,
     thinker: Thinker,
+    signs: hearing::Signs,
 }
 
 impl Drop for System {
@@ -186,6 +190,7 @@ impl System {
         let system = System {
             thinker: thinker(post.clone()),
             screen: Arc::new(Real::new()),
+            signs: hearing::Signs::new()?,
             post,
             voice: None,
             sound: (1, 100),
@@ -525,6 +530,38 @@ impl World for System {
 
     fn install(&mut self, file: &Path, newest: &Newest) -> Result<(), update::No> {
         update::install(file, newest, &xenode_home::beside(), &[])
+    }
+
+    // ---- the ear
+
+    fn microphone(&mut self) -> io::Result<Box<dyn Microphone>> {
+        // The way to it comes with the crate for sound
+        Err(io::Error::other("no microphone"))
+    }
+
+    fn ear(&mut self, number: u64, how: &[String]) -> io::Result<Box<dyn Ear>> {
+        let post = self.post.clone();
+        let heard = move |heard: Heard| {
+            post.send(Box::new(move |desk| desk.ear_told(number, heard)));
+        };
+        let program = std::env::current_exe()?;
+        Ok(Box::new(hearing::Process::start(&program, how, heard)?))
+    }
+
+    fn signs(&mut self, letters: bool, here: bool) {
+        self.signs.show(letters, here);
+    }
+
+    fn owned(&mut self) {
+        self.signs.owned();
+    }
+
+    fn stay_awake(&mut self, on: bool) {
+        hearing::stay_awake(on);
+    }
+
+    fn prompted(&self) -> bool {
+        crate::signin::prompted()
     }
 }
 

@@ -696,13 +696,7 @@ impl Desk {
         self.controls();
         if self.listener.active {
             self.tasks.shown = true; // the ear tells it
-            self.status("Listening");
-            let told = self
-                .tasks
-                .result
-                .as_ref()
-                .map_or(String::new(), |one| one.1.clone());
-            self.show(&told, 160);
+            self.question_told();
         }
         self.render();
         self.wait_for_words();
@@ -723,6 +717,11 @@ impl Desk {
         self.tasks.result = Some((title.to_owned(), told.to_owned()));
         self.tasks.results += 1;
         self.tasks.shown = false;
+    }
+
+    /// What came of the last thing.
+    pub(crate) fn came_of_it(&self) -> Option<String> {
+        self.tasks.result.as_ref().map(|one| one.1.clone())
     }
 
     pub(crate) fn no_result(&mut self) {
