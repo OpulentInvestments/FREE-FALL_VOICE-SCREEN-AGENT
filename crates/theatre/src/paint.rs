@@ -1,6 +1,9 @@
 //! How the stage looks. Every control has a grey of its own that depends on what stands in it, so a picture is another one as soon as something is.
 
-use crate::stage::{Stage, Win};
+use crate::{
+    chess::Board,
+    stage::{Stage, Win},
+};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use xenode_mind::rows::{Rect, Row};
 use xenode_screen::picture::{Box4, Picture};
@@ -45,6 +48,16 @@ impl Sheet {
         }
     }
 
+    fn board(&mut self, board: &Board, clock: f64) {
+        let [l, t, r, b] = self.part;
+        let dots = &mut self.dots;
+        board.painted(clock, |x, y, colour| {
+            if (l..r).contains(&x) && (t..b).contains(&y) {
+                dots.dots[(y - t) as usize * dots.wide + (x - l) as usize] = colour;
+            }
+        });
+    }
+
     fn window(&mut self, win: &Win, clock: f64) {
         let [l, t, r, b] = win.told.rect;
         self.fill([l, t, r - l, b - t], [236, 236, 240]);
@@ -53,8 +66,20 @@ impl Sheet {
         let mut rows: Vec<&Row> = win.page.rows.iter().collect();
         // The large ones hold the small ones, and what is on top comes last
         rows.sort_by_key(|row| (row.top, -(row.rect[2] as i64 * row.rect[3] as i64)));
+        let boards = |sheet: &mut Sheet| {
+            for board in &win.page.boards {
+                sheet.board(board, clock);
+            }
+        };
+        let mut left = true;
         for row in rows {
+            if row.top && std::mem::take(&mut left) {
+                boards(self);
+            }
             self.row(row);
+        }
+        if left {
+            boards(self);
         }
         for film in &win.page.films {
             let [x, y, w, h] = *film;

@@ -738,7 +738,7 @@ impl Eyes {
 }
 
 /// An answer, or why there is none. For questions that nobody interrupts.
-fn heard(answer: Result<String, Silence>) -> Done<String> {
+pub(crate) fn heard(answer: Result<String, Silence>) -> Done<String> {
     match answer {
         Ok(text) => Ok(text),
         Err(Silence::Halt(halt)) => Err(halt),

@@ -11,6 +11,7 @@
 
 mod act;
 mod ask;
+mod chess;
 mod click;
 mod decide;
 pub mod desk;
@@ -40,6 +41,7 @@ use std::{
     collections::{BTreeSet, HashMap, HashSet},
     sync::{Arc, Mutex},
 };
+use xenode_board::Table;
 use xenode_hands::{
     Body, Done, Halt, Line, Outcome,
     ground::Click,
@@ -480,6 +482,11 @@ pub struct Eyes {
     /// A code out of a message. It stays in this process.
     code: String,
     opened_up: Vec<String>,
+    /// A game of chess, as the last task left it, and the board that somebody sits at now.
+    chess: Value,
+    table: Option<Table>,
+    /// The position that an arrow of “chess show” stands for, and what it says.
+    shown_for: Option<(u64, String)>,
 }
 
 /// What a task needs to begin.
@@ -665,6 +672,9 @@ impl Eyes {
             seals: None,
             code: String::new(),
             opened_up: vec![],
+            chess: memo.chess,
+            table: None,
+            shown_for: None,
             hands,
         };
         if world.taskbar().2 {

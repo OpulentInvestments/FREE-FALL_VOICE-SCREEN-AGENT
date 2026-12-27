@@ -7,6 +7,7 @@ use std::sync::{
     Arc, Mutex, MutexGuard, PoisonError,
     atomic::{AtomicBool, Ordering},
 };
+use xenode_chess::{Game, Thought, Way, stockfish};
 use xenode_hands::{Done, Halt, Line, world::World};
 
 /// A picture of the window in front, as the model gets it.
@@ -100,6 +101,12 @@ pub trait Desk: Send + Sync {
     fn later(&self, token: &str) -> String;
     /// From now on this may stand in no question, in no picture and in no log, wherever it is on the screen.
     fn hide(&self, _secret: &str) {}
+    /// The user plays with the mouse there: a click on it does not end the task.
+    fn leaves(&self, _board: Option<[i32; 4]>) {}
+    /// The best move in a game of chess. `own`: seconds for our own program, when Stockfish is not there.
+    fn thinks(&self, game: &Game, way: &Way, own: f64) -> Thought {
+        stockfish::think(game, way, own)
+    }
 }
 
 /// The line of a task that listens to the user as well. Nothing is done while they speak, and nothing old once they have spoken.

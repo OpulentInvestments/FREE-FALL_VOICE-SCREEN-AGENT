@@ -1168,10 +1168,27 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "xenode-board",
+ "xenode-chess",
  "xenode-cloud",
  "xenode-hands",
  "xenode-lines",
  "xenode-memory",
+ "xenode-mind",
+ "xenode-py",
+ "xenode-screen",
+ "xenode-theatre",
+]
+
+[[package]]
+name = "xenode-board"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "xenode-chess",
+ "xenode-fixtures",
+ "xenode-hands",
  "xenode-mind",
  "xenode-py",
  "xenode-screen",

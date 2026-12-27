@@ -57,6 +57,8 @@ pub struct Control {
     asks: AtomicBool,
     flies: AtomicBool,
     veil: Mutex<Veil>,
+    /// Where the user plays with the mouse while the task looks on: a click there does not end it.
+    board: Mutex<Option<[i32; 4]>>,
 }
 
 fn text(message: &Value, name: &str) -> String {
@@ -77,6 +79,7 @@ impl Control {
             asks: AtomicBool::new(false),
             flies: AtomicBool::new(false),
             veil: Mutex::default(),
+            board: Mutex::default(),
         })
     }
 
@@ -371,6 +374,10 @@ impl Desk for Control {
         veil.hide(secret);
         self.world.veil(&veil);
     }
+
+    fn leaves(&self, board: Option<[i32; 4]>) {
+        *lock(&self.board) = board;
+    }
 }
 
 /// Nothing goes over the line with something in it that the user has read out for a field.
@@ -408,10 +415,10 @@ impl Own {
 
 impl Place for Own {
     fn mouse_allowed(&self) -> bool {
-        self.mine(|| {
-            let (x, y) = self.0.world.cursor();
-            Some(self.0.world.window_at(x, y)?.pid)
-        })
+        let (x, y) = self.0.world.cursor();
+        let inside = |[l, t, r, b]: &[i32; 4]| (*l..*r).contains(&x) && (*t..*b).contains(&y);
+        self.mine(|| Some(self.0.world.window_at(x, y)?.pid))
+            || lock(&self.0.board).as_ref().is_some_and(inside)
     }
 
     fn keys_allowed(&self) -> bool {

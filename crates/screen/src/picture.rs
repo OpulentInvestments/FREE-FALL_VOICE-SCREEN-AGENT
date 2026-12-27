@@ -358,6 +358,50 @@ impl Grey {
         self.dots.iter().filter(|one| **one > limit).count()
     }
 
+    /// Smaller by a whole number: each new dot is the mean of so many across and down. What is left at the edge counts for itself.
+    pub fn reduce(&self, by: usize) -> Grey {
+        let by = by.max(1);
+        let (wide, high) = (self.wide.div_ceil(by), self.high.div_ceil(by));
+        let mut dots = Vec::with_capacity(wide * high);
+        for y in 0..high {
+            for x in 0..wide {
+                let across = x * by..(x * by + by).min(self.wide);
+                let down = y * by..(y * by + by).min(self.high);
+                let many = (across.len() * down.len()) as u32;
+                let lines = down.map(|y| &self.dots[y * self.wide..][across.clone()]);
+                let sum: u32 = lines.flatten().map(|one| *one as u32).sum();
+                // Divided as Pillow does it, by a product
+                let part = (4_294_967_296.0 / (256 * many) as f32) as u32;
+                dots.push((((sum + many / 2) as u64 * part as u64) >> 24) as u8);
+            }
+        }
+        Grey { wide, high, dots }
+    }
+
+    /// Lines become columns.
+    pub fn transpose(&self) -> Grey {
+        let dots = (0..self.wide)
+            .flat_map(|x| (0..self.high).map(move |y| self.dots[y * self.wide + x]))
+            .collect();
+        Grey {
+            wide: self.high,
+            high: self.wide,
+            dots,
+        }
+    }
+
+    /// The mean of each column, with the digits that Pillow keeps.
+    pub fn columns(&self) -> Vec<f64> {
+        let part = 1.0 / self.high as f64;
+        let mut sums = vec![0.0f64; self.wide];
+        for line in self.dots.chunks_exact(self.wide.max(1)) {
+            for (sum, dot) in sums.iter_mut().zip(line) {
+                *sum += *dot as f64 * part;
+            }
+        }
+        sums.into_iter().map(|sum| sum as f32 as f64).collect()
+    }
+
     /// The darkest and the brightest one.
     pub fn extremes(&self) -> (u8, u8) {
         let least = self.dots.iter().min().copied().unwrap_or(0);

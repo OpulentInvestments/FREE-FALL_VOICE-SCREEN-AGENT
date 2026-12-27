@@ -220,7 +220,7 @@ impl Eyes {
     }
 
     /// Hand it to the pen, and remember it.
-    fn draws(&mut self, spec: Drawing) {
+    pub(crate) fn draws(&mut self, spec: Drawing) {
         self.good += 1;
         let last = spec.points.as_ref().and_then(|all| all.last().copied());
         let place = last.unwrap_or(spec.at());

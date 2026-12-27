@@ -11,6 +11,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
+use xenode_board::Table;
 use xenode_hands::{Done, Halt, Outcome, sentence};
 use xenode_lines::listed::{BROWSERS, Order, Point, brief, unclocked, written};
 use xenode_mind::{
@@ -60,6 +61,9 @@ impl Eyes {
             .with("permitted", json!(self.opened_up));
         if let Some(note) = &self.noted {
             out = out.with("note", note.told());
+        }
+        if let Some(game) = self.table.as_ref().and_then(Table::note) {
+            out = out.with("chess", game);
         }
         Ok(out)
     }

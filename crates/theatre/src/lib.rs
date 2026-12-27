@@ -5,6 +5,7 @@
 //! stage (`door`), so that both can be compared line by line.
 #![cfg(windows)]
 
+pub mod chess;
 pub mod door;
 mod editor;
 mod form;

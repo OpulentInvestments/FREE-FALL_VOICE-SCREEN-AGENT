@@ -1,0 +1,21 @@
+[package]
+name = "xenode-board"
+description = "A chess board on the screen: where it is, what stands on it, and playing on it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+xenode-chess = { path = "../chess" }
+xenode-hands = { path = "../hands" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+xenode-screen = { path = "../screen" }
+
+[dev-dependencies]
+base64 = "0.22"
+xenode-fixtures = { path = "../fixtures" }
+xenode-theatre = { path = "../theatre" }

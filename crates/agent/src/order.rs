@@ -715,13 +715,6 @@ impl Eyes {
         self.refuse("fast: this PC cannot do that. Use the other lines")
     }
 
-    pub(crate) fn on_chess(&mut self, order: &Order) -> Step {
-        self.refuse(format!(
-            "chess {}: there is only play, move, show and look",
-            order.text.head(40)
-        ))
-    }
-
     /// What is drawn over the apps, as it goes to the desk.
     pub(crate) fn inked(&self, one: &Drawing) {
         if let serde_json::Value::Object(all) = json!(one) {

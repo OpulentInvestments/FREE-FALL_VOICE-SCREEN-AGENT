@@ -1,5 +1,6 @@
 //! What is on the stage, and what happens when a key or a button is pressed there.
 
+use crate::chess::Board;
 use crate::editor::{Editing, Editor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -83,6 +84,7 @@ pub struct Page {
     pub links: Vec<(String, String)>,
     /// Places that move all the time, as a film does.
     pub films: Vec<Rect>,
+    pub boards: Vec<Board>,
     /// What can be found further down: name and kind.
     pub hidden: Vec<Row>,
     /// How far down it is, in percent. None when it cannot be scrolled by itself.
@@ -185,6 +187,12 @@ pub enum Effect {
     Nobody(bool),
     /// From now on this is what plays.
     Plays(Vec<Playing2>),
+    /// The board in this window makes the next move of its line.
+    Played(isize),
+    /// Another board, or the same one in another way.
+    Board(isize, Box<Board>),
+    /// The window goes so many pixels further, with everything in it.
+    Moved(isize, i32, i32),
 }
 
 /// `when`: "click New event", "click *" (whatever it is), "double …", "right …", "drag A > B", "press ctrl+s", "open notepad.exe", "close 11", "ask 3", "scroll", "hover …"
@@ -372,6 +380,9 @@ impl Stage {
         }
         let front = stage.piece.front;
         stage.lift(front);
+        for hwnd in stage.wins.iter().map(|w| w.told.hwnd).collect::<Vec<_>>() {
+            stage.board_waits(hwnd);
+        }
         let (now, later) = stage.later.into_iter().partition(|one| one.0 <= 100.0);
         stage.later = later;
         for (_, what) in now {
@@ -502,6 +513,7 @@ impl Stage {
         win.chosen = None;
         win.editors();
         win.load += 1;
+        self.board_waits(hwnd);
     }
 
     fn row(&mut self, hwnd: isize, title: &str, change: impl FnOnce(&mut Row)) {
@@ -624,6 +636,23 @@ impl Stage {
                 }
             }
             Effect::Plays(all) => self.playing = all.iter().map(Playing2::real).collect(),
+            Effect::Played(hwnd) => self.board_plays(hwnd),
+            Effect::Board(hwnd, board) => {
+                if let Some(win) = self.win_mut(hwnd) {
+                    win.page.boards = vec![*board];
+                    self.board_waits(hwnd);
+                }
+            }
+            Effect::Moved(hwnd, x, y) => {
+                if let Some(win) = self.win_mut(hwnd) {
+                    let [l, t, r, b] = win.told.rect;
+                    win.told.rect = [l + x, t + y, r + x, b + y];
+                    for row in &mut win.page.rows {
+                        (row.rect[0], row.rect[1]) = (row.rect[0] + x, row.rect[1] + y);
+                    }
+                    win.page.boards.iter_mut().for_each(|one| one.shift(x, y));
+                }
+            }
         }
     }
 
@@ -856,6 +885,12 @@ impl Stage {
             return;
         }
         if how == "click"
+            && names.iter().all(|name| !self.tops(hwnd, name))
+            && self.board_touched(hwnd, at, at)
+        {
+            return;
+        }
+        if how == "click"
             && let Some(first) = names.first()
         {
             self.touched(hwnd, first);
@@ -865,6 +900,12 @@ impl Stage {
                 return;
             }
         }
+    }
+
+    /// This control lies on top of the page.
+    fn tops(&self, hwnd: isize, title: &str) -> bool {
+        let rows = self.win(hwnd).map(|w| &w.page.rows);
+        rows.is_some_and(|rows| rows.iter().any(|row| row.top && row.title == title))
     }
 
     /// What every app does with a click by itself.
@@ -1131,7 +1172,9 @@ impl Stage {
         let at = self.cursor;
         if (at.0 - from.0).abs() > 5 || (at.1 - from.1).abs() > 5 {
             let ((hwnd, a), (_, b)) = (self.name_at(from), self.name_at(at));
-            self.told(&format!("drag {a} > {b}"), hwnd);
+            if !self.board_touched(hwnd, from, at) {
+                self.told(&format!("drag {a} > {b}"), hwnd);
+            }
             return;
         }
         if which == Which::Right {

@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
+xenode-board = { path = "../board" }
+xenode-chess = { path = "../chess" }
 xenode-cloud = { path = "../cloud" }
 xenode-hands = { path = "../hands" }
 xenode-lines = { path = "../lines" }
