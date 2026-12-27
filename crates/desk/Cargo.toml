@@ -19,6 +19,7 @@ xenode-kit = { path = "../kit" }
 xenode-lines = { path = "../lines" }
 xenode-memory = { path = "../memory" }
 xenode-mind = { path = "../mind" }
+xenode-moving = { path = "../moving" }
 xenode-py = { path = "../py" }
 xenode-reading = { path = "../reading" }
 xenode-task = { path = "../task" }
@@ -51,7 +52,6 @@ harness = false
 
 [dev-dependencies]
 base64 = "0.22"
-xenode-update = { path = "../update" }
 xenode-memory = { path = "../memory" }
 serde_json = { workspace = true }
 xenode-cloud = { path = "../cloud" }
@@ -62,6 +62,7 @@ xenode-kit = { path = "../kit" }
 xenode-fixtures = { path = "../fixtures" }
 xenode-hands = { path = "../hands" }
 xenode-mind = { path = "../mind" }
+xenode-moving = { path = "../moving" }
 xenode-task = { path = "../task" }
 xenode-theatre = { path = "../theatre" }
 xenode-thinker = { path = "../thinker" }

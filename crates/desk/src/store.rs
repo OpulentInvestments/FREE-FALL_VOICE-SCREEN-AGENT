@@ -112,6 +112,39 @@ impl Settings {
         }
     }
 
+    /// Put the settings of the app from before to these. What was changed here stays, and what cannot be right is left out. Gives how many are
+    /// different now.
+    pub fn join(&mut self, old: &Map<String, Value>) -> usize {
+        let (first, mut many) = (defaults(), 0);
+        for (name, theirs) in old {
+            // Windows decides whether an app starts with it, and that one was about the old app
+            if matches!(name.as_str(), "startup" | "cloud_mode") {
+                continue;
+            }
+            let usual = first.get(name);
+            let kind = |one: &Value| (one.is_boolean(), one.is_number(), one.is_string());
+            if usual.is_some_and(|usual| kind(usual) != kind(theirs)) {
+                continue;
+            }
+            let mine = self.0.get(name);
+            let value = match (mine, theirs) {
+                // Several under one name, such as a model for each provider
+                (Some(Value::Object(mine)), Value::Object(theirs)) => {
+                    let mut all = theirs.clone();
+                    all.extend(mine.iter().map(|one| (one.0.clone(), one.1.clone())));
+                    Value::Object(all)
+                }
+                (Some(mine), _) if usual != Some(mine) => continue,
+                _ => theirs.clone(),
+            };
+            if mine != Some(&value) {
+                self.0.insert(name.clone(), value);
+                many += 1;
+            }
+        }
+        many
+    }
+
     pub fn save(&self) -> io::Result<()> {
         xenode_home::write_json(&xenode_home::file(FILE), &Value::Object(self.0.clone()))
     }
@@ -197,6 +230,27 @@ mod tests {
         std::fs::write(xenode_home::file(FILE), "{").expect("written");
         s.save().expect("saved");
         std::fs::remove_dir_all(&own).expect("removed");
+    }
+
+    #[test]
+    fn those_of_the_old_app_come_to_ours() {
+        let old = json!({
+            "colors": "ocean", "look": "dark", "startup": true, "cloud_mode": "Own", "rest_after": "3", "onboarded": true,
+            "cloud_models": {"acme": "old", "other": "two"}, "called": "Ada", "pause": 1.5,
+        });
+        let old = old.as_object().expect("settings");
+        let mut s = Settings::default();
+        s.put("look", "light"); // chosen here
+        s.put("pause", 0); // here as well, and nobody knows what is usual
+        s.put_of("cloud_models", "acme", "mine");
+        assert_eq!(s.join(old), 4);
+        assert_eq!((s.text("colors"), s.text("look")), ("ocean", "light"));
+        assert_eq!((s.text("called"), s.on("onboarded")), ("Ada", true));
+        assert_eq!(s.of("cloud_models", "acme"), "mine");
+        assert_eq!(s.of("cloud_models", "other"), "two");
+        assert_eq!((s.number("rest_after"), s.number("pause")), (3.0, 0.0));
+        assert_eq!((s.text("cloud_mode"), s.has("startup")), ("Cloud", false));
+        assert_eq!(s.join(old), 0, "once is enough");
     }
 
     #[test]

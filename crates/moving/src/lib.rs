@@ -152,8 +152,8 @@ pub trait Before: Send + Sync {
     fn borrowed(&self, old: &Old) -> u64;
     /// Copy those here.
     fn bring(&self, old: &Old) -> io::Result<()>;
-    /// The user shows its folder. None: they did not, or it is another one.
-    fn choose(&self, title: &str) -> Option<PathBuf>;
+    /// The user shows its folder. None: they did not. `Some(None)`: the old app is not in the one that they have shown.
+    fn choose(&self, title: &str) -> Option<Option<PathBuf>>;
 }
 
 /// There is no old app.
@@ -181,7 +181,7 @@ impl Before for Nowhere {
     fn bring(&self, _: &Old) -> io::Result<()> {
         Ok(())
     }
-    fn choose(&self, _: &str) -> Option<PathBuf> {
+    fn choose(&self, _: &str) -> Option<Option<PathBuf>> {
         None
     }
 }

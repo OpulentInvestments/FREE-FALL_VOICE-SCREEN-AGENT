@@ -1243,6 +1243,7 @@ dependencies = [
  "xenode-lines",
  "xenode-memory",
  "xenode-mind",
+ "xenode-moving",
  "xenode-py",
  "xenode-reading",
  "xenode-task",

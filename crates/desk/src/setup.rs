@@ -449,7 +449,7 @@ impl Desk {
             self.tell(&told, 700);
             return true;
         }
-        if self.tuned(key) {
+        if self.tuned(key) || self.old_hears(key) {
             return true;
         }
         if begins().is(key) {

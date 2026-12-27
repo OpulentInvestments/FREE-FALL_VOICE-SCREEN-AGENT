@@ -1049,7 +1049,7 @@ impl Desk {
         ]
     }
 
-    fn page_about(&self) -> Vec<Item> {
+    fn about_items(&self) -> Vec<Item> {
         let one = |title: &str, detail: &str, thing: xenode_kit::item::Button| -> Item {
             row(title, detail, vec![thing.into()]).into()
         };
@@ -1076,6 +1076,14 @@ impl Desk {
         ]
     }
 
+    /// The rows about the old app come before the last line, when there is one.
+    fn page_about(&self) -> Vec<Item> {
+        let mut all = self.about_items();
+        let last = all.len() - 1;
+        all.splice(last..last, self.old_items());
+        all
+    }
+
     // ---- what the user does
 
     /// Another page, or the same one anew from its beginning.
@@ -1092,6 +1100,9 @@ impl Desk {
         self.forget_typed("");
         if n == 1 {
             self.brain_fill();
+        }
+        if PAGES[n].0 == crate::moving::PAGE {
+            self.look_for_old();
         }
         self.redo();
         if let Some(window) = &mut self.window {
@@ -1208,6 +1219,7 @@ impl Desk {
                 self.clear_log();
                 self.say("The log is deleted.");
             }
+            ("old", what) => self.old_pressed(what),
             ("about", "list") => self.show_list(),
             ("about", "again") => {
                 self.close_window();

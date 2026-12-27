@@ -15,6 +15,7 @@ pub mod leaving;
 pub mod listener;
 pub mod log;
 pub mod menu;
+pub mod moving;
 pub mod own;
 pub mod packed;
 pub mod parts;
@@ -47,6 +48,7 @@ use dictation::Dictation;
 use listener::Listener;
 use log::Log;
 use menu::Menu;
+use moving::Moving;
 use own::Own;
 use plan::Plan;
 use private::Private;
@@ -148,6 +150,8 @@ pub struct Desk {
     menu: Option<Menu>,
     tips: Tips,
     clock: Clock,
+    /// The app from before.
+    moving: Moving,
     /// What the sign beside the clock says.
     tip: String,
     /// A task that has asked something: its request, its question, and when that was.
@@ -194,6 +198,7 @@ impl Desk {
             menu: None,
             tips: Tips::default(),
             clock: Clock::default(),
+            moving: Moving::default(),
             tip: "Freefall".into(),
             pending: None,
             messages: VecDeque::new(),

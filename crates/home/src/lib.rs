@@ -77,12 +77,19 @@ pub fn look_in(folder: &Path) -> io::Result<()> {
     write(&file(ELSEWHERE), lines.join("\n").as_bytes())
 }
 
-/// Where a large part is that does not come with the app, such as “models/reading”: beside the program, with the things of the user, or in the
-/// folder of the app from before. None: it is not on this PC.
-pub fn part(name: &str) -> Option<PathBuf> {
+/// Where large parts can be that do not come with the app: beside the program, with the things of the user, or in the folder of the app from
+/// before.
+pub fn places() -> Vec<PathBuf> {
     [beside(), folder()]
         .into_iter()
         .chain(elsewhere())
+        .collect()
+}
+
+/// Where such a part is, like “models/reading”. None: it is not on this PC.
+pub fn part(name: &str) -> Option<PathBuf> {
+    places()
+        .into_iter()
         .map(|folder| folder.join(name))
         .find(|place| place.exists())
 }

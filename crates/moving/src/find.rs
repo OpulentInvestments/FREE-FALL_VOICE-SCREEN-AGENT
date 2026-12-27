@@ -402,10 +402,10 @@ impl Before for Real {
         old.app.as_deref().map_or(Ok(()), bring::bring)
     }
 
-    fn choose(&self, title: &str) -> Option<PathBuf> {
+    fn choose(&self, title: &str) -> Option<Option<PathBuf>> {
         let folder = folder(title).ok().flatten()?;
         // Whoever shows a folder in it, or the one above it, means it as well
-        near(&folder)
+        Some(near(&folder))
     }
 }
 

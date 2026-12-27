@@ -1,7 +1,10 @@
 //! The desk on the real screen: one thread with its messages, its windows and its clock.
 
-use crate::{Desk, store::Settings, system::System, tray, watch::tell};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use crate::{Desk, moving, store::Settings, system::System, tray, watch::tell};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    sync::Arc,
+};
 use windows::{
     Win32::{
         Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0},
@@ -11,6 +14,7 @@ use windows::{
     core::{HSTRING, Result},
 };
 use xenode_float::win::{Clock, Desktop, Event, messages};
+use xenode_moving::Real;
 
 /// Seconds after which it looks whether somebody has started the app once more.
 const DOOR: f64 = 0.5;
@@ -89,6 +93,9 @@ pub fn run() -> Result<i32> {
     let Some(alone) = Alone::new()? else {
         return Ok(0);
     };
+    // The things of the user in the old app come first of all: then the first picture has their colours already
+    let (before, mut settings) = (Arc::new(Real::new()), Settings::load());
+    let taken = moving::first(&*before, &mut settings);
     let (system, errands) = System::new()?;
     crate::parts::take_typeface();
     let signs = system.tray_events();
@@ -97,17 +104,10 @@ pub fn run() -> Result<i32> {
     let harmless = std::env::var_os("XENODE_HARMLESS").is_some();
     desktop.harmless = harmless;
     let (happened, clock) = (desktop.happened(), Clock::new()?);
-    let mut desk = Desk::new(
-        Box::new(desktop),
-        Box::new(system),
-        Settings::load(),
-        clock.now(),
-    );
+    let mut desk = Desk::new(Box::new(desktop), Box::new(system), settings, clock.now());
     desk.begin_log();
     desk.tell_lacks();
-    if !harmless {
-        desk.take_shortcuts();
-    }
+    desk.meet_old(before, taken, !harmless);
     tell("alive");
     desk.begin();
     desk.listen_from_now(was.is_some());
