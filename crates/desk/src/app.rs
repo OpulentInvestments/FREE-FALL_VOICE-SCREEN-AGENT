@@ -104,6 +104,7 @@ pub fn run() -> Result<i32> {
         clock.now(),
     );
     desk.begin_log();
+    desk.tell_lacks();
     if !harmless {
         desk.take_shortcuts();
     }

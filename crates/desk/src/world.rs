@@ -2,15 +2,23 @@
 
 use crate::Desk;
 use serde_json::Value;
-use std::{io, path::PathBuf, sync::Arc};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use xenode_hands::world::World as Screen;
 use xenode_mind::veil::Veil;
 use xenode_thinker::Set;
+use xenode_update::{Newest, No};
 
 /// Something that comes back from another thread.
 pub type Errand = Box<dyn FnOnce(&mut Desk) + Send>;
 /// Something that takes a while, and what is to be done with it on the desk.
 pub type Work = Box<dyn FnOnce() -> Errand + Send>;
+
+/// What was found out about a newer version. None: there is none.
+pub type Found = Result<Option<Newest>, No>;
 
 /// How Windows wants its windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +162,21 @@ pub trait World {
     // ---- passwords
 
     // ---- numbers and the grid
+
+    // ---- new versions
+
+    /// Look what is newest. None: nobody has set where new versions are, and nothing of this ever happens.
+    fn newest(&self) -> Option<Box<dyn FnOnce() -> Found + Send>> {
+        None
+    }
+    /// Bring its installer. What comes is the one that was announced.
+    fn bring(&self, _: &Newest) -> Box<dyn FnOnce() -> Result<PathBuf, No> + Send> {
+        Box::new(|| Err(No::Away))
+    }
+    /// Start that installer. It closes the app, and starts the new one.
+    fn install(&mut self, _: &Path, _: &Newest) -> Result<(), No> {
+        Err(No::Other)
+    }
 }
 
 impl Desk {

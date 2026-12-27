@@ -1230,6 +1230,7 @@ dependencies = [
  "xenode-task",
  "xenode-theatre",
  "xenode-thinker",
+ "xenode-update",
 ]
 
 [[package]]

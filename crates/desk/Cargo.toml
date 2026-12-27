@@ -22,6 +22,7 @@ xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
 xenode-task = { path = "../task" }
 xenode-thinker = { path = "../thinker" }
+xenode-update = { path = "../update" }
 windows = { version = "0.61", features = [
     "Win32_Devices_BiometricFramework",
     "Win32_Foundation",
@@ -48,6 +49,7 @@ harness = false
 
 [dev-dependencies]
 base64 = "0.22"
+xenode-update = { path = "../update" }
 xenode-memory = { path = "../memory" }
 serde_json = { workspace = true }
 xenode-cloud = { path = "../cloud" }

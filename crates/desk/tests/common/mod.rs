@@ -7,7 +7,7 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
@@ -16,13 +16,14 @@ use xenode_desk::{
     Desk,
     store::Settings,
     system::System,
-    world::{Ask, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
+    world::{Ask, Found, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
 };
 use xenode_float::memory::Memory;
 use xenode_hands::world::World as Screen;
 use xenode_mind::veil::Veil;
 use xenode_theatre::{Piece, Theatre};
 use xenode_thinker::Set;
+use xenode_update::{Newest, No};
 
 /// What a test can see and set of the world outside.
 pub struct Outside {
@@ -62,6 +63,12 @@ pub struct Outside {
     pub workers: Option<Workers>,
     /// Task processes and whoever thinks are the real ones. Everything else stays invented.
     pub real: Option<System>,
+    /// What is found when it looks for new versions, one after the other. None: nobody has set where they are.
+    pub versions: Option<VecDeque<Found>>,
+    pub brought: Result<PathBuf, No>,
+    pub installs: Result<(), No>,
+    pub installed: Vec<String>,
+    pub day: String,
 }
 
 pub type Workers = Rc<dyn Fn(u64) -> io::Result<Box<dyn Worker>>>;
@@ -170,6 +177,11 @@ impl Default for Invented {
             holds: false,
             workers: None,
             real: None,
+            versions: None,
+            brought: Ok("setup.exe".into()),
+            installs: Ok(()),
+            installed: Vec::new(),
+            day: "2026-12-27".into(),
         })))
     }
 }
@@ -250,12 +262,32 @@ impl World for Invented {
         "Friday 25 December 2026, 10:00 where the user is (Z), in the country IN".into()
     }
 
+    fn newest(&self) -> Option<Box<dyn FnOnce() -> Found + Send>> {
+        let world = self.0.clone();
+        world.borrow().versions.as_ref()?;
+        let found = world.borrow().versions.as_ref()?.front().cloned();
+        Some(Box::new(move || found.unwrap_or(Err(No::Away))))
+    }
+
+    fn bring(&self, _: &Newest) -> Box<dyn FnOnce() -> Result<PathBuf, No> + Send> {
+        let brought = self.0.borrow().brought.clone();
+        Box::new(move || brought)
+    }
+
+    fn install(&mut self, file: &Path, newest: &Newest) -> Result<(), No> {
+        let mut world = self.0.borrow_mut();
+        world
+            .installed
+            .push(format!("{} {}", file.display(), newest.version));
+        world.installs
+    }
+
     fn wishes(&self) -> Wishes {
         self.0.borrow().wishes
     }
 
     fn day(&self) -> String {
-        "2026-12-27".into()
+        self.0.borrow().day.clone()
     }
 
     fn starts(&self) -> io::Result<bool> {

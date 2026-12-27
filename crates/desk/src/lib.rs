@@ -14,6 +14,7 @@ pub mod listener;
 pub mod log;
 pub mod menu;
 pub mod own;
+pub mod packed;
 pub mod parts;
 pub mod place;
 pub mod plan;
@@ -30,6 +31,7 @@ pub mod tasks;
 pub mod theme;
 mod tips;
 pub mod tray;
+pub mod updates;
 pub mod voice;
 pub mod watch;
 pub mod welcome;
@@ -55,6 +57,7 @@ use store::Settings;
 use tasks::Tasks;
 use theme::Theme;
 use tips::Tips;
+use updates::Updates;
 use voice::Voice;
 use window::Window;
 use world::World;
@@ -82,9 +85,10 @@ enum Ear {
     Remember,
     Dictation,
     Reach,
+    Updates,
 }
 
-const EARS: [Ear; 7] = [
+const EARS: [Ear; 8] = [
     Ear::Own,
     Ear::Private,
     Ear::Setup,
@@ -92,6 +96,7 @@ const EARS: [Ear; 7] = [
     Ear::Remember,
     Ear::Dictation,
     Ear::Reach,
+    Ear::Updates,
 ];
 
 /// Leaving a window of the app.
@@ -134,6 +139,7 @@ pub struct Desk {
     pub dictation: Dictation,
     pub remember: Remember,
     pub reach: Reach,
+    pub updates: Updates,
     /// What the user has read out for a field. It is told to nobody and noted nowhere.
     veil: Veil,
     account: Account,
@@ -180,6 +186,7 @@ impl Desk {
             dictation: Dictation::default(),
             remember: Remember::default(),
             reach: Reach::default(),
+            updates: Updates::default(),
             veil: Veil::default(),
             account: Account::default(),
             menu: None,
@@ -235,6 +242,7 @@ impl Desk {
         self.after(0.9, Desk::keep_ready);
         self.after(1.2, |desk| desk.world.warm(true));
         self.after(8.0, Desk::account_refresh);
+        self.updates_begin();
         self.tray();
         if self.s.on("onboarded") {
             self.arrange();
@@ -706,7 +714,7 @@ impl Desk {
 
     fn ear_is_on(&self, ear: Ear) -> bool {
         match ear {
-            Ear::Own | Ear::Setup => false,
+            Ear::Own | Ear::Setup | Ear::Updates => false,
             Ear::Private => self.private_on(),
             Ear::Account => self.account_on(),
             Ear::Remember => self.remember_on(),
@@ -724,6 +732,7 @@ impl Desk {
             Ear::Remember => self.remember_hear(text),
             Ear::Dictation => self.dictation_hear(text),
             Ear::Reach => self.reach_hear(text),
+            Ear::Updates => self.updates_hear(text),
         }
     }
 

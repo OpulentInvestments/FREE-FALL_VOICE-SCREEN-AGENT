@@ -2,13 +2,13 @@
 
 use crate::{
     Desk, plans,
-    world::{Ask, Errand, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
+    world::{Ask, Errand, Found, Home, Office, Refused, Thought, Wishes, Work, Worker, World},
 };
 use chrono::Local;
 use serde_json::{Value, json};
 use std::{
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         mpsc::{Receiver, Sender, channel},
@@ -52,6 +52,7 @@ use xenode_task::{
     worker::{self, TASK, Told},
 };
 use xenode_thinker::{Agent, Model, Set, Thinker, Use, codex};
+use xenode_update::{self as update, Newest, Source};
 
 pub(crate) const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 pub(crate) const APPROVED: PCWSTR =
@@ -507,6 +508,23 @@ impl World for System {
 
     fn whereabouts(&self) -> String {
         crate::place::whereabouts()
+    }
+
+    fn newest(&self) -> Option<Box<dyn FnOnce() -> Found + Send>> {
+        let source = Source::known()?;
+        Some(Box::new(move || source.look()))
+    }
+
+    fn bring(&self, newest: &Newest) -> Box<dyn FnOnce() -> Result<PathBuf, update::No> + Send> {
+        let (source, newest) = (Source::known(), newest.clone());
+        Box::new(move || {
+            let source = source.ok_or(update::No::Away)?;
+            source.bring(&newest, &xenode_home::file("updates"))
+        })
+    }
+
+    fn install(&mut self, file: &Path, newest: &Newest) -> Result<(), update::No> {
+        update::install(file, newest, &xenode_home::beside(), &[])
     }
 }
 
