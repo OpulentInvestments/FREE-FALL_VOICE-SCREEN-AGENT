@@ -6,6 +6,7 @@ import pytest
 
 from freefall.live import LIVE_VENDORS, make_backend
 from freefall.live.agent import TOOLS, LiveAgent
+from freefall.live.base import LiveEvent
 from freefall.live.chatgpt import (
     CONTEXT_APPEND_MAX_BYTES,
     ChatGPTLiveBackend,
@@ -379,6 +380,10 @@ def test_delegation_runs_the_planner_and_the_note_comes_back():
             assert not any(ev["type"] == "session.context.append" for ev in call.sent)
             s.job.set_result(None)
             note = await asyncio.wait_for(wait_event("session.context.append"), timeout=5)
+            # The transport plays the reply itself, so it counts as played for the echo check.
+            await agent._handle_event(LiveEvent("transcript_out", text="Shall I open the page in Safari now?"))
+            await agent._handle_event(LiveEvent("turn_complete"))
+            assert agent.echo.recent[-1][1].played
         finally:
             await agent.close()
         return s, call, loop_names, note
