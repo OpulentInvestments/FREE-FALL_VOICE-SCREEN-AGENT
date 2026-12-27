@@ -132,7 +132,9 @@ _MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write
 - Prefer keyboard shortcuts inside an app: cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+n a new window or document.
 - To quit an app, write quit "Name" (quit "Quark Cloud Drive"): cmd+q misses apps that ignore it. Use press cmd+q only when the user names that key.
 - Least work: one action that satisfies the request, then done. Never open an app right after quitting it, and never repeat a line that already ran.
-- To find what is inside a disk or folder: open "Finder", press cmd+shift+g, type the folder path (e.g. /Volumes/111), press Enter, then press cmd+f, type the query and read the result list; when the results are on screen, name the folders in done "..." instead of inspecting the same region again."""
+- To find which folders or files match a name inside a disk or folder, prefer Terminal: open "Terminal", type find /Volumes/111 -maxdepth 3 -iname '*关键词*' (adapt the disk and the keyword), press return, read the printed paths and report them with done "...".
+- Finder works too but is slower: open "Finder", press cmd+shift+g, type the folder path (e.g. /Volumes/111), press return (if the press fails, press it again), then press cmd+f, type the whole query and read the result list; name the folders in done "..." instead of inspecting the same region again.
+- A line that fails once usually works repeated once: retry it before switching to a different plan."""
 OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'
