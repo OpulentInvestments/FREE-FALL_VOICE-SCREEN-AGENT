@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +21,30 @@ def test_output_prefix(tmp_path, size):
         0,
         "x" * accounts.LIMIT,
     )
+
+
+@pytest.mark.skipif(sys.implementation.name != "cpython", reason="Measures CPython allocations")
+def test_output_memory(tmp_path):
+    # Measure the reader in its own interpreter, away from pytest and any active tracing.
+    probe = """
+import sys
+import tracemalloc
+
+sys.path.insert(0, sys.argv[1])
+from freefall import accounts
+
+writer = [sys.executable, "-I", "-S", "-c", "import sys; sys.stdout.buffer.write(b'x' * (4 * 1024**2))"]
+tracemalloc.start()
+result = accounts.run_status(writer, {}, ".", timeout=10)
+_, peak = tracemalloc.get_traced_memory()
+assert result == (0, "x" * accounts.LIMIT)
+print(peak)
+"""
+    src = Path(accounts.__file__).resolve().parents[1]
+    argv = [sys.executable, "-I", "-S", "-B", "-c", probe, str(src)]
+    peak = int(subprocess.check_output(argv, cwd=tmp_path, env={}, timeout=20))
+    # Allow ample overhead above the 64 KiB prefix, but not the full 4 MiB output.
+    assert peak < 2 * 1024**2
 
 
 def test_continuous_output(tmp_path):
