@@ -83,6 +83,21 @@ enum TaskBook {
         }
     }
 
+    /// Records left unfinished by an earlier session (the app or the brain
+    /// quit mid-task) never finish: a new session cannot adopt them, so close
+    /// them instead of letting the list show a task "running" for hours.
+    static func closeUnfinished(_ tasks: inout [TaskRecord], session: String?, now: Date = Date()) {
+        let prefix = run(session: session, task: "")
+        for i in tasks.indices {
+            let t = tasks[i]
+            guard t.state == "active" || t.state == "queued" else { continue }
+            guard (t.run?.hasPrefix(prefix) ?? false) == false else { continue }
+            tasks[i].state = "stopped"
+            tasks[i].ended = t.ended ?? now
+            tasks[i].notes = t.notes + ["Stopped: the app or the brain restarted while this task was open"]
+        }
+    }
+
     /// The active task of this session (never a stale record from history).
     static func activeIndex(session: String?, in tasks: [TaskRecord]) -> Int? {
         let prefix = run(session: session, task: "")
@@ -959,6 +974,8 @@ final class AppState: ObservableObject {
             guard let self, let s, self.session === s else { return }
             self.status = .connected
             self.brainSession = created.session
+            TaskBook.closeUnfinished(&tasks, session: created.session)
+            HistoryStore.save(tasks, session: created.session)
             self.brainReportsVoiceLocal = created.voice_local
             self.brainReportsDecider = created.decider
             // An older brain reports its planner and checker but not `stt`:
