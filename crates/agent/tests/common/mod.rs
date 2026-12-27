@@ -1,5 +1,6 @@
 //! The other end of the line in a piece: the user who speaks, and the AI with answers that were written beforehand. The same as
 //! migration/plays/desk.py.
+#![allow(dead_code)]
 
 use serde_json::{Map, Value, json};
 use std::{
@@ -7,10 +8,15 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
-use xenode_agent::{Desk, Question, Secret, Silence, desk::Early};
-use xenode_hands::{Halt, Line, world::World};
+use xenode_agent::{
+    Ahead, Desk, Drawing, Eyes, Memo, Question, Secret, Silence, Start, Ways, desk::Early,
+};
+use xenode_hands::{Body, Done, Halt, Line, Outcome, world::World};
 use xenode_py::Str;
-use xenode_theatre::{Theatre, play::written};
+use xenode_theatre::{
+    Theatre,
+    play::{Play, written},
+};
 
 /// A folder for the memory of these tests, and nothing of the user's.
 pub fn own_folder() -> PathBuf {
@@ -272,4 +278,69 @@ impl Desk for Pretend {
             String::new()
         }
     }
+}
+
+fn ways(told: &Value) -> Ways {
+    let yes = |name: &str| told[name] == true;
+    Ways {
+        asks_first: yes("asks_first"),
+        always: yes("always"),
+        sight: told["sight"].as_str().unwrap_or("").into(),
+    }
+}
+
+fn memo(told: &Value) -> Memo {
+    if told.is_null() {
+        return Memo::default();
+    }
+    let ink: Vec<Drawing> = serde_json::from_value(told["ink"].clone()).unwrap_or_default();
+    let memo: Memo = serde_json::from_value(told.clone()).expect("a memo");
+    assert_eq!(memo.ink, ink);
+    memo
+}
+
+/// Do the task of this piece, from the first look to the end.
+pub fn work(stage: &Arc<Theatre>, desk: &Arc<Pretend>, play: &Play) -> Done<Outcome> {
+    let (args, own) = (&play.args, play.piece.own);
+    let task = args["task"].as_str().expect("a task");
+    let world: Arc<dyn World> = stage.clone();
+    let mut ahead = Ahead::default();
+    let before = args["before"].as_array().cloned().unwrap_or_default();
+    for step in &before {
+        match step[0].as_str() {
+            Some("prepare") => ahead.prepare(&world, own, step[1] == true),
+            Some("begin") => {
+                let word = |n: usize| step[n].as_str().unwrap_or("");
+                let hurried = step[3] == true;
+                let there = ahead.begin(&world, own, word(1), word(2), Arc::new(move || hurried));
+                stage.write(json!(["begun", there]));
+            }
+            _ => {
+                let body = Body {
+                    world: world.clone(),
+                    line: desk.clone(),
+                    own,
+                };
+                body.world.sleep(step[1].as_f64().unwrap_or(0.0));
+            }
+        }
+    }
+    if !before.is_empty()
+        && let Some(out) = ahead.only_that(&**stage, task)
+    {
+        return Ok(out);
+    }
+    let mut eyes = Eyes::new(Start {
+        world,
+        line: desk.clone(),
+        desk: desk.clone(),
+        beside: Arc::new(|act| act()),
+        own,
+        focus: args["focus"].as_i64().unwrap_or(0) as isize,
+        task,
+        memo: memo(&args["memo"]),
+        ways: ways(&args["ways"]),
+        ahead,
+    });
+    eyes.work(args["seconds"].as_f64().unwrap_or(1800.0))
 }

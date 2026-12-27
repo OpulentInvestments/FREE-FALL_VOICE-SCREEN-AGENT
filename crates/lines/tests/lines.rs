@@ -217,9 +217,16 @@ fn area(v: &Value) -> [i32; 4] {
     serde_json::from_value(v.clone()).unwrap()
 }
 
+/// Made-up inputs, and every call that the tests of the Python app make: see migration/groups/lines.py and ported.py.
+const FILES: [&str; 2] = ["lines", "ported"];
+
 #[test]
 fn the_list() {
-    let all = Fixtures::read("lines").only(&[
+    FILES.into_iter().for_each(the_list_of);
+}
+
+fn the_list_of(file: &str) {
+    let all = Fixtures::read(file).only(&[
         "listed.shortlist",
         "listed.together",
         "listed.private",
@@ -307,7 +314,11 @@ fn the_list() {
 
 #[test]
 fn who_is_meant() {
-    let all = Fixtures::read("lines").only(&[
+    FILES.into_iter().for_each(who_is_meant_in);
+}
+
+fn who_is_meant_in(file: &str) {
+    let all = Fixtures::read(file).only(&[
         "listed.called",
         "listed.addressed",
         "listed.rivals",
@@ -405,7 +416,11 @@ fn who_is_meant() {
 
 #[test]
 fn what_is_told() {
-    let all = Fixtures::read("lines").only(&[
+    FILES.into_iter().for_each(what_is_told_in);
+}
+
+fn what_is_told_in(file: &str) {
+    let all = Fixtures::read(file).only(&[
         "listed.brief",
         "listed.question",
         "listed.sight",
@@ -478,7 +493,11 @@ fn what_is_told() {
 
 #[test]
 fn what_is_answered() {
-    let all = Fixtures::read("lines").only(&[
+    FILES.into_iter().for_each(what_is_answered_in);
+}
+
+fn what_is_answered_in(file: &str) {
+    let all = Fixtures::read(file).only(&[
         "listed.parse",
         "listed.drawing",
         "listed.look",
