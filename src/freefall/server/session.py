@@ -546,6 +546,7 @@ class Session:
         # here; it reaches only the planner prompt.
         self.memory = ""
         self.user_tasks = set()  # task ids the user started in the app (origin "user")
+        self.typed_tasks = set()  # task ids whose text came from the text box (grounding)
         self.routines = {}  # supplied by this client only, never read from another session
         self.displays = {}  # display id -> session.create display info (origin, size in points)
         self.last_scroll = None  # (brain clock, dx, dy) of the last scroll that ran: "again"
@@ -1133,7 +1134,8 @@ class Session:
                     self.request_pointer = _point(d.get("pointer"))
                     # Typed by the user, unless it is a History replay: a replayed
                     # title may be model text, so it never becomes a user task.
-                    await self.start(d["text"], user=not replay)
+                    # It may also have been spoken, so it is not marked typed.
+                    await self.start(d["text"], user=not replay, typed=not replay)
             case "client.state":
                 held = d.get("held", [])
                 if not isinstance(held, list) or not all(isinstance(k, str) for k in held):
@@ -1466,7 +1468,7 @@ class Session:
             raise DryRunOnly()
         return self.brain(provider, decider, planning=True, model=model)
 
-    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False, carry=None):
+    async def start(self, text, mode=None, provider=None, decider=None, key=None, user=False, carry=None, typed=False):
         """user=True only for tasks the user started in the app (typed, spoken,
         re-activated user task): their origin is "user" and the app may
         remember them. Live delegation, MCP clients and model-added tasks are not.
@@ -1474,6 +1476,9 @@ class Session:
         carry: the brain of an earlier task of the same task list; what it
         sent counts as sent, so the planner asks before sending again
         (public #95), as within one task.
+
+        typed=True: the text came from the text box, not speech or a History
+        replay, whose title may have been spoken (grounding).
 
         A request the user types or says while a planner task or a task list
         runs is queued after it (queue_next), not refused as busy. Live
@@ -1488,12 +1493,12 @@ class Session:
             and not (self.stopping or self.acting)
             and self.plain_request(text, provider)
         ):
-            return await self.queue_next(text, mode, provider, decider, user)
+            return await self.queue_next(text, mode, provider, decider, user, typed)
         self.idle()
         if not text.strip():
             raise ValueError("empty task")
         if key is None and (listed := queue.split(text)) is not None:
-            return await self.start_list(listed, mode, provider, decider, user)
+            return await self.start_list(listed, mode, provider, decider, user, typed)
         self.validate_mode(mode or self.mode)
         routine = None
         if user and key is None and provider is None:
@@ -1537,6 +1542,10 @@ class Session:
         t = self.tasks.activate(key) if key else self.tasks.add(text, activate=True)
         if user:
             self.user_tasks.add(t.id)
+        if typed:
+            self.typed_tasks.add(t.id)
+        # From the task, not the argument: a re-activated typed task is still typed.
+        b.typed_task = t.id in self.typed_tasks
         self.stopped.discard(t.id)
         self.asked.discard(t.id)
         self.current = t.id
@@ -1545,7 +1554,7 @@ class Session:
         self.job = asyncio.create_task(self.plan(b, t, routine))
         return self.describe(t)
 
-    async def start_list(self, listed, mode=None, provider=None, decider=None, user=False):
+    async def start_list(self, listed, mode=None, provider=None, decider=None, user=False, typed=False):
         """A task list (tasks/queue.py): every task goes into the task list
         at once (queued, so the app and MCP show them), the first one starts
         now through `start` exactly as a single task would (its refusals
@@ -1557,6 +1566,8 @@ class Session:
         ids = [e[0] for e in entries]
         if user:
             self.user_tasks.update(ids)
+        if typed:
+            self.typed_tasks.update(ids)
         try:
             first = await self.start(listed.items[0], mode, provider, decider, key=ids[0], user=user)
         except Exception:
@@ -1581,7 +1592,7 @@ class Session:
         now = self.clock.now()
         return instant.match(text, last_scroll=self.last_scroll, now=now, platform=self.platform, app=app) is None
 
-    async def queue_next(self, text, mode=None, provider=None, decider=None, user=False):
+    async def queue_next(self, text, mode=None, provider=None, decider=None, user=False, typed=False):
         """A request that arrives while a task or a task list runs: the next
         task(s) of the list, after the ones already in it, instead of a
         "busy" refusal. A single task running becomes the first task of a
@@ -1595,7 +1606,7 @@ class Session:
         if self.list is None:
             if self.list_job is not None and not self.list_job.done():
                 await asyncio.wait([self.list_job])  # the list is reporting its end: start as usual
-                return await self.start(text, mode, provider, decider, user=user)
+                return await self.start(text, mode, provider, decider, user=user, typed=typed)
             if self.current is None or (running := self.tasks.get(self.current)) is None:
                 raise ValueError("busy, stop the active task first")
             self.list = (queue.TaskList([running.title]), [(running.id, None, None, None, False)])
@@ -1611,6 +1622,8 @@ class Session:
             if user:
                 self.user_tasks.add(t.id)
                 self.list_typed.add(t.id)
+            if typed:
+                self.typed_tasks.add(t.id)
             listed.items.append(item)
             entries.append((t.id, mode, provider, decider, user))
             added.append(t)
@@ -1836,6 +1849,7 @@ class Session:
                             hint = routines.handoff(b, routine)
                             replayed, b = b, self.planning_brain()
                             self.planning = b
+                            b.typed_task = t.id in self.typed_tasks
                             # What the routine sent still counts: the planner
                             # asks before sending again (public #95).
                             b.carry_sends(replayed)

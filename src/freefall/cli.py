@@ -1237,6 +1237,7 @@ async def _run_async(args, cfg: Config) -> int:
                 if stale:
                     out(f"earlier unfinished tasks with this title closed: {', '.join(f'#{t.id}' for t in stale)}")
 
+            brain.typed_task = not (args.voice or args.voice_file)
             result = await brain.run(text, under_lock=register)
             results.append(result)
             # The planner can activate another task or finish this one explicitly.
