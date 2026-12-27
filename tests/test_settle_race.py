@@ -98,6 +98,7 @@ def run_click(monkeypatch, before_ack, after_ack, after_done=()):
     return asyncio.run(go())
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_heartbeat_before_ack_settles_at_once(monkeypatch):
     # The heartbeat shows the click's result (captured at 1.9, after the input
     # at 1.5) but arrives before the ack; the next frame is identical, so it
@@ -110,6 +111,7 @@ def test_heartbeat_before_ack_settles_at_once(monkeypatch):
     assert elapsed < TIMEOUT / 2
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_frame_captured_before_the_input_never_settles(monkeypatch):
     # Changed and arriving after the ack, but captured (1.4) before the input
     # was posted (1.5): it cannot show the click, so _settle keeps waiting.
@@ -117,6 +119,7 @@ def test_frame_captured_before_the_input_never_settles(monkeypatch):
     assert elapsed >= TIMEOUT
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_frame_whose_metadata_lags_its_jpeg_never_settles(monkeypatch):
     # Same frame as above, but it arrives while _settle is polling and its
     # media.frame.meta (captured 1.4, before the input) lands 20 ms after the
@@ -126,6 +129,7 @@ def test_frame_whose_metadata_lags_its_jpeg_never_settles(monkeypatch):
     assert elapsed >= TIMEOUT
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_older_client_without_captured_keeps_the_ack_rule(monkeypatch):
     # No `captured`: only frames arriving after the ack count, as before.
     early = run_click(monkeypatch, before_ack=[(18, 2.0, "black")], after_ack=[(19, 3.0, "black")])
@@ -412,6 +416,20 @@ def test_background_table_change_before_ack_lets_verifier_decide():
     result, planner, decider = click_with_table_change(['click 746 519\ndone "opened"\n', 'done "already open"\n'])
     assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
     assert any("3 results" in call.get("text", "") for call in decider.calls if call.get("questions") == ["step_done"])
+
+
+@pytest.mark.parametrize("appears", [False, True], ids=["disappears", "appears"])
+def test_background_unrelated_toast_stays_refused(appears):
+    from test_elements import RESULT
+
+    toast = dict(RESULT, n=9, id="toast", value="Previous results cleared", y=120)
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        before_els=(RESULT,) if appears else (RESULT, toast),
+        after_els=(RESULT, toast) if appears else (RESULT,),
+    )
+    assert len(planner.calls) == 2 and result.status == "done" and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
 
 
 def test_background_table_change_with_legacy_jpeg_lets_verifier_decide():
