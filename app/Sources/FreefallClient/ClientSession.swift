@@ -959,6 +959,7 @@ public final class ClientSession {
                 // The task title is conversation: the user's words when the
                 // user started it, Freefall's own when the model added it.
                 // Both stay on screen in the conversation log.
+                overlay?.model.noteTaskStart(t.task_id)
                 overlay?.model.logLine(t.title, style: t.origin == "model" ? .say : .transcript)
             }
         case EventType.axQuery:

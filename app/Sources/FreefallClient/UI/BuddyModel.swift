@@ -134,17 +134,29 @@ public final class BuddyModel: ObservableObject {
     public var logCloseRect: CGRect?
     /// Global frame of the whole conversation log column (rows take clicks).
     public var logRect: CGRect?
-    /// Global frames of the log rows, for click routing (tap opens a row).
-    public var logRowRects: [UUID: CGRect] = [:]
-    /// Rows the user tapped open (tap again folds them back).
+    /// Rows the user opened to full length; the header button opens them all.
     @Published public var expandedLog: Set<UUID> = []
-    public func toggleLogRow(_ id: UUID) {
-        if expandedLog.contains(id) { expandedLog.remove(id) } else { expandedLog.insert(id) }
+    /// Global frame of the header's expand/collapse button (for click routing).
+    public var logExpandRect: CGRect?
+    public func toggleExpandAll() {
+        if expandedLog.count >= log.count && !log.isEmpty { expandedLog = [] }
+        else { expandedLog = Set(log.map(\.id)) }
     }
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
     /// Hides the conversation log (the Settings toggle turns it back on).
     public var onCloseLog: (() -> Void)?
+    /// Brings the conversation log back when a new task starts, so closing
+    /// it with the × only lasts until the next task.
+    public var onRevealLog: (() -> Void)?
+    var lastLogTaskId: String?
+    public func noteTaskStart(_ id: String) {
+        guard id != lastLogTaskId else { return }
+        lastLogTaskId = id
+        guard !logEnabled else { return }
+        logEnabled = true
+        onRevealLog?()
+    }
 
     var flight: Flight?
     var landing: [(Double, () -> Void)] = []

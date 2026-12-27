@@ -560,6 +560,7 @@ final class AppState: ObservableObject {
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
         overlay.model.onCloseLog = { [weak self] in self?.conversationLog = false }
+        overlay.model.onRevealLog = { [weak self] in self?.conversationLog = true }
     }
 
     /// macOS's own shortcut table and enabled keyboards (read-only preferences).

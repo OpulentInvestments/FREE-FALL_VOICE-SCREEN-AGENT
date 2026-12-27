@@ -122,12 +122,17 @@ struct OverlayRootView: View {
                     .frame(maxWidth: 360)
                     .frame(width: size.width, height: size.height, alignment: .bottomLeading)
                     .padding(.leading, 24)
-                    .padding(.bottom, 24)
+                    // Sit above the dock: the dock stays fully visible and the
+                    // column never covers its icons.
+                    .padding(.bottom, 150)
                     .onPreferenceChange(LogCloseFrameKey.self) { r in
                         model.logCloseRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
                     }
                     .onPreferenceChange(LogFrameKey.self) { r in
                         model.logRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
+                    }
+                    .onPreferenceChange(LogExpandFrameKey.self) { r in
+                        model.logExpandRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
                     }
             }
             if model.visible && onThisScreen {
@@ -327,29 +332,35 @@ public final class OverlayController {
         let pointer = Displays.pointer
         model.advance(pointer: pointer)
         drawing.step(pointer: pointer, now: model.pose.time)
-        // Clicks pass through except over a pill, the log's close button or a row.
+        // Clicks pass through except over a pill, the log's close button or
+        // its expand button: the rows stay click-through so the dock and the
+        // windows behind the column keep taking clicks.
         let pill = model.pillRect?.insetBy(dx: -2, dy: -2)
-        let close = model.logCloseRect?.insetBy(dx: -4, dy: -4)
-        // The row rects double as the column's click region (logRect stays nil
-        // when the preference never lands); the union covers every row.
-        let log = model.logRowRects.values.reduce(CGRect.null) { $0.union($1) }
+        // The slack lets the panel arm itself on the press that lands: the
+        // pointer usually arrives a few points off the button first, and the
+        // 60 Hz flip of ignoresMouseEvents would otherwise miss the down.
+        let close = model.logCloseRect?.insetBy(dx: -10, dy: -10)
+        // The expand button sits left of the close button with a fixed gap;
+        // derive its rect when the preference frame never lands.
+        let expandBase = model.logExpandRect
+            ?? model.logCloseRect.map { CGRect(x: $0.minX - 23, y: $0.minY, width: 16, height: 16) }
+        let expand = expandBase?.insetBy(dx: -10, dy: -10)
         // The pill takes clicks once the pointer reaches it, so drive mode
         // treats it as a window on top even while the panel lets clicks through.
-        // The log column also takes clicks so its rows can be tapped open.
-        OwnWindows.setTakingClicks([pill, close, log].compactMap { $0 })
+        OwnWindows.setTakingClicks([pill, close, expand].compactMap { $0 })
         let overPill = (pill?.contains(pointer) ?? false) || (close?.contains(pointer) ?? false)
-            || log.contains(pointer)
+            || (expand?.contains(pointer) ?? false)
         // The click-through panel swallows the press before SwiftUI sees it,
-        // so the 60 Hz step consumes presses over the close button here.
+        // so the 60 Hz step consumes presses over the two log buttons here.
         if close != nil, let c = close, c.contains(pointer) {
             for p in panels where p.pendingDown {
                 p.pendingDown = false
                 model.onCloseLog?()
             }
-        } else if let hit = model.logRowRects.first(where: { $0.value.contains(pointer) }) {
+        } else if expand != nil, let e = expand, e.contains(pointer) {
             for p in panels where p.pendingDown {
                 p.pendingDown = false
-                model.toggleLogRow(hit.key)
+                model.toggleExpandAll()
             }
         } else {
             for p in panels { p.pendingDown = false }
