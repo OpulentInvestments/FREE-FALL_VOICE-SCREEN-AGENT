@@ -509,3 +509,37 @@ fn the_same_words_give_the_same_settings_as_before() {
         (json!(1.5), json!(19))
     );
 }
+
+#[test]
+fn only_its_whole_name_means_the_app() {
+    let mut life = life();
+    let product = xenode_desk::PRODUCT;
+    let first = product.split_whitespace().next().expect("a name");
+    // The first word of the name is a company as well, and a website that is worked on every day
+    for text in [
+        format!("close {first}"),
+        format!("restart {first}"),
+        format!("open {first} admin panel"),
+        format!("what does {first} Labs do"),
+        // Not for the app itself: whoever gets this gets it word for word
+        format!("write to Asha that {product} is ready"),
+        format!("open {product} admin panel"),
+    ] {
+        assert!(!life.desk.mine(&text), "{text}");
+        assert!(life.desk.own.question.is_none(), "{text}");
+        assert_eq!(
+            (life.desk.over, life.told()),
+            (None, String::new()),
+            "{text}"
+        );
+    }
+    hear(&mut life, &format!("open {product} settings"));
+    assert_eq!(now(&life), ("settings", 0));
+    life.desk.close(xenode_float::stage::Piece::Sheet);
+    assert!(life.desk.mine(&format!("Please close {product}.")));
+    assert!(life.desk.own.question.is_some(), "it asks before it closes");
+    assert!(life.desk.mine("no"));
+    assert!(life.desk.mine(&format!("restart {product}")));
+    life.wait(3.0);
+    assert_eq!(life.desk.over, Some(xenode_desk::AGAIN));
+}

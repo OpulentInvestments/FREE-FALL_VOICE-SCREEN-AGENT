@@ -521,11 +521,17 @@ impl Desk {
 
     /// Whether this phrase was for the app itself, and not for a task.
     pub fn mine(&mut self, text: &str) -> bool {
-        let heard = product::heard(text).into_owned();
-        let text = heard.as_str();
         if self.window.is_some() && self.window_answer(text) {
             return true;
         }
+        // Whoever calls the app by the name of the product means it as well. Only its own commands may know that: everybody else gets the words
+        // that were said
+        self.commands(text)
+            || product::heard(text).is_some_and(|with_name| self.commands(&with_name))
+    }
+
+    /// Commands for the app itself.
+    fn commands(&mut self, text: &str) -> bool {
         self.own_hears(text) || self.setup_hear(text) || self.account_hear(text)
     }
 

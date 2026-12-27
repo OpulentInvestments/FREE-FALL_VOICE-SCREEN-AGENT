@@ -30,21 +30,14 @@ pub fn own(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// What was said, with the product called by the name that the fixed commands know: “close Xenode Ease” is “close Freefall”.
-pub fn heard(text: &str) -> Cow<'_, str> {
-    let mut words = PRODUCT.split_whitespace();
-    let first = words.next().unwrap_or("").to_lowercase();
-    let rest: Vec<String> = words.map(str::to_lowercase).collect();
-    if first.is_empty() || first == MARK.to_lowercase() || !text.to_lowercase().contains(&first) {
-        return Cow::Borrowed(text);
-    }
-    let tail = if rest.is_empty() {
-        String::new()
-    } else {
-        format!(r"(?:\s+{})?", rest.join(r"\s+"))
-    };
-    let pattern = re::Re::of(&format!(r"\b{first}{tail}\b"), "i");
-    Cow::Owned(pattern.sub(MARK, text))
+/// What was said, with the product called by the name that the fixed commands know: “close Xenode Ease” is “close Freefall”. None when its whole
+/// name was not said: a part of it may be the name of something else, such as a company or a website.
+///
+/// Only commands for the app itself may use this. The log, tasks, messages, notes and the AI get the words that were said.
+pub fn heard(text: &str) -> Option<String> {
+    let name: Vec<String> = PRODUCT.split_whitespace().map(re::escape).collect();
+    let name = re::Re::of(&format!(r"(?<!\w){}(?!\w)", name.join(r"\s+")), "i");
+    (PRODUCT != MARK && name.has(text)).then(|| name.sub(MARK, text))
 }
 
 #[cfg(test)]
@@ -66,8 +59,28 @@ mod tests {
     }
 
     #[test]
-    fn the_product_can_be_named() {
-        assert_eq!(heard(&format!("close {PRODUCT}")), "close Freefall");
-        assert_eq!(heard("open my mail"), "open my mail");
+    fn only_its_whole_name_is_the_product() {
+        let named = |text: &str| heard(&text.replace("PRODUCT", PRODUCT));
+        assert_eq!(named("close PRODUCT").as_deref(), Some("close Freefall"));
+        assert_eq!(
+            named("Please restart PRODUCT.").as_deref(),
+            Some("Please restart Freefall.")
+        );
+        assert_eq!(
+            heard(&format!("quit {}", PRODUCT.to_lowercase())).as_deref(),
+            Some("quit Freefall")
+        );
+        // Its first word alone is a company, and a website that is worked on every day
+        let first = PRODUCT.split_whitespace().next().unwrap_or(PRODUCT);
+        for text in [
+            "close FIRST",
+            "restart FIRST",
+            "open FIRST admin panel",
+            "what does FIRST Labs do",
+            "open my mail",
+        ] {
+            assert_eq!(heard(&text.replace("FIRST", first)), None, "{text}");
+        }
+        assert_eq!(heard(&format!("open {PRODUCT}book")), None);
     }
 }
