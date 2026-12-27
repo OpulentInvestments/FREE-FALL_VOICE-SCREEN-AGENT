@@ -418,3 +418,87 @@ impl<'a> Page<'a> {
         Ok(found)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::real::Real;
+    use std::sync::mpsc::channel;
+    use windows::{
+        Win32::{
+            Foundation::{HWND, LPARAM, WPARAM},
+            System::Threading::GetCurrentThreadId,
+            UI::WindowsAndMessaging::*,
+        },
+        core::w,
+    };
+
+    /// Two real fields of this test. They hang on a window that is never on the desktop.
+    fn fields(tell: &std::sync::mpsc::Sender<(u32, [isize; 2])>) {
+        // SAFETY: own windows, made, used and ended in this thread.
+        unsafe {
+            let make = |class, style, parent| {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    class,
+                    w!(""),
+                    style,
+                    0,
+                    0,
+                    200,
+                    20,
+                    Some(parent),
+                    None,
+                    None,
+                    None,
+                )
+                .expect("a window")
+            };
+            let top = make(w!("Static"), WINDOW_STYLE(0), HWND_MESSAGE);
+            let field = |style: i32| {
+                let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style as u32);
+                make(w!("Edit"), style, top).0 as isize
+            };
+            let made = [field(0), field(ES_PASSWORD)];
+            tell.send((GetCurrentThreadId(), made))
+                .expect("somebody waits");
+            let mut message = MSG::default();
+            while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+                DispatchMessageW(&message);
+            }
+            _ = DestroyWindow(top);
+        }
+    }
+
+    #[test]
+    fn a_password_field_of_windows() {
+        let (tell, told) = channel();
+        let thread = std::thread::spawn(move || fields(&tell));
+        let (id, made) = told.recv().expect("two fields");
+        let (text, world) = ("kT7#pängström€4", Real::new());
+        for (hwnd, secret) in made.into_iter().zip([false, true]) {
+            let win = Window {
+                hwnd,
+                pid: std::process::id(),
+                exe: "app.exe".into(),
+                ..Window::default()
+            };
+            let page = Page::open(&world, &win).expect("a page");
+            let found = page.form.search(&[BUTTON, EDIT]).expect("controls");
+            assert_eq!(found.len(), 1);
+            assert_eq!(page.secret(found[0]).expect("an answer"), secret);
+            page.form.put(found[0], text).expect("it takes the text");
+            let out = page.check(&found, text.chars().count()).expect("a look");
+            assert!(out.is("done"), "{out:?}");
+            let mut there = [0u16; 99];
+            let (room, to) = (WPARAM(there.len()), LPARAM(there.as_mut_ptr() as isize));
+            // SAFETY: the field writes at most as much as there is room for.
+            let size =
+                unsafe { SendMessageW(HWND(hwnd as *mut _), WM_GETTEXT, Some(room), Some(to)) };
+            assert_eq!(String::from_utf16_lossy(&there[..size.0 as usize]), text);
+        }
+        // SAFETY: a message to the thread above.
+        unsafe { PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0)) }.expect("it hears that");
+        thread.join().expect("it has ended");
+    }
+}
