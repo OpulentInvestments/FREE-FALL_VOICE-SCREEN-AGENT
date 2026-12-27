@@ -40,6 +40,12 @@ fn claims_are_doubted_as_in_python() {
     same("facts");
 }
 
+/// The situations of test_agent.py and test_checks.py, for what the other pieces do not show.
+#[test]
+fn what_its_tests_ask_is_the_same_as_in_python() {
+    same("work");
+}
+
 #[test]
 fn whole_tasks_are_the_same_as_in_python() {
     same("eyes");
