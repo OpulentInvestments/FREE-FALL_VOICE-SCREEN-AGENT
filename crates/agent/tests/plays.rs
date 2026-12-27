@@ -33,6 +33,13 @@ fn same(name: &str) {
     });
 }
 
+/// Made-up claims about days, prices, senders, numbers, saved files and sent messages: Rust believes and doubts the same ones, in the same words.
+/// See migration/plays/facts.py: thousands of them can be made.
+#[test]
+fn claims_are_doubted_as_in_python() {
+    same("facts");
+}
+
 #[test]
 fn whole_tasks_are_the_same_as_in_python() {
     same("eyes");

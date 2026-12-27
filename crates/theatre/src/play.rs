@@ -24,15 +24,14 @@ pub struct Play {
     pub problem: Option<String>,
 }
 
-/// migration/fixtures/plays-NAME.json
+/// migration/fixtures/plays-NAME.json, or the one in the folder `XENODE_FIXTURES` when it is there.
 pub fn load(name: &str) -> Vec<Play> {
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
     let file = format!("plays-{name}.json");
-    // Whoever has recorded more keeps it somewhere else
-    let theirs = std::env::var("XENODE_FIXTURES").map(|folder| Path::new(&folder).join(&file));
-    let path = theirs
-        .ok()
-        .filter(|path| path.exists())
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let given = std::env::var("XENODE_FIXTURES").ok();
+    let path = given
+        .map(|folder| Path::new(&folder).join(&file))
+        .filter(|path| path.is_file())
         .unwrap_or_else(|| own.join(&file));
     let text = std::fs::read_to_string(&path).expect("there are no pieces of this name");
     serde_json::from_str(&text).expect("the pieces cannot be read")
