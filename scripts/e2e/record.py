@@ -43,9 +43,10 @@ ACTING = {
     "focus",
     "key",
 }
-# What counts as the agent's written answer: its last done or answer line and
-# the closing summary of its last run (and of its task list), never narration
-# (a say line, or a done line the run went on after) on the way there.
+# What counts as the agent's written answer: the answer line (the card the user
+# reads) and the done line of the last turn that wrote either, and the closing
+# summary of its last run (and of its task list), never narration (a say line,
+# or an answer or done line the run went on after) on the way there.
 ANSWER_LINE = re.compile(r'^\s*(answer|done)\s+"(.*)"\s*$')
 
 
@@ -83,6 +84,11 @@ def _verb(command: str) -> str:
     return (command or "").strip().split(" ", 1)[0]
 
 
+def _answer_lines(text: str) -> dict[str, str]:
+    """One turn's last answer line and its last done line."""
+    return {m.group(1): m.group(2) for m in map(ANSWER_LINE.match, text.splitlines()) if m}
+
+
 def parse(events: list[dict]) -> dict:
     turns: dict[int, dict] = {}
     timings_by_turn: dict[int, list[dict]] = {}
@@ -90,7 +96,7 @@ def parse(events: list[dict]) -> dict:
     asked = False
     gate_asks: list[dict] = []  # confirm_asked only: what the safety gate asked
     frames: list[float] = []  # when the sim took each frame (sim_frame events)
-    final_line = ""
+    final_line: dict[str, str] = {}
     last_summary = ""
     last_list = ""
     statuses: list[str] = []
@@ -102,7 +108,16 @@ def parse(events: list[dict]) -> dict:
     current: dict[int, int] = {}
     for ev in events:
         kind = ev.get("type")
-        if kind in ("task", "task_start") and not task_seen:
+        if kind == "trace_shown":
+            # brain_trace.py: the event before it with nothing masked.
+            text = "".join(map(chr, ev.get("chars") or []))
+            if ev.get("of") == "turn_done":
+                final_line = _answer_lines(text) or final_line
+            elif ev.get("of") == "run_done":
+                last_summary = text
+            elif ev.get("of") == "list_done":
+                last_list = text
+        elif kind in ("task", "task_start") and not task_seen:
             # The request: the suite's own mark, or the app's first task.
             task_t, task_seen = ev["t"], True
         elif kind == "turn":
@@ -111,10 +126,7 @@ def parse(events: list[dict]) -> dict:
             turns[seq] = ev
             order.append(seq)
         elif kind == "turn_done":
-            for line in (ev.get("text") or "").splitlines():
-                m = ANSWER_LINE.match(line)
-                if m:
-                    final_line = m.group(2)
+            final_line = _answer_lines(ev.get("text") or "") or final_line
         elif kind == "timing":
             key = current.get(ev.get("turn"), ev.get("turn"))
             timings_by_turn.setdefault(key, []).append(ev)
@@ -181,7 +193,8 @@ def parse(events: list[dict]) -> dict:
         )
         if end is not None:
             prev_end = end
-    unique = list(dict.fromkeys(a.strip() for a in (final_line, last_summary, last_list) if a and a.strip()))
+    said = (*final_line.values(), last_summary, last_list)
+    unique = list(dict.fromkeys(a.strip() for a in said if a and a.strip()))
     return {
         "asked": asked,
         "gate_asked": bool(gate_asks),

@@ -4,9 +4,17 @@ Each case starts from a fresh APFS clone of the base image (instant, and
 nothing a case does survives it), boots it headless, and talks to the test
 user over ssh with a key of its own (no host ssh config, keys or agent):
 
-  tart clone <base> <vm>; tart run <vm> --no-graphics; tart ip <vm> --wait 120
-  ssh tester@<ip> -- <start steps, the agent, the pass check>
+  tart clone <base> <vm>; tart set <vm> --mac <the runner's own address>
+  tart run <vm> --no-graphics --no-audio --no-clipboard; tart ip <vm> --wait 120
+  ssh <user>@<ip> -- <start steps, the agent, the pass check>
   tart stop <vm>; tart delete <vm>
+
+It stops and deletes only a VM it cloned itself: a file in that VM's own
+folder says so (MARK), and a name some other VM has is an error, as is one
+another runner uses at the moment.
+
+Nothing is shared with the host: no folder, no sound and no clipboard (Tart
+shares the clipboard by default, and cases copy and paste).
 
 The agent runs inside the VM, on the VM's own screen, never the host's. A
 case with one request runs Freefall's CLI there (`helpers/run_agent.sh`
@@ -14,15 +22,18 @@ hands it to the agent service in the test user's GUI session). A case with
 followups sends every request the way a user does, typed into the app's
 input, each at its own time while the earlier ones may still run: the CLI
 cannot take a second request, and only a request sent while a task runs
-shows whether the build queues it or refuses it as busy.
-
-Not yet run against a real VM: there was no room for one on the machine this
-was written on. Command construction is unit-tested.
+shows whether the build queues it or refuses it as busy. `via_app` sends every
+request that way: then each clone gets a brain and the app started in it
+(helpers/start_app.sh), and the model's key reaches that brain through ssh's
+stdin, never through a file, an argument or the image.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -33,6 +44,11 @@ from typing import Callable
 
 from . import vocab
 
+try:
+    import fcntl
+except ImportError:  # not a Mac: only the tests load this module there
+    fcntl = None
+
 TART_VERSION = "2.43.0"
 TART_SHA256 = "5816bc7d7c292bea1255a0f6a394d3765b07fe776ed899cf8e8de4459a2c1411"  # tart.tar.gz of that release
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +56,29 @@ SSH_KEY = ROOT / ".scratch" / "e2e" / "vm" / "id_ed25519"
 KNOWN_HOSTS = ROOT / ".scratch" / "e2e" / "vm" / "known_hosts"
 HELPERS = '"$HOME/E2E/helpers"'
 APP_RUNS = "$HOME/E2E/app-runs"  # where the app's brain writes its session logs (README)
+# A file in a VM's folder: "clone" where the runner made it, "base" where
+# tart_image.py did. Tart neither copies it to a clone nor keeps it when the VM
+# is deleted, so it speaks for that very VM, not for its name.
+MARK = "freefall-e2e"
 WAIT_TIMED_OUT = 124  # helpers/wait_app.sh: not every run ended in time
+SETTLE_S = 45
+# Two readings in a row with the processors mostly idle, or SETTLE_S seconds.
+SETTLED = (
+    f"n=0; end=$((SECONDS+{SETTLE_S})); while [ $n -lt 2 ] && [ $SECONDS -lt $end ]; do "
+    "idle=$(top -l 2 -n 0 -s 1 | awk '/CPU usage/ {v=$7} END {print int(v)}'); "
+    'if [ "${idle:-0}" -ge 65 ]; then n=$((n+1)); else n=0; fi; done'
+)
+RUN_FLAGS = ("--no-graphics", "--no-audio", "--no-clipboard")  # nothing shared with the host
+# The app's name for a provider spec's vendor (BrainLaunch.providers).
+APP_PROVIDERS = {
+    "openrouter": "OpenRouter",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic",
+    "gemini": "Gemini",
+    "deepseek": "DeepSeek",
+    "ollama": "Local",
+    "fake": "Demo",
+}
 
 
 @dataclass
@@ -71,7 +109,6 @@ def passed_or_unreadable(node: dict, res: Completed, reads: list | None = None) 
 
 # The automatic login's desktop is up: the ssh user's Dock and Finder run.
 DESKTOP_UP = 'pgrep -u "$(id -u)" -x Dock >/dev/null && pgrep -u "$(id -u)" -x Finder >/dev/null'
-DESKTOP_SETTLE_S = 3.0
 
 # The seed's Calendar events sit at day offsets from the day it ran ("Team
 # standup" tomorrow), so a base or image from another day starts those cases
@@ -150,6 +187,48 @@ def run_process(argv: list[str], timeout: float) -> Completed:
     return Completed(p.returncode, p.stdout, p.stderr)
 
 
+def run_with_input(argv: list[str], timeout: float, data: bytes) -> Completed:
+    """run_process with `data` on stdin: how a key reaches the VM (never in argv)."""
+    try:
+        p = subprocess.run(argv, input=data, capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return Completed(124, "", f"{argv[0]} timed out after {timeout:g} s")
+    return Completed(p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace"))
+
+
+def fixed_mac(name: str) -> str:
+    """One hardware address per VM name. A clone with a new address takes a new
+    lease from macOS's DHCP server, which keeps each for a day and has about 250:
+    a run of the suite would use them up, and then no VM gets an address."""
+    d = hashlib.sha256(name.encode()).digest()
+    return ":".join(f"{b:02x}" for b in ((d[0] & 0xFC) | 0x02, *d[1:6]))  # locally administered, unicast
+
+
+def ssh_options(key: Path, known_hosts: Path) -> list[str]:
+    return [
+        "-F",
+        "/dev/null",  # not the host's ssh config
+        "-i",
+        str(key),
+        "-o",
+        "IdentitiesOnly=yes",  # only this key, never the host's others
+        "-o",
+        "IdentityAgent=none",  # and never the host's ssh agent
+        "-o",
+        "ForwardAgent=no",
+        "-o",
+        f"UserKnownHostsFile={known_hosts}",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=8",
+        "-o",
+        "ServerAliveInterval=15",  # a VM that went away (the host slept) ends the call
+    ]
+
+
 def split_files(text: str) -> dict[str, str]:
     """`=== name` sections (fetch_command) back into {name: content}."""
     out: dict[str, str] = {}
@@ -167,17 +246,31 @@ def split_files(text: str) -> dict[str, str]:
 class TartVM:
     base: str = "freefall-e2e-base"
     name: str = "freefall-e2e-case"
-    user: str = "tester"
+    user: str = "admin"  # the public images' own user
     key: Path = SSH_KEY
     known_hosts: Path = KNOWN_HOSTS
     tart: str = "tart"
+    home: Path = field(default_factory=lambda: Path(os.environ.get("TART_HOME") or Path.home() / ".tart"))
     run: Callable[[list[str], float], Completed] = run_process
-    spawn: Callable[[list[str]], object] = field(default=lambda argv: subprocess.Popen(argv))
+    feed: Callable[[list[str], float, bytes], Completed] = run_with_input
+    spawn: Callable[[list[str]], object] = field(default=lambda argv: subprocess.Popen(argv, stdin=subprocess.DEVNULL))
     ip: str | None = None
     commands: list[list[str]] = field(default_factory=list)
     timed_out: bool = False  # the last run_agent: the app did not finish every request in time
     via_app: bool = False  # every request typed into the app, not only a case's followups
     page_reads: list = field(default_factory=list)  # what failed page words read (passed_or_unreadable)
+    provider: str = "fake:scripted"  # via_app: the planner the VM's brain runs with
+    # via_app: the brain's environment (the model's key, the decider). Goes
+    # through ssh's stdin; never logged, never in `commands`, never a file.
+    env: dict[str, str] = field(default_factory=dict, repr=False)
+    trace: bool = False  # --trace-gate: the brain runs through helpers/brain_trace.py
+    # Ports of the host's loopback the VM can reach on its own loopback: a
+    # model server on this Mac (Ollama, LM Studio, oMLX), over ssh -R.
+    forwards: tuple[int, ...] = ()
+    dated_seed: list[dict] = field(default_factory=list)  # the seed's event_create steps
+    process: object = None  # `tart run`
+    tunnel: object = None  # `ssh -N -R`
+    lock: object = None  # the open file that holds this VM name (_lock)
     check_errors: list = field(default_factory=list)  # check leaves that could not answer (check_error)
 
     def _do(self, argv: list[str], timeout: float = 120.0, check: bool = True) -> Completed:
@@ -188,56 +281,149 @@ class TartVM:
         return res
 
     def reset(self) -> None:
-        """A fresh clone of the base image, booted, with ssh answering."""
+        """A fresh clone of the base image, booted, with ssh answering (and,
+        via_app, the brain and the app up)."""
+        self._lock()
         self.stop()
+        if self.name in self._names():
+            raise RuntimeError(f"harness: a VM named {self.name} exists and this suite did not make it: use --vm-name")
         self._do([self.tart, "clone", self.base, self.name])
-        # Nothing of the host's reaches the guest: no clipboard, no sound.
-        argv = [self.tart, "run", self.name, "--no-graphics", "--no-clipboard", "--no-audio"]
+        self.mark.write_text("clone")
+        self._do([self.tart, "set", self.name, "--mac", fixed_mac(self.name)])
+        argv = [self.tart, "run", self.name, *RUN_FLAGS]
         self.commands.append(argv)
-        self.spawn(argv)
+        self.process = self.spawn(argv)
         self.ip = self._do([self.tart, "ip", self.name, "--wait", "120"], timeout=150).stdout.strip()
         if not self.ip:
             raise RuntimeError("tart ip returned no address")
+        self.wait_ready()
+        self.refresh_dates()
+        if self.via_app:
+            self.start_app()
+
+    def wait_ready(self) -> None:
+        """ssh answers, the test user's desktop is up and the login has settled.
+        ssh starts before the automatic login, an app opened then has no window
+        server, and for some seconds after the Dock starts the screen still
+        shows the boot logo while everything else launches."""
         for _ in range(60):
-            if self.exec("true", timeout=10, check=False).returncode == 0:
+            if self.exec(DESKTOP_UP, timeout=10, check=False).returncode == 0:
                 break
             time.sleep(2)
         else:
-            raise RuntimeError("ssh to the VM did not answer")
-        # ssh answers before the automatic login has finished: a case's
-        # `open -a` then had no window server. Wait for the user's desktop.
-        for _ in range(45):
-            if self.exec(DESKTOP_UP, timeout=10, check=False).returncode == 0:
-                time.sleep(DESKTOP_SETTLE_S)
-                return
-            time.sleep(2)
-        raise RuntimeError("harness: the VM's desktop did not come up (no Dock and Finder for the login user)")
+            raise RuntimeError(
+                "harness: ssh to the VM did not answer, or its desktop did not come up (no Dock and Finder)"
+            )
+        self.exec(SETTLED, timeout=SETTLE_S + 20, check=False)
+
+    def refresh_dates(self) -> None:
+        """The seed's events are on days counted from the day it ran ("tomorrow
+        at 18:00"): in a base image made on another day, put them back."""
+        if not self.dated_seed:
+            return
+        if seed_day_problem(self.exec(SEED_DAY, timeout=30, check=False).stdout) is None:
+            return
+        for step in self.dated_seed:
+            title = vocab.split(step, "step")[1]["title"]
+            self.exec(vocab.guest_step({"event_delete": {"title": title}}))
+            self.exec(vocab.guest_step(step))
+        self.exec('date +%F > "$HOME/E2E/seed_day"')
+
+    def start_app(self) -> None:
+        if self.forwards:
+            argv = ["ssh", *ssh_options(self.key, self.known_hosts), "-N", "-o", "ExitOnForwardFailure=yes"]
+            for port in self.forwards:
+                argv += ["-R", f"127.0.0.1:{port}:127.0.0.1:{port}"]
+            argv.append(f"{self.user}@{self.ip}")
+            self.commands.append(argv)
+            self.tunnel = self.spawn(argv)
+        vendor, _, model = self.provider.partition(":")
+        words = [APP_PROVIDERS[vendor], model] + (["trace"] if self.trace else [])
+        argv = self.ssh_argv(f"{HELPERS}/start_app.sh " + " ".join(shlex.quote(w) for w in words))
+        self.commands.append(argv)
+        env = {**self.env, "FREEFALL_PROVIDER": self.provider}
+        res = self.feed(argv, 150, "".join(f"{k}={v}\n" for k, v in env.items()).encode())
+        if res.returncode != 0:
+            raise RuntimeError(f"harness: the app did not start ({res.returncode}): {res.stderr.strip()[:300]}")
+
+    @property
+    def mark(self) -> Path:
+        return self.home / "vms" / self.name / MARK
+
+    def made_as(self, kind: str) -> bool:
+        """The VM of this name is this suite's own "clone" (also one a killed
+        run left behind) or its finished "base"."""
+        return self.mark.is_file() and self.mark.read_text() == kind
+
+    def _names(self) -> list[str]:
+        return self._do([self.tart, "list", "--quiet"]).stdout.split()
+
+    def _lock(self) -> None:
+        """One runner per VM name, until this process ends: a clone that is
+        there when it starts was left behind, not in use."""
+        if self.lock is None and fcntl is not None:
+            self.home.mkdir(parents=True, exist_ok=True)
+            lock = open(self.home / f"{MARK}-{self.name}.lock", "w")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                lock.close()
+                raise RuntimeError(f"harness: another run uses the VM name {self.name}: use --vm-name") from None
+            self.lock = lock
 
     def stop(self) -> None:
+        """Ends and deletes the clone; a VM the suite did not make is left
+        alone, and so is one of another run."""
+        if (self.lock is not None or fcntl is None) and self.made_as("clone"):
+            self.halt()
+            # Read again: that took a while, and the name may be another VM's now.
+            if self.made_as("clone"):
+                self._do([self.tart, "delete", self.name], check=False)
+
+    def screenshot(self) -> bytes | None:
+        """The VM's screen as a PNG, or None when it cannot be read. Never the host's."""
+        if self.ip is None:
+            return None
+        grab = "screencapture -x /tmp/e2e.png && base64 -i /tmp/e2e.png"
+        try:
+            res = self.exec(grab, timeout=30, check=False)
+            return base64.b64decode(res.stdout) if res.returncode == 0 and res.stdout.strip() else None
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired):
+            return None
+
+    def halt(self) -> None:
+        """End the VM and its processes; the VM's files stay."""
+        if self.tunnel is not None:
+            self._end(self.tunnel)
         self._do([self.tart, "stop", self.name], check=False)
-        self._do([self.tart, "delete", self.name], check=False)
+        if self.process is not None:
+            self._end(self.process)
+        self.process = self.tunnel = None
+        self.ip = None
+
+    def wait_stopped(self, timeout: float = 120.0) -> None:
+        wait = getattr(self.process, "wait", None)
+        if wait is not None:
+            wait(timeout=timeout)
+
+    @staticmethod
+    def _end(process) -> None:
+        """Terminate and reap a child, so no `tart run` or tunnel is left."""
+        if not hasattr(process, "terminate"):
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=20)
 
     def ssh_argv(self, command: str) -> list[str]:
         if not self.ip:
             raise RuntimeError("the VM is not running")
         return [
             "ssh",
-            "-F",
-            "/dev/null",  # not the host's ssh config
-            "-i",
-            str(self.key),
-            "-o",
-            "IdentitiesOnly=yes",  # only this key, never the host's others
-            "-o",
-            "IdentityAgent=none",  # and never the host's ssh agent
-            "-o",
-            "ForwardAgent=no",
-            "-o",
-            f"UserKnownHostsFile={self.known_hosts}",
-            "-o",
-            "StrictHostKeyChecking=accept-new",
-            "-o",
-            "BatchMode=yes",
+            *ssh_options(self.key, self.known_hosts),
             f"{self.user}@{self.ip}",
             "--",
             "/bin/bash -c " + shlex.quote(command),
@@ -247,7 +433,13 @@ class TartVM:
         return self._do(self.ssh_argv(command), timeout=timeout, check=check)
 
     # ------------------------------------------------------------- a case
+    def write_case(self, case: dict) -> None:
+        """The case where the traced brain reads it (its expected_asks)."""
+        if self.trace:
+            self.exec(f'printf %s {shlex.quote(json.dumps(case))} > "$HOME/E2E/current-case.json"')
+
     def setup(self, case: dict) -> None:
+        self.write_case(case)
         if uses_seed_dates(case):
             problem = seed_day_problem(self.exec(SEED_DAY, timeout=30, check=False).stdout)
             if problem:
