@@ -17,3 +17,8 @@ xenode-home = { path = "../home" }
 [dev-dependencies]
 serde_json = { workspace = true }
 xenode-fixtures = { path = "../fixtures" }
+
+# It starts itself once more, as a stand-in for Stockfish
+[[test]]
+name = "stockfish"
+harness = false

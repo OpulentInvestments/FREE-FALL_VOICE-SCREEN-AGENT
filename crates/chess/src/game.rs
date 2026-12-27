@@ -145,6 +145,17 @@ impl Game {
         self.b[usize::from(sq & 63)]
     }
 
+    /// What is kept up to date with each move: how it stands in the middle and at the end of the game, how much is left, and the number of its pawns.
+    pub fn sums(&self) -> [i64; 4] {
+        let whole = |one: i32| i64::from(one);
+        [
+            whole(self.mg),
+            whole(self.eg),
+            whole(self.phase),
+            self.pawns as i64,
+        ]
+    }
+
     /// Where the king of this side stands.
     pub fn king(&self, side: i8) -> u8 {
         self.kings[king(side)]

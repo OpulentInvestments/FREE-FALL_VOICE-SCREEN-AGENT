@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
-        Mutex, PoisonError,
+        Mutex, MutexGuard, PoisonError,
         mpsc::{Receiver, RecvTimeoutError, channel},
     },
     thread,
@@ -284,15 +284,29 @@ static KEPT: Mutex<Kept> = Mutex::new(Kept {
     broken: false,
 });
 
+fn kept() -> MutexGuard<'static, Kept> {
+    KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Take this program from now on, or none at all. For tests.
 pub fn take(engine: Option<Engine>) {
-    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = kept();
     (kept.broken, kept.engine) = (engine.is_none(), engine);
+}
+
+/// Look for it once more.
+pub fn again() {
+    *kept() = Kept::default();
+}
+
+/// Whether it did not do what it should. Then our own program thinks, as long as this process lives.
+pub fn has_failed() -> bool {
+    kept().broken
 }
 
 /// The best move: by Stockfish in the seconds of `way`, else by our own program in `own`.
 pub fn think(game: &Game, way: &Way, own: f64) -> Thought {
-    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = kept();
     if !kept.broken {
         if kept.engine.is_none()
             && let Some(program) = find()
