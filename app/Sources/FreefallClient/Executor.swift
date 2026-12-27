@@ -282,6 +282,7 @@ public final class Executor {
             return Self.secureFieldRefusal
         }
         if case .open(let name) = cmd { return open(name) }
+        if case .quit(let name) = cmd { return quit(name) }
         // The picture travels with the wire command; the session calls copyPicture.
         if case .copyRegion = cmd { return copyPicture(nil) }
         var planHeld = held
@@ -838,6 +839,39 @@ public final class Executor {
             observed["opened_app"] = app.localizedName
         }
         return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+    }
+
+    // MARK: - quit "Name"
+
+    /// Quits a running app the way its own Quit menu does. Some apps ignore
+    /// cmd+q entirely (Quark Cloud Drive), so the key press alone never ends
+    /// them and a task reports a quit that never happened.
+    public func quit(_ name: String) -> ExecOutcome {
+        let want = name.trimmingCharacters(in: .whitespaces).lowercased()
+        if mode == .dryRun {
+            return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["quit": "app"])
+        }
+        let running = NSWorkspace.shared.runningApplications.first(where: {
+            ($0.localizedName?.lowercased() ?? "").contains(want)
+        })
+        let t = clock.now()
+        guard let app = running else {
+            return ExecOutcome(ok: true, via: "workspace", postedAt: t,
+                               observed: ["quit": "app", "quit_state": "not-running"])
+        }
+        let pid = app.processIdentifier
+        app.terminate()
+        let deadline = Date().addingTimeInterval(2.5)
+        while Date() < deadline {
+            if NSRunningApplication(processIdentifier: pid) == nil { break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        let gone = NSRunningApplication(processIdentifier: pid) == nil
+        var observed = ["quit": "app", "quit_state": gone ? "quit" : "timeout"]
+        observed["quit_app"] = app.localizedName ?? name
+        return gone
+            ? ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+            : ExecOutcome(ok: false, error: "quit_timeout", via: "none")
     }
 
     // MARK: - copy X Y W H

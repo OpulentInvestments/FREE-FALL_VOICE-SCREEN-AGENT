@@ -6,7 +6,16 @@ import SwiftUI
 /// turns mouse events on only while the pointer is over one. Never activates
 /// Freefall. `sharingType = .none` keeps it out of ScreenCaptureKit unless the
 /// user lets the model see Freefall.
+/// Click-through overlay: the panel is not key when the user clicks it, and
+/// NSHostingView declines the first mouse unless told otherwise.
+final class OverlayHostView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class OverlayPanel: NSPanel {
+    /// Set when a real (non-injected) left mouse press arrives; the 60 Hz
+    /// step() consumes it together with the close-button rect.
+    var pendingDown = false
     let displayID: CGDirectDisplayID
 
     init(screen: NSScreen, displayID: CGDirectDisplayID) {
@@ -35,6 +44,7 @@ final class OverlayPanel: NSPanel {
     /// answer its own question.
     override func sendEvent(_ event: NSEvent) {
         if Self.dropsInjected(event.type, event.cgEvent) { return }
+        if event.type == .leftMouseDown { pendingDown = true }
         super.sendEvent(event)
     }
 
@@ -45,6 +55,21 @@ final class OverlayPanel: NSPanel {
 
     static func dropsInjected(_ type: NSEvent.EventType, _ event: CGEvent?) -> Bool {
         inputTypes.contains(type) && InjectedInput.isOurs(event)
+    }
+}
+
+struct LogFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
+struct LogCloseFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .null
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let v = nextValue()
+        if !v.isNull { value = v }
     }
 }
 
@@ -91,6 +116,19 @@ struct OverlayRootView: View {
                     .opacity(max(0, 0.7 * (1 - k)))
                     .position(local(r.point))
                     .allowsHitTesting(false)
+            }
+            if model.logEnabled && !model.log.isEmpty && onThisScreen {
+                ConversationLogView(model: model)
+                    .frame(maxWidth: 360)
+                    .frame(width: size.width, height: size.height, alignment: .bottomLeading)
+                    .padding(.leading, 24)
+                    .padding(.bottom, 24)
+                    .onPreferenceChange(LogCloseFrameKey.self) { r in
+                        model.logCloseRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
+                    }
+                    .onPreferenceChange(LogFrameKey.self) { r in
+                        model.logRect = r.isNull ? nil : r.offsetBy(dx: origin.x, dy: origin.y)
+                    }
             }
             if model.visible && onThisScreen {
                 BuddyView(state: model.state, micLevel: model.micLevel, time: pose.time, breath: pose.breath,
@@ -277,7 +315,7 @@ public final class OverlayController {
             let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? CGMainDisplayID()
             let p = OverlayPanel(screen: screen, displayID: id)
             let b = CGDisplayBounds(id)
-            let host = NSHostingView(rootView: OverlayRootView(model: model, origin: b.origin, size: b.size))
+            let host = OverlayHostView(rootView: OverlayRootView(model: model, origin: b.origin, size: b.size))
             p.contentView = host
             p.orderFrontRegardless()
             OwnWindows.set(p.windowNumber, ignoresMouseEvents: p.ignoresMouseEvents)
@@ -289,12 +327,33 @@ public final class OverlayController {
         let pointer = Displays.pointer
         model.advance(pointer: pointer)
         drawing.step(pointer: pointer, now: model.pose.time)
-        // Clicks pass through except over a pill.
+        // Clicks pass through except over a pill, the log's close button or a row.
         let pill = model.pillRect?.insetBy(dx: -2, dy: -2)
+        let close = model.logCloseRect?.insetBy(dx: -4, dy: -4)
+        // The row rects double as the column's click region (logRect stays nil
+        // when the preference never lands); the union covers every row.
+        let log = model.logRowRects.values.reduce(CGRect.null) { $0.union($1) }
         // The pill takes clicks once the pointer reaches it, so drive mode
         // treats it as a window on top even while the panel lets clicks through.
-        OwnWindows.setTakingClicks(pill.map { [$0] } ?? [])
-        let overPill = pill?.contains(pointer) ?? false
+        // The log column also takes clicks so its rows can be tapped open.
+        OwnWindows.setTakingClicks([pill, close, log].compactMap { $0 })
+        let overPill = (pill?.contains(pointer) ?? false) || (close?.contains(pointer) ?? false)
+            || log.contains(pointer)
+        // The click-through panel swallows the press before SwiftUI sees it,
+        // so the 60 Hz step consumes presses over the close button here.
+        if close != nil, let c = close, c.contains(pointer) {
+            for p in panels where p.pendingDown {
+                p.pendingDown = false
+                model.onCloseLog?()
+            }
+        } else if let hit = model.logRowRects.first(where: { $0.value.contains(pointer) }) {
+            for p in panels where p.pendingDown {
+                p.pendingDown = false
+                model.toggleLogRow(hit.key)
+            }
+        } else {
+            for p in panels { p.pendingDown = false }
+        }
         for p in panels where p.ignoresMouseEvents == overPill {
             p.ignoresMouseEvents = !overPill
         }

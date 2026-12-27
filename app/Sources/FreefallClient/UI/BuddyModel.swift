@@ -94,6 +94,30 @@ public final class BuddyModel: ObservableObject {
     @Published public var labelText: String = ""
     @Published public private(set) var pose = Pose()
     @Published public var bubble: Bubble?
+
+    /// One line of the conversation log: what the user said, or what
+    /// Freefall answered. Newest last. `transcript` and `say` append here,
+    /// so the words stay on screen after the bubble itself is gone.
+    public struct LogEntry: Identifiable, Equatable, Sendable {
+        public let id = UUID()
+        public let text: String
+        public let style: Bubble.Style
+        public let at: Double
+    }
+    @Published public var log: [LogEntry] = []
+    /// Settings > Buddy: keep the conversation on screen (on by default).
+    public var logEnabled = true
+    /// Append one line to the conversation log. Empty lines and an exact
+    /// repeat of the last line (a task title echoing a live transcript) drop.
+    public func logLine(_ text: String, style: Bubble.Style) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard logEnabled, !trimmed.isEmpty else { return }
+        if let last = log.last, last.text == trimmed { return }
+        log.append(LogEntry(text: trimmed, style: style, at: Self.now))
+        if log.count > 40 { log.removeFirst(log.count - 40) }
+        let keep = log.suffix(7).map { ["t": $0.text, "s": $0.style == .say ? "say" : "tr"] }
+        UserDefaults.standard.set(keep, forKey: "conversationLogEntries")
+    }
     @Published public var confirm: Confirm?
     @Published public var micLevel: Double = 0
     @Published public var ink: [Ink] = []
@@ -106,8 +130,21 @@ public final class BuddyModel: ObservableObject {
     public var followPointer = true
     /// Global frame of the visible pill (for click routing), set by the view.
     public var pillRect: CGRect?
+    /// Global frame of the conversation log's close button (for click routing).
+    public var logCloseRect: CGRect?
+    /// Global frame of the whole conversation log column (rows take clicks).
+    public var logRect: CGRect?
+    /// Global frames of the log rows, for click routing (tap opens a row).
+    public var logRowRects: [UUID: CGRect] = [:]
+    /// Rows the user tapped open (tap again folds them back).
+    @Published public var expandedLog: Set<UUID> = []
+    public func toggleLogRow(_ id: UUID) {
+        if expandedLog.contains(id) { expandedLog.remove(id) } else { expandedLog.insert(id) }
+    }
     public var onStop: (() -> Void)?
     public var onConfirm: ((String, Bool) -> Void)?
+    /// Hides the conversation log (the Settings toggle turns it back on).
+    public var onCloseLog: (() -> Void)?
 
     var flight: Flight?
     var landing: [(Double, () -> Void)] = []
@@ -121,6 +158,13 @@ public final class BuddyModel: ObservableObject {
     public init() {
         let p = Displays.pointer
         pose.tip = CGPoint(x: p.x + Theme.Buddy.restOffset.width, y: p.y + Theme.Buddy.restOffset.height)
+        // Keep the conversation across restarts: the screen must not go
+        // blank just because the app relaunched.
+        let saved = (UserDefaults.standard.array(forKey: "conversationLogEntries") as? [[String: String]] ?? [])
+        log = saved.compactMap { d in
+            guard let t = d["t"], !t.isEmpty else { return nil }
+            return LogEntry(text: t, style: d["s"] == "say" ? .say : .transcript, at: 0)
+        }
     }
 
     public static var now: Double { CACurrentMediaTime() }
@@ -155,8 +199,8 @@ public final class BuddyModel: ObservableObject {
     /// A few plain words on the pill: 40 characters at most, never cut mid-word.
     public func showError(_ text: String) { set(state: .error, text: CompanionNotice.fit(text)) }
 
-    public func say(_ text: String) { bubble = Bubble(text: text, style: .say, start: Self.now) }
-    public func transcript(_ text: String) { bubble = Bubble(text: text, style: .transcript, start: Self.now) }
+    public func say(_ text: String) { bubble = Bubble(text: text, style: .say, start: Self.now); logLine(text, style: .say) }
+    public func transcript(_ text: String) { bubble = Bubble(text: text, style: .transcript, start: Self.now); logLine(text, style: .transcript) }
 
     /// Who answered the confirmation pill; logged with every approval.
     public enum ConfirmSource: String, Sendable {

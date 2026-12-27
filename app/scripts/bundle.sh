@@ -120,6 +120,9 @@ make_app() {
     cp ../src/freefall/model_picks.json "$app/Contents/Resources/model_picks.json"
   fi
   printf 'APPL????' > "$app/Contents/PkgInfo"
+  # This volume leaves AppleDouble sidecars next to every copied file, and
+  # codesign refuses a bundle whose ._ subcomponents are unsigned.
+  find "$app" -name '._*' -delete
   if [ -n "$SIGN_ID" ]; then
     sign --force --options runtime "$TIMESTAMP" --entitlements "$ents" --sign "$SIGN_ID" "$app"
   else
