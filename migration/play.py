@@ -505,8 +505,10 @@ class Reached:
 if __name__ == "__main__":
     reached = Reached(os.environ.get("PLAY_LINES", ""))
     plays = importlib.import_module("plays." + NAME)
-    out = []
+    out, only = [], os.environ.get("PLAY_ONLY", "").split("|")  # only pieces with one of these in their title
     for title, piece, act, args in plays.all():
+        if not any(words in title for words in only):
+            continue
         now = begin(piece)
         problem = None
         try:

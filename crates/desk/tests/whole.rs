@@ -337,9 +337,12 @@ fn stopped(whole: &mut Whole, name: &str, began: Instant) {
     }
 }
 
+/// How the user stops it.
+type Way = fn(&mut Whole);
+
 fn stop_at_any_moment() {
     // While the AI answers: the shortcut, the round button, and “stop”
-    let ways: [(&str, fn(&mut Whole)); 3] = [
+    let ways: [(&str, Way); 3] = [
         ("Ctrl+Alt+X while the AI answers", |all| {
             all.life.desk.shortcut(3)
         }),

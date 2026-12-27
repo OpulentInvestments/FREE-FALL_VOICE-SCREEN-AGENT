@@ -17,8 +17,11 @@ fn a_checksum() {
     assert_eq!(crc(b"123456789"), 0xCBF4_3926);
 }
 
-/// Play all pieces of a name, each with an empty memory.
+/// Play all pieces of a name, each with an empty memory. `XENODE_PLAYS`: only those of this name.
 fn same(name: &str) {
+    if std::env::var("XENODE_PLAYS").is_ok_and(|only| only != name) {
+        return;
+    }
     let folder = common::own_folder();
     play::all(name, |play| {
         _ = std::fs::remove_dir_all(&folder);
@@ -50,4 +53,5 @@ fn what_its_tests_ask_is_the_same_as_in_python() {
 fn whole_tasks_are_the_same_as_in_python() {
     same("eyes");
     same("more");
+    same("daily");
 }
