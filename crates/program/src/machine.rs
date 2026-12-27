@@ -685,7 +685,7 @@ impl<'a> Run<'a> {
                     }
                     let more = lists::all_of(self, &value)?;
                     if let Value::List(all) = f.deep(0) {
-                        all.0.borrow_mut().extend(more);
+                        all.extend(more)?;
                     }
                 }
                 Op::Merge => {

@@ -8,7 +8,7 @@ use crate::{
     machine::Run,
     number::{big, order, small},
     show, takes,
-    value::{Deque, Do, Range, Row, Stop, Text, Value, whole},
+    value::{Deque, Do, List, Range, Row, Stop, Text, Value, whole},
     work::{MOST, goes, iter, roomy, roomy_for},
 };
 use num_integer::Integer;
@@ -19,6 +19,19 @@ use std::{
     collections::VecDeque,
     rc::Rc,
 };
+
+/// Takes these in as well, when there is room.
+fn longer(all: &RefCell<Vec<Value>>, more: Vec<Value>) -> Do<()> {
+    roomy_for(all.borrow().len() + more.len())?;
+    all.borrow_mut().extend(more);
+    Ok(())
+}
+
+impl List {
+    pub fn extend(&self, more: Vec<Value>) -> Do<()> {
+        longer(&self.0, more)
+    }
+}
 
 impl Deque {
     pub fn new(all: Vec<Value>, most: Option<usize>) -> Rc<Deque> {
@@ -747,7 +760,7 @@ pub fn list_way(name: &str) -> Option<(&'static str, crate::value::Way)> {
         "extend" => ("extend", |run, this, args| {
             let more = takes::one("list.extend", args)?;
             let more = all_of(run, &more)?;
-            list(this)?.borrow_mut().extend(more);
+            longer(list(this)?, more)?;
             Ok(Value::None)
         }),
         "insert" => ("insert", |_, this, args| {

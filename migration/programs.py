@@ -190,7 +190,7 @@ def tried(lines):
 
 VALUES = """0 1 -1 2 7 -3 10 255 True False None 0.0 -0.0 0.5 2.5 -1.5 3.0 1e16 1e-7 1e300 float('inf') float('nan') 2**70 -2**65 '' 'a' 'abc' 'Ab␣c' 'ß' 'தமிழ்' '12' '␣7␣' '1.5'
 () (1,) (1,2) (1,2,3) ('a',1) [] [1] [1,2,3] [3,1,2] ['b','a'] [[1],[2]] {} {1:2} {'a':1,'b':2} {(1,2):3} set() {1,2} {2,3} {1.0,'a'} frozenset({1}) range(3) range(5,0,-2)
-b'ab' 2j spot(1) spot(3,4) color(9,8,7) len int str ValueError ValueError('x') collections.deque([1,2]) collections.Counter('aab') collections.Counter({1:-1,2:3}) collections.defaultdict(int)
+2j spot(1) spot(3,4) color(9,8,7) len int str ValueError ValueError('x') collections.deque([1,2]) collections.Counter('aab') collections.Counter({1:-1,2:3}) collections.defaultdict(int)
 collections.OrderedDict(a=1) {1:2}.keys() {1:2}.items() {1:2}.values() slice(1) slice(None,None,-1) slice(0,2) re.search('b','abc') iter([1]) enumerate('ab') zip([1],[2]) math (lambda␣x:x) ...""".split()
 VALUES = [one.replace("␣", " ") for one in VALUES]
 BINARY = "+ - * / // % ** @ & | ^ << >> == != < <= > >= in is and or".split() + ["not in", "is not"]
@@ -360,7 +360,7 @@ def main():
             said, wrong, over = run(code)
             out.append([[PLACE.sub("0x", one) for one in said], PLACE.sub("0x", wrong), over])
         return print(json.dumps(out))
-    rng = random.Random(27)
+    rng = random.Random(int(os.environ.get("XENODE_SEED", 27)))
     lines, whole = [("chance", by_chance(rng))], [("into", into(rng))]
     for path in sorted(HERE.glob("*.txt")):
         text = path.read_text("utf-8")

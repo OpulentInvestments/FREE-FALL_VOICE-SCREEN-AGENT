@@ -21,6 +21,7 @@ pub fn text(value: &Value) -> Do<String> {
 
 /// `str(error)`
 pub fn error(one: &Raised) -> Do<String> {
+    let _deeper = Deeper::new(" while getting the str of an object")?;
     match &one.args[..] {
         [] => Ok(String::new()),
         [only] if one.kind.is(Kind::KeyError) => repr(only),

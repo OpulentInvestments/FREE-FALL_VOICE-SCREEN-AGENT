@@ -2,7 +2,7 @@
 
 use super::{
     ast::{Constant, E, Ex, Than},
-    make::{Act, Got, e, many},
+    make::{Act, Got, e},
     parse::{Parser, Read},
     text,
 };

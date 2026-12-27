@@ -172,7 +172,13 @@ pub fn make(run: &mut Run<'_>, kind: Kind, mut args: Args) -> Do<Value> {
         }
         Kind::Batched => {
             let args = takes::clinic("batched", &["iterable", "n", "strict"], 0, 2, 2, args)?;
-            let n = takes::index(&get(&args, 1))?;
+            let n = takes::index(&get(&args, 1)).map_err(|stop| match get(&args, 1) {
+                Value::Big(_) => Stop::new(
+                    Kind::OverflowError,
+                    "Python int too large to convert to C ssize_t",
+                ),
+                _ => stop,
+            })?;
             if n < 1 {
                 return Err(Stop::value("n must be at least one"));
             }
@@ -208,11 +214,13 @@ fn islice(args: &[Value]) -> Do<State> {
         _ => (None, None, None),
     };
     let Some(stop) = stop else {
-        return Err(Stop::value(if args.len() == 2 {
-            "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize."
-        } else {
-            "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize."
-        }));
+        return Err(Stop::value(
+            if args.len() == 2 && small(&args[1]).is_none_or(|n| n == -1) {
+                "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize."
+            } else {
+                "Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize."
+            },
+        ));
     };
     let Some(start) = start else {
         return Err(Stop::value(

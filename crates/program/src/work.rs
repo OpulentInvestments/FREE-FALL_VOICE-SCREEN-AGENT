@@ -252,7 +252,7 @@ pub fn into(run: &mut Run<'_>, how: Op, a: Value, b: &Value) -> Do<Value> {
     match (&a, how) {
         (Value::List(all), Op::Add) => {
             let more = lists::all_of(run, b)?;
-            all.0.borrow_mut().extend(more);
+            all.extend(more)?;
         }
         (Value::List(all), Op::Mul) if b.is_whole() => {
             let Value::List(new) = lists::repeated(&a, b)? else {

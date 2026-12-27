@@ -216,6 +216,7 @@ fn replace(run: &mut Run<'_>, mut args: Args) -> Do<Value> {
         )?),
         what if run.callable(what) => None,
         other => {
+            crate::compare::hash(other)?;
             return Err(Stop::kind(format!(
                 "decoding to str: need a bytes-like object, {} found",
                 other.kind()

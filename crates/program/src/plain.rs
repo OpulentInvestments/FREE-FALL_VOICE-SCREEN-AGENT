@@ -220,6 +220,7 @@ fn is_a(value: &Value, kind: &Value) -> Do<bool> {
         Value::Kind(kind) => value.sort().is(*kind),
         Value::Union(all) => all.iter().any(|kind| value.sort().is(*kind)),
         Value::Tuple(all) => {
+            let _deeper = crate::compare::Deeper::new(" in __instancecheck__")?;
             for kind in all.iter() {
                 if is_a(value, kind)? {
                     return Ok(true);

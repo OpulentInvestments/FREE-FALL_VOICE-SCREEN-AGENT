@@ -278,6 +278,12 @@ fn whole_out(value: &Value, wish: &Wish) -> Do<String> {
             if wish.other {
                 return no("Alternate form (#)", LETTER);
             }
+            if n.to_i32().is_none() {
+                return Err(Stop::new(
+                    Kind::OverflowError,
+                    "Python int too large to convert to C long",
+                ));
+            }
             let c = n
                 .to_u32()
                 .filter(|n| *n < 0x11_0000)
