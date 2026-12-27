@@ -118,14 +118,23 @@ def told(fen, bottom="white", turn="?", wrong=()):
     return "\n".join("".join(signs[8 * n : 8 * n + 8]) for n in range(8)) + f"\nbottom: {bottom}\nturn: {turn}"
 
 
+def after(fen, *moves):
+    """The position after these moves."""
+    game = chess.Game(fen)
+    for by in moves:
+        game.make({named(m): m for m in game.legal()}[by], True)
+    return game.fen()
+
+
 def full(rows):
     return rows + " w KQkq -"
 
 
 # ---- whole games
 for n, (steps, mine, how) in enumerate([
-    (44, 1, dict(look=0, edge=True, marks=True)), (40, -1, dict(look=1, turned=True, marks=True, edge=True, slides=0.2)), (36, 1, dict(look=2, asks=True, size=92)), (34, -1, dict(look=5, turned=True, at=(230, 100, 560), marks=True)),
+    (44, 1, dict(look=0, edge=True, marks=True)), (40, -1, dict(look=1, turned=True, marks=True, edge=True, slides=0.2)), (36, 1, dict(look=2, asks=True, size=92)), (34, -1, dict(look=5, turned=True, at=(180, 100, 560), marks=True)),
     (30, 1, dict(look=4, at=(300, 150, 336))), (30, 1, dict(look=3, at=(120, 96, 592), slides=0.3, edge=True)),
+    (34, -1, dict(look=4, turned=True, at=(180, 100, 560), marks=True)),
 ]):  # fmt: skip
     moves = random_game(100 + n, steps)
     play(f"a whole game, number {n}", board(line=lined(moves, mine, wait=(0.4, 0.4, 1.3, 1.3, 0.05, 0.05)), **how), "Play chess for me", ["chess play", "done: They do not move any more."], thinks=thought(moves, mine), seconds=900)
@@ -145,6 +154,7 @@ MIDDLE = "r1bqk2r/ppp2ppp/2n1pn2/3p4/1b1PP3/2N2N2/PPP2PPP/R1BQKB1R"
 ENDING = "8/P5k1/8/2Pp4/8/6K1/5p2/8"
 LATE = random_game(7, 12, full(MIDDLE))
 play("a game that has begun already", board(MIDDLE, lined(LATE)), "Go on with this game", dict(see=["chess play", "done: ok"], board=[told(full(MIDDLE), turn="white")]), thinks=thought(LATE), seconds=60)
+# Eight pawns outvote a bishop of the same look: then nobody can read this board, in the Python app too
 play("the board is turned, and the model says so", board(MIDDLE, lined(LATE, mine=-1), turned=True, look=1), "I am black. Go on with this game", dict(see=["chess play", "done: ok"], board=[told(full(MIDDLE), bottom="black", turn="white")]), thinks=thought(LATE, mine=-1), seconds=60)
 play("the model misreads some of it", board(MIDDLE, lined(LATE), marks=True, last="c6b4"), "Go on", dict(see=["chess play", "done: ok"], board=[told(full(MIDDLE), wrong=[(1, "q"), (9, "."), (30, "P"), (62, "B")])]), thinks=thought(LATE), seconds=40)
 play("the model reads it only the second time", board(MIDDLE, lined(LATE)), "Go on", dict(see=["chess play", "done: ok"], board=["I see a board with some pieces.", told(full(MIDDLE), turn="white")]), thinks=thought(LATE), seconds=40)
@@ -154,6 +164,13 @@ play("somebody is in check, so it is their turn", board("4k3/8/8/8/7b/8/8/R3K2R"
 play("a pawn arrives and one is taken in passing", board(ENDING, lined(["a7a8q", "d5d4", "a8h8", "g7h8", "c5c6", "f2f1q", "c6c7", "f1f8", "c7c8q", "f8c8"]), at=(210, 110, 480)), "Play on", dict(see=["chess play", "done: ok"], board=[told(ENDING + " w - -", turn="white")]), thinks=thought(["a7a8q", "", "a8h8", "", "c5c6", "", "c6c7", "", "c7c8q"]), seconds=60)
 play("it is asked what the pawn becomes", board(ENDING, lined(["a7a8q", "d5d4", "a8a7", "g7f6"]), at=(210, 110, 480), asks=True), "Play on", dict(see=["chess play", "done: ok"], board=[told(ENDING + " w - -", turn="white")]), thinks=thought(["a7a8q", "", "a8a7"]), seconds=60)
 play("an engine that wants a knight", board(ENDING, lined(["a7a8n"]), asks=True), "Play on", dict(see=["chess play", "done: ok"], board=[told(ENDING + " w - -", turn="white")]), thinks=[dict(by="a7a8n")] * 3, seconds=60)
+
+ARRIVES = "3qk2r/P2p4/8/2P5/7Q/8/1p4K1/R7"  # every piece is there already, so the new ones are known by their look
+TWO = ["a7a8q", "d7d5", "c5d6", "b2a1q", "a8a1", "h8h4", "a1a4", "e8f8"]
+play("pawns arrive on both sides, and one is taken in passing", board(ARRIVES, lined(TWO), at=(210, 110, 480)), "Play on", dict(see=["chess play", "done: ok"], board=[told(ARRIVES + " w - -", turn="white")]), thinks=thought(TWO), seconds=60)
+play("both sides are asked what the pawn becomes", board(ARRIVES, lined(TWO), asks=True, marks=True, look=2), "Play on", dict(see=["chess play", "done: ok"], board=[told(ARRIVES + " w - -", turn="white")]), thinks=thought(TWO), seconds=60)
+play("pawns arrive for black", board(ARRIVES, lined(TWO, mine=-1, wait=1.0), turned=True, asks=True), "Play on for black", dict(see=["chess play", "done: ok"], board=[told(after(ARRIVES + " w - -", "a7a8q"), bottom="black", turn="black"), told(ARRIVES + " w - -", bottom="black", turn="white")]), thinks=thought(TWO, mine=-1), seconds=60)
+play("the new queen is read by the model", board(ENDING, lined(["a7a8q", "d5d4", "a8h8", "g7h8"]), at=(210, 110, 480)), "Play on", dict(see=["chess play", "done: ok"], board=[told(ENDING + " w - -", turn="white"), told(after(ENDING + " w - -", "a7a8q", "d5d4"), turn="white")]), thinks=thought(["a7a8q", "", "a8h8"]), seconds=60)
 
 # ---- the moves of the user
 KNIGHTS = "4k3/8/8/8/8/2N3N1/8/4K3"

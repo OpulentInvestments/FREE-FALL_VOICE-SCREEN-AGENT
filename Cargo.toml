@@ -34,6 +34,25 @@ opt-level = 3
 [profile.dev.package.xenode-screen]
 opt-level = 3
 
+# Whole tasks on that screen, hundreds in one test: with this they take a fraction of the time.
+[profile.dev.package.xenode-mind]
+opt-level = 2
+
+[profile.dev.package.xenode-lines]
+opt-level = 2
+
+[profile.dev.package.xenode-hands]
+opt-level = 2
+
+[profile.dev.package.xenode-agent]
+opt-level = 2
+
+[profile.dev.package.xenode-chess]
+opt-level = 2
+
+[profile.dev.package.xenode-board]
+opt-level = 2
+
 # Runs programs that count to a million, thousands of times in a test.
 [profile.dev.package.xenode-program]
 opt-level = 3
