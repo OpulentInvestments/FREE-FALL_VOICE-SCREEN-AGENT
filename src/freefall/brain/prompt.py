@@ -131,7 +131,8 @@ _MAC_SPOTLIGHT_LINE = """- Prefer keyboard shortcuts: cmd+space opens Spotlight,
 _MAC_OPEN_LINES = """- To open an app or a folder, or to switch to an app, write open "Name" (open "Safari", open "TextEdit", open "Downloads"). Never use Spotlight (cmd+space) or cmd+tab for that: system-wide shortcuts do not reach the app you are working in.
 - Prefer keyboard shortcuts inside an app: cmd+l focuses a browser address bar, cmd+t opens a new tab, cmd+n a new window or document.
 - To quit an app, write quit "Name" (quit "Quark Cloud Drive"): cmd+q misses apps that ignore it. Use press cmd+q only when the user names that key.
-- Least work: one action that satisfies the request, then done. Never open an app right after quitting it, and never repeat a line that already ran."""
+- Least work: one action that satisfies the request, then done. Never open an app right after quitting it, and never repeat a line that already ran.
+- To find what is inside a disk or folder: open "Finder", press cmd+shift+g, type the folder path (e.g. /Volumes/111), press Enter, then press cmd+f, type the query and read the result list; when the results are on screen, name the folders in done "..." instead of inspecting the same region again."""
 OPEN_COMMAND_LINE = (
     'open "https://example.com" or open "mailto:user@example.com" (draft only, never sends; encode spaces as %20)\n'
     'open "Name"               (open an app or folder, or switch to an app: open "Safari")\n'

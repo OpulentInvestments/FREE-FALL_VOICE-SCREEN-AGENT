@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import os
 import struct
 import sys
 import time
@@ -1046,6 +1047,13 @@ class Session:
         state_hint = {k: v for k, v in self.state.items() if k not in ("ax_focus", "drive_consent")}
         if state_hint:
             b.hints.append("Client state (untrusted): " + json.dumps(state_hint)[:1024])
+        if planning:
+            vols = [v for v in sorted(os.listdir("/Volumes")) if not v.startswith(".")]
+            if vols:
+                b.hints.append(
+                    "Mounted volumes on this Mac (the user names a disk by its volume name, "
+                    + 'so "111盘" is /Volumes/111): ' + ", ".join(f"{v} = /Volumes/{v}" for v in vols)
+                )
         if planning and self.memory:
             hint = memory_hint(self.memory)
             b.hints.append(hint)
