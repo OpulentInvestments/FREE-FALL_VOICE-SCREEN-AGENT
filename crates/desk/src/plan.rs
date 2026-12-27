@@ -123,7 +123,7 @@ pub struct Plan {
     /// A question of the app that no task waits for.
     pub asked: String,
     /// Since when it waits for the rest of a sentence, and how that began.
-    more: Option<f64>,
+    pub(crate) more: Option<f64>,
     half: String,
     pub over: bool,
     /// “Wait” was said while it was being looked for.
@@ -1094,7 +1094,7 @@ impl Desk {
     }
 
     /// One step that a part of the app asks for. `label` is all that is shown, kept or told to the AI: never typed text, words of a page or a
-    /// secret. `then` is called at the end, not after “stop”.
+    /// secret. `then` is called at the end, not after “stop”. Gives the number of the step.
     pub fn local(
         &mut self,
         kind: &str,
@@ -1102,13 +1102,15 @@ impl Desk {
         order: Map<String, Value>,
         first: bool,
         then: Option<Ended>,
-    ) {
+    ) -> u64 {
+        let id = self.plan.count + 1; // the next one that is given
         let step = Step {
             order,
             then,
             ..Step::new(mind::Step::new(kind, ""))
         };
         self.extend_with(vec![step], label, first);
+        id
     }
 
     fn do_local(&mut self, id: u64) {

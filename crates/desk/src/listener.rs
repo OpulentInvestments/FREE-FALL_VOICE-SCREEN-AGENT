@@ -192,7 +192,7 @@ impl Desk {
             } else if self.account_on() {
                 text = "Say the code".into();
             } else if self.dictation_on() {
-                text = "Dictation".into();
+                text = crate::dictation::LABEL.into();
             }
         }
         self.tip = format!("Freefall · {text}");

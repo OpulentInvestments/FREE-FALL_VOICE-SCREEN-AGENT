@@ -8,6 +8,7 @@ process is started, and nobody is asked anything. The Rust desk has the same con
 """
 
 import dataclasses
+import ast
 import importlib
 import json
 import os
@@ -110,9 +111,9 @@ from PySide6.QtGui import QFocusEvent, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 
 app = QApplication([])
-from ffdesk import account, caption, codex, common, continuous, desk, field, journal, overlay, own, plan, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
+from ffdesk import account, caption, codex, common, continuous, desk, dictation, field, journal, overlay, own, plan, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
 from ffdesk import theme as themes  # noqa: E402
-from ffdrive import called, indic_ear, launcher, media, memory, names, nowplaying, steps, switching, winutil  # noqa: E402
+from ffdrive import called, dictate, indic_ear, launcher, media, memory, names, nowplaying, steps, switching, winutil  # noqa: E402
 import talking  # noqa: E402
 
 for module in list(sys.modules.values()):
@@ -139,7 +140,7 @@ runtime.user32 = NS(
 )  # fmt: skip
 desk.user32 = runtime.user32
 runtime.record_lost_result = lambda *a, **k: None
-now = NS(events=[], playing=[], rows=[], volume=40, spoken="", exe=window.exe)
+now = NS(events=[], playing=[], rows=[], volume=40, spoken="", exe=window.exe, talk={}, order=None, words=[], told=[], editor=None)
 plan.front_window = lambda own: window
 plan.zone, plan.country = lambda: "Z", lambda: "IN"
 plan.reading.able = lambda: True
@@ -180,6 +181,60 @@ def startup(on):
 media.control, steps.volume = control, volume
 steps.loud = lambda: any(one["state"] == "Playing" for one in now.playing)
 settings.startup = startup
+
+
+# ---- the writing half of dictation works for real, in the small editor of the Python tests
+
+
+def editor():
+    tree = ast.parse((Path(ROOT) / "tests/benchmark/test_dictation.py").read_text("utf-8"))
+    space = dict(SimpleNamespace=NS, dictate=dictate)
+    exec(compile(ast.Module([one for one in tree.body if isinstance(one, ast.ClassDef) and one.name == "Field"], []), "editor", "exec"), space)
+    return space["Field"]
+
+
+def no_keys(*args):
+    raise RuntimeError("nothing real is touched here")
+
+
+Editor, moment = editor(), NS(at=0.0)
+dictate.time = NS(monotonic=lambda: moment.at, sleep=lambda seconds: setattr(moment, "at", moment.at + max(seconds, 0.01)))
+dictate.place = lambda win, **how: now.editor.place(win, **how)
+dictate.choose = lambda *args: now.editor.choose(*args)
+dictate.Hands.front, dictate.Hands.put = lambda hands: window, lambda hands, *args: now.editor.put(*args)
+dictate.Hands.tap = lambda hands, *args, **how: now.editor.tap(*args, **how)
+dictate.Hands.word = lambda hands, name: now.words.pop(0) if now.words else None
+winutil._send, winutil.release_modifiers = no_keys, lambda: None
+
+
+def click(*args, **how):
+    """The field that is looked for is found, or not."""
+    if not now.talk.get("finds"):
+        return None
+    now.editor.kind = "field"
+    return dict(status="done", summary="")
+
+
+def works(how=None):
+    """What the task process tells about the step that it was given: a list of events."""
+    if how == "taken":
+        return [dict(ev="log", msg="you took over (mouse down): stopping"), dict(ev="result", status="stopped", summary="Stopped.")]
+    if how == "escape":
+        return [dict(ev="log", msg="Esc twice: stopping"), dict(ev="result", status="stopped", summary="Stopped.")]
+    if how:
+        return [dict(ev="result", **how)]
+    order = dict(now.order or {})
+    if order.get("kind") not in ("dictate", "edit"):
+        return [dict(ev="result", status="done", summary="It is done.")]
+    real, names.click = names.click, click
+    try:
+        out = dictate.Hands(lambda ev, **more: None, lambda: False).run(order.pop("kind"), order.pop("arg"), **order)
+    finally:
+        names.click = real
+    out.pop("ms")
+    return [dict(ev="result", **out)]
+
+
 runtime.release_input = lambda: now.events.append(["let go"])
 
 
@@ -418,6 +473,8 @@ class Host:
         line = {k: v for k, v in line.items() if k != "own"}
         if "prepare" in line:
             line["prepare"] = 0
+        if line.get("id") == "words":
+            now.words.append(line)
         now.events.append([kind, line])
 
     def poll(self):
@@ -457,6 +514,10 @@ def begin(talk):
     remember(talk.get("memory"))
     called.use("Ada")
     now.volume, now.exe = 40, talk.get("exe", window.exe)
+    now.talk, now.order, now.words, now.told, now.editor = talk, None, [], [], Editor(**talk.get("editor", {}))
+    if "words" in talk:
+        memory.WORDS.parent.mkdir(parents=True, exist_ok=True)
+        memory.WORDS.write_text("\n".join(talk["words"]), "utf-8")
     now.events, now.playing, now.rows = [], [dict(one) for one in talk.get("playing", ())], [dict(one) for one in talk.get("rows", ())]
     now.hears, now.deaf, now.desktop, now.prompted, now.model = bool(talk.get("ear")), False, "Default", False, bool(talk.get("model"))
     now.mic = NS(broken=False, level=0, silent=0.0, cleaning=False, open=False)
@@ -494,7 +555,7 @@ def begin(talk):
     real_run = d.run_host
 
     def run_host(task, mode, *, cloud=None, step=None, extra=()):
-        told = dict(text=task)
+        told, now.order, now.words = dict(text=task), step, []
         if step:
             told["step"] = {k: v for k, v in step.items()}
         elif "--see" in extra:
@@ -646,6 +707,21 @@ def do(d, step):
     elif what == "begin":
         p.opening = ""
         p.begin(*args)
+    elif what == "partial":  # the first words of a phrase, while more are said
+        said = called.plain(args[0])
+        p.begin(said, paused=args[1])
+        d.writer.partial(said, args[1])
+    elif what == "settle":  # the phrase is over
+        p.heed(False)
+        d.writer.settle()
+    elif what == "work":  # the task process does what it was given, or ends in another way
+        now.told = works(*args) if isinstance(d.task, Host) else []
+        for e in now.told:
+            do(d, ("tell", e))
+        if now.told:
+            do(d, ("end", 0))
+    elif what == "editor":  # somebody else has changed something in it
+        vars(now.editor).update(args[0])
     elif what == "local":
         kind, label, order = args
         p.local(kind, label, lambda outcome: now.events.append(["then", outcome.get("status")]), **order)
@@ -669,6 +745,18 @@ def state(d):
         works=bool(d.task),
         last=d.listener.voice.last if d.listener.active else "",
         **(dict(ear=ear_state(d)) if now.hears else {}),
+        **(dict(writer=writer(d.writer), words=memory.words()) if now.talk.get("writer") else {}),
+    )  # fmt: skip
+
+
+def writer(w):
+    """How far dictation is."""
+    flow = w.flow
+    return dict(
+        on=w.on, waiting=len(w.waiting), works=bool(w.step and w.step.state in ("todo", "active")),
+        last=[[one["n"], one["sum"]] for one in w.last],
+        question=w.question[0] if w.question else None, picked=w.picked, back=w.back, word=w.word, spells=bool(w.spelled),
+        flow=[flow.opened, flow.ended, bool(flow.lost), flow.said] if flow else None, unsure=w.unsure,
     )  # fmt: skip
 
 
@@ -722,12 +810,12 @@ def main():
     walks = module.walks(clock) if hasattr(module, "walks") else ((talk, None) for talk in module.talks() or talking.OUT)
     for talk, choose in walks:
         d = begin(talk)
-        steps, log = iter(talk["steps"]), []
+        steps, log, whole = iter(talk["steps"]), [], {}
         # `choose` makes the next step up out of what can happen at this moment
         while step := choose(d, now) if choose else next(steps, None):
             if choose:
                 talk["steps"].append(step)
-            now.events, now.said = [], []
+            now.events, now.said, now.told = [], [], []
             try:
                 do(d, step)
             except Exception:
@@ -736,7 +824,10 @@ def main():
                 print("CRASH", talk["title"], json.dumps(talk["steps"][-6:]), traceback.format_exc()[-900:], file=sys.stderr)
                 talk["steps"].pop()  # the talk ends before that
                 break
-            log.append(dict(events=now.events, state=state(d) | more(talk, d)))
+            before, whole = whole, state(d) | more(talk, d)
+            news = {k: v for k, v in whole.items() if k not in before or before[k] != v} if talk.get("writer") else whole  # of dictation only what is new
+            one = dict(events=now.events, state=news)
+            log.append(dict(one, told=now.told, stands=now.editor.text) if now.told else one)
         if not log:
             continue
         print("," * bool(many) + "\n" + json.dumps(dict(talk=talk, log=log), ensure_ascii=False), end="", file=paper)
@@ -745,7 +836,7 @@ def main():
             new = {name: sorted(all - before.get(name, set())) for name, all in lines[1].items()}
             before = {name: set(all) for name, all in lines[1].items()}
             fresh.append((talk["title"], sum(map(len, new.values()))))
-        last = log[-1]["state"]
+        last = whole
         print(talk["title"], "->", json.dumps([last["steps"], last["told"], last["shows"], last["pill"]], ensure_ascii=False)[:230], file=sys.stderr)
         d.closing = True
     if lines:

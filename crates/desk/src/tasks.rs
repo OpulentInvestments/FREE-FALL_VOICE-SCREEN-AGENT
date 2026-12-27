@@ -209,7 +209,7 @@ impl Desk {
             return self.calm("task");
         };
         if job.worker.as_ref().is_none_or(|one| !one.is_alive()) {
-            return self.calm("task");
+            return self.calm("task"); // it has ended, and tells it in a moment. A question to the AI alone is not watched
         }
         if asks {
             job.alive = now; // a question to the user may stand for a while

@@ -59,6 +59,10 @@ fn begin(talk: &Value) -> Life {
             .collect();
         life.write("words.txt", &words.join("\n"));
     }
+    if let Some(words) = talk["words"].as_array() {
+        let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
+        life.write("words.txt", &words.join("\n"));
+    }
     let voice = talk["voice"] == true;
     life.stage.0.borrow_mut().front.window = 42;
     let desk = &mut life.desk;
@@ -152,7 +156,8 @@ fn text(step: &Value, n: usize) -> &str {
     step[n].as_str().unwrap_or("")
 }
 
-fn act(life: &mut Life, step: &Value, reported: &mut bool) {
+/// `told`: what the task process of the Python app has told in a step in which it was to work.
+fn act(life: &mut Life, step: &Value, reported: &mut bool, told: &Value) {
     if life.world.0.borrow().hears && ear(life, step) {
         return;
     }
@@ -263,6 +268,25 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool) {
             desk.plan.opening.clear();
             desk.begin_early(text(step, 1), step[2] == true, step[3] == true);
         }
+        "partial" => {
+            let (said, paused) = (desk.called.plain(text(step, 1)), step[2] == true);
+            desk.begin_early(&said, false, paused);
+            desk.dictation_partial(&said, paused);
+        }
+        "settle" => {
+            desk.heed(false, false);
+            desk.dictation_settle();
+        }
+        "work" => {
+            for one in told.as_array().into_iter().flatten() {
+                desk.task_told(number, Told::Event(one.clone()));
+            }
+            if told.is_array() {
+                let (code, reported) = (0, true);
+                desk.task_told(number, Told::Ended { code, reported });
+            }
+        }
+        "editor" => {} // the task process of the Python app writes there
         "local" => {
             let events = life.world.0.borrow().events.clone();
             let then = move |_: &mut Desk, outcome: &Value| {
@@ -344,6 +368,8 @@ fn state(desk: &Desk) -> Value {
         "question": desk.own.question.as_ref().map(|one| one.text.clone()),
         "works": desk.tasks.job.is_some(),
         "last": if desk.listener.active { desk.voice.last.as_str() } else { "" },
+        "writer": desk.dictation_state(),
+        "words": xenode_memory::words(),
     })
 }
 
@@ -416,11 +442,11 @@ fn a_conversation_goes_like_in_python() {
         }
         many += 1;
         let mut life = begin(talk);
-        let mut reported = false;
+        let (mut reported, mut stands) = (false, serde_json::Map::new());
         for (n, step) in talk["steps"].as_array().expect("steps").iter().enumerate() {
             let screen = life.world.0.borrow().screen.clone();
             let before = screen.log().len();
-            act(&mut life, step, &mut reported);
+            act(&mut life, step, &mut reported, &one["log"][n]["told"]);
             let events: Vec<Value> = life
                 .world
                 .0
@@ -467,10 +493,13 @@ fn a_conversation_goes_like_in_python() {
                     ));
                 }
             }
-            let nobody = then["state"]["question"].is_null() && then["state"]["confirms"].is_null();
-            for (name, value) in then["state"].as_object().expect("a state") {
-                if name == "field" && value == "ask" && nobody {
-                    continue; // in Python the two buttons go within half a second
+            // Only what is new was written down
+            stands.extend(then["state"].as_object().expect("a state").clone());
+            for (name, value) in &stands {
+                // The buttons for yes and no go away with the answer. In Python that takes up to half a second
+                let answered = name == "field" && value == "ask" && now[name] != "ask";
+                if answered && stands["question"].is_null() && stands["confirms"].is_null() {
+                    continue;
                 }
                 if name == "ear" {
                     for (name, value) in value.as_object().expect("an ear") {
