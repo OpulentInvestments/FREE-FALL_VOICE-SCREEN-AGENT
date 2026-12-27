@@ -2,6 +2,7 @@
 //! English and the languages of India, and the recogniser that Windows brings along. No sound leaves the computer here.
 #![cfg(windows)]
 
+pub mod grammar;
 pub mod indic;
 mod library;
 pub mod microphone;
@@ -55,6 +56,5 @@ pub fn part(name: &str) -> PathBuf {
 
 /// 16-bit samples out of the bytes of the microphone.
 pub fn samples(pcm: &[u8]) -> impl ExactSizeIterator<Item = i16> + Clone + '_ {
-    pcm.chunks_exact(2)
-        .map(|two| i16::from_le_bytes([two[0], two[1]]))
+    pcm.as_chunks().0.iter().map(|two| i16::from_le_bytes(*two))
 }

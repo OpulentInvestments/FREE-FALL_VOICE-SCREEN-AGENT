@@ -1,10 +1,12 @@
 //! The recogniser that is part of Windows (SAPI 5), told by rules what to listen for. It gets its sound from memory, never from a microphone.
 
-use crate::Problem;
+use crate::{
+    Problem,
+    grammar::{Piece, compile},
+};
 use std::time::{Duration, Instant};
 use windows::{
     Win32::{
-        Globalization::LCIDToLocaleName,
         Media::{
             Audio::WAVEFORMATEX,
             Speech::{
@@ -17,11 +19,12 @@ use windows::{
             },
         },
         System::Com::{
-            CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+            CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateGuid, CoCreateInstance, CoInitializeEx,
+            CoTaskMemFree,
         },
         UI::Shell::SHCreateMemStream,
     },
-    core::{GUID, HSTRING, Interface, PCWSTR, w},
+    core::{GUID, Interface, PCWSTR, w},
 };
 
 /// SPDFID_WaveFormatEx: what follows is a description of the sound.
@@ -54,9 +57,9 @@ pub struct Ear {
     _grammars: Vec<ISpRecoGrammar>,
 }
 
-/// The recogniser for English: the one for India when it is there, else the first. And the name of its language.
-fn english() -> windows::core::Result<Option<(ISpObjectToken, String)>> {
-    let mut found: Vec<(u32, ISpObjectToken)> = vec![];
+/// The recogniser for English: the one for India when it is there, else the first. And the number of its language.
+fn english() -> windows::core::Result<Option<(ISpObjectToken, u16)>> {
+    let mut found: Vec<(u16, ISpObjectToken)> = vec![];
     // SAFETY: plain calls. What they give counts its own uses, and texts are given back.
     unsafe {
         let all: ISpObjectTokenCategory =
@@ -76,17 +79,16 @@ fn english() -> windows::core::Result<Option<(ISpObjectToken, String)>> {
             let first = text.to_string().unwrap_or_default();
             CoTaskMemFree(Some(text.0.cast()));
             let first = first.split(';').next().unwrap_or("");
-            let language = u32::from_str_radix(first, 16).unwrap_or(0);
+            let language = u16::from_str_radix(first, 16).unwrap_or(0);
             if language & 0x3ff == 9 {
                 found.push((language, one));
             }
         }
         found.sort_by_key(|one| one.0 != 0x4009);
-        Ok(found.into_iter().next().map(|(language, one)| {
-            let mut name = [0; 85];
-            let size = LCIDToLocaleName(language, Some(&mut name), 0).max(1) as usize;
-            (one, String::from_utf16_lossy(&name[..size - 1]))
-        }))
+        Ok(found
+            .into_iter()
+            .next()
+            .map(|(language, one)| (one, language)))
     }
 }
 
@@ -102,7 +104,7 @@ const fn interest(all: &[SPEVENTENUM]) -> u64 {
 
 impl Ear {
     /// None: this Windows has no recogniser for English. `rules`: what to listen for.
-    pub fn new(rules: &[String]) -> Result<Option<Ear>, Problem> {
+    pub fn new(rules: &[Vec<Piece>]) -> Result<Option<Ear>, Problem> {
         // SAFETY: plain calls for this thread. What they give counts its own uses, and every text lives until its call is over.
         unsafe {
             _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -125,15 +127,15 @@ impl Ear {
             let mut grammars = vec![];
             for (n, rule) in rules.iter().enumerate() {
                 let grammar = context.CreateGrammar(n as u64 + 1)?;
-                let text = format!(
-                    "<grammar version=\"1.0\" xml:lang=\"{language}\" root=\"r\" xmlns=\"http://www.w3.org/2001/06/grammar\"><rule id=\"r\" scope=\"public\">{rule}</rule></grammar>"
-                );
-                let file =
-                    std::env::temp_dir().join(format!("xenode-{}-{n}.grxml", std::process::id()));
-                std::fs::write(&file, text).map_err(|why| Problem(why.to_string()))?;
-                let done = grammar.LoadCmdFromFile(&HSTRING::from(file.as_path()), SPLO_STATIC);
-                _ = std::fs::remove_file(&file);
-                done?;
+                let data = compile(rule, language, CoCreateGuid()?.to_u128());
+                // Windows wants numbers at even places
+                let data: Vec<u32> = data
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|four| u32::from_le_bytes(*four))
+                    .collect();
+                grammar.LoadCmdFromMemory(data.as_ptr().cast(), SPLO_STATIC)?;
                 grammar.SetRuleState(PCWSTR::null(), std::ptr::null_mut(), SPRS_ACTIVE)?;
                 grammars.push(grammar);
             }

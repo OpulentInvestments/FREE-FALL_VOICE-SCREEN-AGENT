@@ -122,6 +122,11 @@ impl Microphone {
         matches!(self.ways, Ways::Both { .. }) && self.clean && now < self.until
     }
 
+    /// For tests: how many bytes of both ways wait for more, and how loud the voice is on the usual one, against the cleaned one.
+    pub fn inside(&self) -> (usize, usize, f64) {
+        (self.sound.len(), self.better.len(), self.share)
+    }
+
     /// `now`: seconds that only grow. `last`: see `Old::read`.
     pub fn read(&mut self, now: f64, last: bool) -> Result<Vec<u8>, Problem> {
         let (usual, cleaned) = match &mut self.ways {
@@ -158,7 +163,8 @@ impl Microphone {
         let old = self.better.len().saturating_sub(20 * CHUNK);
         self.better.drain(..old);
         let mut out = Vec::with_capacity(size);
-        for (usual, cleaned) in sound.chunks_exact(CHUNK).zip(better.chunks_exact(CHUNK)) {
+        let (sound, better) = (sound.as_chunks::<CHUNK>().0, better.as_chunks::<CHUNK>().0);
+        for (usual, cleaned) in sound.iter().zip(better) {
             self.pick(usual, cleaned, now, &mut out);
         }
         self.silent = if self.off {
