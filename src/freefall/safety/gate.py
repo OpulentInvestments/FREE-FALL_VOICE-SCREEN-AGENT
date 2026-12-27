@@ -2467,6 +2467,7 @@ class SafetyGate:
         confirm: Callable[[Command, Verdict], Awaitable[bool]] | None = None,
         live: bool = False,
         confirmations: bool = True,
+        confirm_closes: bool = True,
         platform: str | None = None,
         fast_path: bool = True,
     ):
@@ -2489,6 +2490,7 @@ class SafetyGate:
         self.confirm = confirm
         self.live = live
         self.confirmations = confirmations
+        self.confirm_closes = confirm_closes
         self.held: set[str] = set()
         # Typed since the last Return (TYPED_LINE_CAP); updated in finalize.
         # The server gives every gate of a session the session's record.
@@ -3152,10 +3154,15 @@ class SafetyGate:
             )
         if v.action == "confirm" and not self.confirmations and not v.force:
             closes = self.closes(cmd)
-            if closes:
+            if closes and self.confirm_closes:
                 # Quit and close shortcuts ask even with confirmations off.
                 return Verdict("confirm", closes, v.risk, v.decision_ms, v.backend)
             return Verdict("allow", v.reason + " (confirmations off)", v.risk, v.decision_ms, v.backend)
+        if not self.confirm_closes and v.action == "confirm" and not v.force:
+            # confirm_closes off: quit/close shortcuts run without the Now card.
+            closes = self.closes(cmd)
+            if closes:
+                return Verdict("allow", closes + " (confirm_closes off)", v.risk, v.decision_ms, v.backend)
         return v
 
     def in_order_verdict(self, cmd: Command, v: Verdict) -> Verdict:

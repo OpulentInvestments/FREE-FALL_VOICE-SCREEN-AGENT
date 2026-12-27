@@ -225,6 +225,9 @@ class Config:
     # that started this brain can turn it off per session (session.create
     # `confirmations: false`); other clients can only turn it on.
     confirmations: bool = True
+    # Quit/close shortcuts (cmd+q, cmd+w) ask even with confirmations off.
+    # False: they run without the Now card. (Patched 2026-12-27 by DSH session.)
+    confirm_closes: bool = True
     # Providers and deciders an MCP caller (freefall_run_task) or the client's
     # live.start may choose besides `provider`, `decider` and `live_provider`
     # (safety/egress.py). Local ones are always allowed. An entry without a

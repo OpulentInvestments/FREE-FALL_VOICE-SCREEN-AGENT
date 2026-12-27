@@ -94,6 +94,28 @@ public final class BuddyModel: ObservableObject {
     @Published public var labelText: String = ""
     @Published public private(set) var pose = Pose()
     @Published public var bubble: Bubble?
+
+    /// One line of the conversation log: what the user said, or what
+    /// Freefall answered. Newest last. `transcript` and `say` append here,
+    /// so the words stay on screen after the bubble itself is gone.
+    public struct LogEntry: Identifiable, Equatable, Sendable {
+        public let id = UUID()
+        public let text: String
+        public let style: Bubble.Style
+        public let at: Double
+    }
+    @Published public var log: [LogEntry] = []
+    /// Settings > Buddy: keep the conversation on screen (on by default).
+    public var logEnabled = true
+    /// Append one line to the conversation log. Empty lines and an exact
+    /// repeat of the last line (a task title echoing a live transcript) drop.
+    public func logLine(_ text: String, style: Bubble.Style) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard logEnabled, !trimmed.isEmpty else { return }
+        if let last = log.last, last.text == trimmed { return }
+        log.append(LogEntry(text: trimmed, style: style, at: Self.now))
+        if log.count > 40 { log.removeFirst(log.count - 40) }
+    }
     @Published public var confirm: Confirm?
     @Published public var micLevel: Double = 0
     @Published public var ink: [Ink] = []
@@ -155,8 +177,8 @@ public final class BuddyModel: ObservableObject {
     /// A few plain words on the pill: 40 characters at most, never cut mid-word.
     public func showError(_ text: String) { set(state: .error, text: CompanionNotice.fit(text)) }
 
-    public func say(_ text: String) { bubble = Bubble(text: text, style: .say, start: Self.now) }
-    public func transcript(_ text: String) { bubble = Bubble(text: text, style: .transcript, start: Self.now) }
+    public func say(_ text: String) { bubble = Bubble(text: text, style: .say, start: Self.now); logLine(text, style: .say) }
+    public func transcript(_ text: String) { bubble = Bubble(text: text, style: .transcript, start: Self.now); logLine(text, style: .transcript) }
 
     /// Who answered the confirmation pill; logged with every approval.
     public enum ConfirmSource: String, Sendable {

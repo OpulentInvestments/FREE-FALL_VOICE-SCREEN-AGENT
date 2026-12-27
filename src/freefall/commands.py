@@ -262,6 +262,11 @@ def _unterminated_quote(text: str) -> bool:
 def _clean(line: str) -> str:
     s = line.translate(_SMART).strip()
     s = _PREFIX.sub("", s, count=1)
+    # Tool-call residue: oMLX's Qwen parser leaks <tool_call> tags into text
+    # lines even with no tools sent; they corrupted quoted args and whole
+    # lines (unknown option '<tool_call>'), which stopped tasks after the
+    # recovery budget. Strip any XML-ish tag, keep quoted text intact.
+    s = re.sub(r"</?[A-Za-z_][A-Za-z0-9_.-]*>", "", s)
     s = s.rstrip("`").strip()
     # click(10, 20) / click 10,20 -> click 10 20
     s = re.sub(r"^([A-Za-z_]+)\((.*)\)\s*;?$", r"\1 \2", s)

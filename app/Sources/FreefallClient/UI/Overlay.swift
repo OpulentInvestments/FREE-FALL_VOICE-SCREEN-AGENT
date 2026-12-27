@@ -92,6 +92,13 @@ struct OverlayRootView: View {
                     .position(local(r.point))
                     .allowsHitTesting(false)
             }
+            if model.logEnabled && !model.log.isEmpty && onThisScreen {
+                ConversationLogView(model: model)
+                    .frame(width: size.width, height: size.height, alignment: .bottomLeading)
+                    .padding(.leading, 24)
+                    .padding(.bottom, 24)
+                    .allowsHitTesting(false)
+            }
             if model.visible && onThisScreen {
                 BuddyView(state: model.state, micLevel: model.micLevel, time: pose.time, breath: pose.breath,
                           burst: model.burstStart.map { pose.time - $0 })
