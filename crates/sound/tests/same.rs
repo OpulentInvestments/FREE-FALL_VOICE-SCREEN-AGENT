@@ -2,6 +2,10 @@
 //! same as in Python. See migration/groups/sound.py. Nothing is heard here.
 #![cfg(windows)]
 
+#[path = "common/invented.rs"]
+mod invented;
+
+use invented::noise;
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc};
 use xenode_fixtures::{Fixtures, sha256};
@@ -17,27 +21,6 @@ fn texts(value: &Value) -> Vec<String> {
     let all = value.as_array().into_iter().flatten();
     all.filter_map(|one| Some(one.as_str()?.to_owned()))
         .collect()
-}
-
-fn number(value: &Value) -> i64 {
-    value.as_i64().expect("a number")
-}
-
-/// `[bytes, how loud, seed]`: the same sound as in Python.
-fn noise(some: &Value) -> Vec<u8> {
-    let (size, level, mut x) = (
-        number(&some[0]) as usize,
-        number(&some[1]),
-        number(&some[2]),
-    );
-    let mut out = Vec::with_capacity(size + 1);
-    for _ in 0..size / 2 {
-        x = (x * 1_103_515_245 + 12345) & 0x7fff_ffff;
-        let v = (x >> 12) % (2 * level + 1) - level;
-        out.extend((v as i16).to_le_bytes());
-    }
-    out.resize(size, 0);
-    out
 }
 
 #[derive(Default)]

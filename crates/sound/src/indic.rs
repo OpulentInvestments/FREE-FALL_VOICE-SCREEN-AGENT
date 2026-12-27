@@ -285,7 +285,8 @@ pub fn read<E>(
 /// The ear with the model on this PC. It is unloaded when nobody has it any more.
 pub struct Indic {
     session: Session,
-    language: String,
+    /// The code of what is spoken.
+    pub language: String,
     /// The file with the user's own words.
     pub words: PathBuf,
     /// What this PC can open, by small names.

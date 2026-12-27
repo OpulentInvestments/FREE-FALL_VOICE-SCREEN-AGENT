@@ -2,8 +2,10 @@
 
 use crate::{
     Problem,
+    indic::PROGRAM,
     library::{Library, path},
     part, samples,
+    transcribe::go_first,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -66,6 +68,10 @@ impl Runtime {
         let mut loaded = LOADED.lock().unwrap_or_else(|broken| broken.into_inner());
         if let Some((_, there)) = loaded.iter().find(|(place, _)| place == folder) {
             return Ok(*there);
+        }
+        let words = part(PROGRAM);
+        if words.is_file() {
+            go_first(&words);
         }
         // SAFETY: these are the functions of whisper.cpp as its header declares them.
         let there = unsafe {

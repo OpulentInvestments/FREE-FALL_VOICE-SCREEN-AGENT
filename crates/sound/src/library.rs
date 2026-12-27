@@ -3,7 +3,7 @@
 use crate::Problem;
 use std::{
     ffi::{CString, OsStr},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use windows::{
     Win32::{
@@ -28,9 +28,11 @@ unsafe impl Sync for Library {}
 impl Library {
     /// `file`: the whole path. What it needs itself is looked for in its own folder and in those of Windows, nowhere else.
     pub fn load(file: &Path) -> Result<Library, Problem> {
+        // With a “/” in the path, Windows takes another folder for its own
+        let file = PathBuf::from(file.to_string_lossy().replace('/', "\\"));
         let how = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
         // SAFETY: the text lives until the call is over.
-        let there = unsafe { LoadLibraryExW(&HSTRING::from(file), None, how) };
+        let there = unsafe { LoadLibraryExW(&HSTRING::from(file.as_path()), None, how) };
         there.map(Library).map_err(|error| {
             let name = file.file_name().unwrap_or_default().to_string_lossy();
             Problem(format!("{name} cannot be loaded ({:08x})", error.code().0))

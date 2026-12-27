@@ -144,6 +144,12 @@ impl Runtime {
     }
 }
 
+/// Load the library, but no model. Other libraries bring a `ggml-base.dll` along as well, and whichever comes first is taken for all: with that of
+/// Silero this one cannot be loaded any more, the other way round both work.
+pub fn go_first(program: &Path) {
+    _ = Runtime::of(program); // when it is broken, whoever needs the model will be told
+}
+
 /// The model, loaded and ready to listen.
 pub struct Session {
     lib: Runtime,
