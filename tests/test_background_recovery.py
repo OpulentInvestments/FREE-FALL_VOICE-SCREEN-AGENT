@@ -476,6 +476,7 @@ def test_visible_voice_question_has_one_scoped_answer_without_memory(monkeypatch
 @pytest.mark.parametrize(
     "action,retry", [("press cmd+n", "press cmd+n"), ("click 42 51", "click 41 53"), ("click 42 51", "double 41 53")]
 )
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_duplicate_action_is_withheld_and_planner_can_inspect(monkeypatch, action, retry):
     as_brain_host(monkeypatch, "macos")
     seen = []
@@ -507,6 +508,7 @@ def test_visible_hint_excludes_values_and_offscreen_controls():
     assert not any(word in hint for word in ("secret", "outside", "hidden"))
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_mac_planner_observes_a_new_control_after_a_transition(monkeypatch):
     as_brain_host(monkeypatch, "macos")
     seen = []
@@ -562,6 +564,7 @@ def test_window_switch_during_planning_never_posts_the_old_click(monkeypatch):
     asyncio.run(run())
 
 
+@pytest.mark.usefixtures("unnamed_points_run")
 def test_control_setup_observes_new_frames_before_the_only_post(monkeypatch):
     from test_server import frame
 
