@@ -75,6 +75,41 @@ pub fn remove(provider: &str, base: &str) -> Result<(), Trouble> {
     store::remove(&target(provider, base))
 }
 
+/// Copies every key whose name begins with `from` to the same name with `to` before it, such as the keys of the app from before. One that is
+/// there already is not written over. How many are new, and how many could not be copied. Nobody gets to see one.
+pub fn copy_all(from: &str, to: &str) -> (usize, usize) {
+    if INVENTED.read().is_ok_and(|all| all.is_some()) {
+        return (0, 0);
+    }
+    let Ok(names) = store::names(from) else {
+        return (0, 1);
+    };
+    let (mut new, mut left) = (0, 0);
+    for name in names {
+        let target = format!("{to}{}", &name[from.len()..]);
+        let copied = store::read(&target).and_then(|there| match there {
+            Some(_) => Ok(false),
+            None => match store::read(&name)? {
+                Some(key) if re!(r"[!-~]{1,2048}").is(&key) => {
+                    store::write(&target, &key).map(|()| true)
+                }
+                _ => Err(Trouble::refused("Enter a valid API key.")),
+            },
+        });
+        match copied {
+            Ok(true) => new += 1,
+            Ok(false) => {}
+            Err(_) => left += 1,
+        }
+    }
+    (new, left)
+}
+
+/// What the names of our own keys begin with.
+pub fn begins() -> String {
+    target("", "").trim_end_matches('/').to_owned() + "/"
+}
+
 fn own(provider: &str) -> Result<(), Trouble> {
     if provider == "foundry" {
         return Err(Trouble::refused(
@@ -124,6 +159,32 @@ mod store {
         }
     }
 
+    /// The names of all keys that begin like this.
+    pub fn names(from: &str) -> Result<Vec<String>, Trouble> {
+        let (mut many, mut found) = (0, std::ptr::null_mut());
+        let filter = HSTRING::from(format!("{from}*"));
+        // SAFETY: Windows gives a list of so many places, which is read once and then released as a whole.
+        unsafe {
+            match CredEnumerateW(&filter, None, &mut many, &mut found) {
+                Ok(()) => {
+                    let all = std::slice::from_raw_parts(found, many as usize)
+                        .iter()
+                        .filter(|one| (***one).Type == CRED_TYPE_GENERIC)
+                        .filter_map(|one| (**one).TargetName.to_string().ok())
+                        .filter(|name| {
+                            name.get(..from.len())
+                                .is_some_and(|begin| begin.eq_ignore_ascii_case(from))
+                        })
+                        .collect();
+                    CredFree(found.cast());
+                    Ok(all)
+                }
+                Err(error) if missing(&error) => Ok(Vec::new()),
+                Err(error) => Err(refused(&error)),
+            }
+        }
+    }
+
     pub fn write(target: &str, key: &str) -> Result<(), Trouble> {
         let mut name: Vec<u16> = target.encode_utf16().chain([0]).collect();
         let mut bytes = key.as_bytes().to_vec();
@@ -164,6 +225,10 @@ mod store {
         nowhere()
     }
 
+    pub fn names(_: &str) -> Result<Vec<String>, Trouble> {
+        nowhere()
+    }
+
     pub fn write(_: &str, _: &str) -> Result<(), Trouble> {
         nowhere()
     }
@@ -186,5 +251,49 @@ mod tests {
         store::remove(&target).expect("removed");
         assert_eq!(store::read(&target), Ok(None));
         store::remove(&target).expect("it is no mistake to remove what is not there");
+    }
+
+    #[test]
+    fn keys_of_another_app_are_copied() {
+        let place = format!("{}/test/{}", xenode_home::name(), std::process::id());
+        let (from, to) = (format!("{place}/old/"), format!("{place}/new/"));
+        let old = [
+            ("acme/https://a.example/v1", "abc-123"),
+            ("ear/wss://b.example", "def-456"),
+            ("other/", "one that is here already"),
+        ];
+        let write = |begin: &str, name: &str, key: &str| {
+            store::write(&format!("{begin}{name}"), key).expect("kept")
+        };
+        for (name, key) in old {
+            write(&from, name, key);
+        }
+        write(&to, "other/", "mine");
+        let first = super::copy_all(&from, &to);
+        let again = super::copy_all(&from, &to);
+        let read = |begin: &str, name: &str| store::read(&format!("{begin}{name}")).expect("read");
+        let there = old.map(|(name, _)| (read(&from, name), read(&to, name)));
+        for (name, _) in old {
+            for begin in [&from, &to] {
+                store::remove(&format!("{begin}{name}")).expect("removed");
+            }
+        }
+        assert_eq!((first, again), ((2, 0), (0, 0)));
+        let both = |one: &str, two: &str| (Some(one.to_owned()), Some(two.to_owned()));
+        assert_eq!(
+            there,
+            [
+                both("abc-123", "abc-123"),
+                both("def-456", "def-456"),
+                both("one that is here already", "mine"),
+            ]
+        );
+        assert_eq!(store::names(&place), Ok(vec![]), "nothing is left");
+    }
+
+    #[test]
+    fn our_own_names() {
+        let name = xenode_home::name();
+        assert_eq!(super::begins(), format!("{name}/cloud/"));
     }
 }

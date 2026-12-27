@@ -6,7 +6,10 @@
 //! it.
 
 use serde_json::Value;
-use std::{fs, path::PathBuf};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 use xenode_mind::withheld::withheld;
 use xenode_py::{re, text::Str};
 
@@ -29,16 +32,45 @@ pub fn file() -> PathBuf {
     xenode_home::file("habits.json")
 }
 
-pub fn load() -> Vec<Value> {
-    let kept: Option<Value> = fs::read_to_string(file())
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok());
-    let Some(Value::Array(all)) = kept else {
-        return Vec::new();
+fn rows(text: &str) -> Option<Vec<Value>> {
+    let Ok(Value::Array(mut all)) = serde_json::from_str(text) else {
+        return None;
     };
-    all.into_iter()
-        .filter(|one| one["code"].is_string() && one["place"].is_string())
-        .collect()
+    all.retain(|one| one["code"].is_string() && one["place"].is_string());
+    Some(all)
+}
+
+pub fn load() -> Vec<Value> {
+    fs::read_to_string(file())
+        .ok()
+        .and_then(|text| rows(&text))
+        .unwrap_or_default()
+}
+
+/// What the app from before can do by heart, in this folder.
+pub fn of(folder: &Path) -> io::Result<Option<Vec<Value>>> {
+    super::elsewhere(folder.join("habits.json"), rows)
+}
+
+/// Put them to those that are here. One that is here for the same place in the same size stays. How many are new.
+pub fn join(old: Vec<Value>) -> usize {
+    let mut kept = load();
+    let program = |one: &Value| one["code"] != "";
+    let same = |a: &Value, b: &Value| {
+        a["place"] == b["place"]
+            && program(a) == program(b)
+            && (!program(a) || a["size"] == b["size"])
+    };
+    let fresh: Vec<Value> = old
+        .into_iter()
+        .filter(|one| !kept.iter().any(|here| same(here, one)))
+        .collect();
+    let many = fresh.len();
+    if many > 0 {
+        kept.extend(fresh);
+        save(kept);
+    }
+    many
 }
 
 fn last(one: &Value) -> f64 {

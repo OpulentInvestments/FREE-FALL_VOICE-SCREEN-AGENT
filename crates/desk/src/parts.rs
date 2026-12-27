@@ -1,15 +1,7 @@
 //! Large parts that do not come with the app: a speech model, and two small networks that read what is on the screen. They lie beside the
-//! program, or with the things of the user.
+//! program, with the things of the user, or still in the folder of the app from before.
 
-use std::path::PathBuf;
-
-/// Where such a part is. None: it is not on this PC.
-pub fn part(name: &str) -> Option<PathBuf> {
-    [xenode_home::beside(), xenode_home::folder()]
-        .into_iter()
-        .map(|folder| folder.join(name))
-        .find(|place| place.exists())
-}
+pub use xenode_home::part;
 
 /// From now on the app writes with the typeface of Xenode, when its file is on this PC. It is a bought one, so it is no part of the source. Without
 /// it the app writes as Windows does.

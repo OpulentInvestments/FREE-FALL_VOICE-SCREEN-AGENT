@@ -51,6 +51,42 @@ pub fn beside() -> PathBuf {
         .unwrap_or_default()
 }
 
+/// In this file stand other folders in which large parts lie, one on each line: that of the app from before, so that nothing has to be fetched
+/// twice.
+const ELSEWHERE: &str = "parts.txt";
+
+/// The folders with large parts that are neither beside the program nor among the things of the user.
+pub fn elsewhere() -> Vec<PathBuf> {
+    let lines = text(&file(ELSEWHERE)).unwrap_or_default();
+    lines
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// From now on parts are looked for in this folder as well.
+pub fn look_in(folder: &Path) -> io::Result<()> {
+    let mut all = elsewhere();
+    if all.iter().any(|one| one == folder) {
+        return Ok(());
+    }
+    all.push(folder.to_owned());
+    let lines: Vec<_> = all.iter().map(|one| one.to_string_lossy()).collect();
+    write(&file(ELSEWHERE), lines.join("\n").as_bytes())
+}
+
+/// Where a large part is that does not come with the app, such as “models/reading”: beside the program, with the things of the user, or in the
+/// folder of the app from before. None: it is not on this PC.
+pub fn part(name: &str) -> Option<PathBuf> {
+    [beside(), folder()]
+        .into_iter()
+        .chain(elsewhere())
+        .map(|folder| folder.join(name))
+        .find(|place| place.exists())
+}
+
 /// Files in which somebody who builds or tests the app keeps keys and addresses. They are never part of the source.
 fn notes() -> [PathBuf; 4] {
     let (own, exe) = (folder(), beside());
@@ -158,6 +194,20 @@ mod tests {
         write_json(&place, &json!({"a": 3})).expect("written");
         fs::write(&place, "").expect("written");
         assert_eq!(read_json(&place), Some(json!({"a": 1})));
+
+        let old = own.join("old");
+        fs::create_dir_all(old.join("models")).expect("a folder");
+        assert_eq!(part("models"), None);
+        look_in(&old).expect("written");
+        look_in(&old).expect("written");
+        assert_eq!(elsewhere(), [old.clone()], "each one once");
+        assert_eq!(part("models"), Some(old.join("models")));
+        fs::create_dir_all(own.join("models")).expect("a folder");
+        assert_eq!(
+            part("models"),
+            Some(own.join("models")),
+            "our own one goes before"
+        );
 
         let notes = "\u{feff}# keys\nexport EXAMPLE_ONE = 'https://a.example'  # note\n\tEXAMPLE_TWO: two\nACME_API_KEY=\"abc-123\"\n";
         fs::write(file(".env.local"), notes).expect("written");

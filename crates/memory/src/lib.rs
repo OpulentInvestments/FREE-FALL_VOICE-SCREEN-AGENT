@@ -7,7 +7,12 @@
 pub mod habits;
 
 use serde_json::{Map, Value, json};
-use std::{collections::BTreeSet, fs, io, path::PathBuf, sync::LazyLock};
+use std::{
+    collections::BTreeSet,
+    fs, io,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 use xenode_mind::{
     mind::{AGAIN, GO, HOLD, QUIET, SKIP, STOP, agreed, bare, nod, quick, refused},
     withheld::withheld,
@@ -109,6 +114,26 @@ fn read<T: Default>(file: PathBuf, check: impl Fn(&str) -> Option<T>) -> (T, boo
     (T::default(), free)
 }
 
+/// What lies in another folder: the file, or its copy when that is broken. None: there is no such file. An error: it is there, and nobody can
+/// read it.
+pub(crate) fn elsewhere<T>(
+    file: PathBuf,
+    check: impl Fn(&str) -> Option<T>,
+) -> io::Result<Option<T>> {
+    let mut why = None;
+    for one in [file.clone(), file.with_extension("bak")] {
+        match fs::read_to_string(one) {
+            Ok(text) => match check(&text) {
+                Some(data) => return Ok(Some(data)),
+                None => why = Some(io::ErrorKind::InvalidData.into()),
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => why = Some(error),
+        }
+    }
+    why.map_or(Ok(None), Err)
+}
+
 /// Both copies get the new text, so nothing that was forgotten stays on the disk.
 pub(crate) fn write(file: PathBuf, text: &str) -> io::Result<()> {
     xenode_home::write(&file, text.as_bytes())?;
@@ -156,6 +181,97 @@ pub fn load() -> Data {
 
 pub fn words() -> Vec<String> {
     read(words_file(), rows).0
+}
+
+/// What the app from before remembers, in this folder.
+pub fn of(folder: &Path) -> io::Result<Option<Data>> {
+    elsewhere(folder.join("memory.json"), facts)
+}
+
+/// Its words.
+pub fn words_of(folder: &Path) -> io::Result<Option<Vec<String>>> {
+    elsewhere(folder.join("words.txt"), rows)
+}
+
+/// The same thing said in the same way.
+fn key(text: &str) -> String {
+    let key = bare(text);
+    if key.is_empty() { text.to_owned() } else { key }
+}
+
+/// The last ones of `old` for which there is room beside so many others.
+fn room<T>(old: &mut Vec<T>, others: usize, most: usize) {
+    let many = (old.len() + others).saturating_sub(most);
+    old.drain(..many.min(old.len()));
+}
+
+/// Put what was remembered elsewhere to what is remembered here. What is here stays as it is, and counts as the newer one. Gives how many are
+/// new, or the reason why not.
+pub fn join(old: &Data) -> Result<usize, String> {
+    let here = load();
+    let known: BTreeSet<String> = here
+        .facts
+        .iter()
+        .chain(&here.learned)
+        .map(|one| key(one))
+        .collect();
+    let fresh = |all: &[String]| -> Vec<String> {
+        all.iter()
+            .filter(|one| !known.contains(&key(one)))
+            .cloned()
+            .collect()
+    };
+    let (mut facts, mut learned) = (fresh(&old.facts), fresh(&old.learned));
+    // A command never calls another one of the user's
+    let calls = |request: &str| here.commands.iter().any(|one| one.0 == bare(request));
+    let called = |phrase: &str| here.commands.iter().any(|one| bare(&one.1) == phrase);
+    let mut commands: Vec<(String, String)> = old
+        .commands
+        .iter()
+        .filter(|(phrase, request)| !(calls(phrase) || calls(request) || called(phrase)))
+        .cloned()
+        .collect();
+    room(&mut facts, here.facts.len(), MOST);
+    room(&mut learned, here.learned.len(), MOST_LEARNED);
+    room(&mut commands, here.commands.len(), MOST);
+    let many = facts.len() + learned.len() + commands.len();
+    if many == 0 {
+        return Ok(0);
+    }
+    let why = change(|data| {
+        facts.append(&mut data.facts);
+        learned.append(&mut data.learned);
+        commands.append(&mut data.commands);
+        *data = Data {
+            facts,
+            commands,
+            learned,
+        };
+        String::new()
+    });
+    if why.is_empty() { Ok(many) } else { Err(why) }
+}
+
+/// The same for words and names.
+pub fn join_words(old: &[String]) -> Result<usize, String> {
+    let here = words();
+    let known: BTreeSet<String> = here.iter().map(|one| one.casefold()).collect();
+    let mut fresh: Vec<String> = old
+        .iter()
+        .filter(|one| !known.contains(&one.casefold()))
+        .cloned()
+        .collect();
+    room(&mut fresh, here.len(), MOST_WORDS);
+    let many = fresh.len();
+    if many == 0 {
+        return Ok(0);
+    }
+    let why = change_words(|known| {
+        fresh.append(known);
+        *known = fresh;
+        String::new()
+    });
+    if why.is_empty() { Ok(many) } else { Err(why) }
 }
 
 /// Change something, and write it down. "" or the reason why not, as it is spoken.

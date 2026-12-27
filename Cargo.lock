@@ -1335,6 +1335,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-moving"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "windows",
+ "xenode-cloud",
+ "xenode-home",
+ "xenode-memory",
+ "xenode-py",
+]
+
+[[package]]
 name = "xenode-py"
 version = "0.1.0"
 dependencies = [
