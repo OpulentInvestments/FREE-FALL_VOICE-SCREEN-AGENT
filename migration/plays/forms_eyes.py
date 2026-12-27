@@ -43,7 +43,7 @@ def all():
     }
 
     def one(title, shown, task, answers, windows=None, rules=(), extra=None, front=11, **more):
-        there = piece(windows or [edge()], front=front, pages=dict(pages, home=page(*shown), **(extra or {})), rules=list(rules), apps=APPS, **more)
+        there = piece(windows or [edge()], front=front, pages={**pages, "home": page(*shown), **(extra or {})}, rules=list(rules), apps=APPS, **more)
         return title, there, "work", dict(task=task, answers=answers)
 
     def at(second, *words):
@@ -61,12 +61,12 @@ def all():
     yield one("a code into boxes", [], "Finish it", ["click Verify", "done: ok"], windows=[edge(SITE + "/code", "boxes")], **at(1.4, "code|code|482913"))
     yield one("a code with too few digits for the boxes", [], "Finish it", ["click Verify", "ask: What is the code?", "done: ok"], windows=[edge(SITE + "/code", "boxes")], **at(1.4, "code|code|4829"))
     yield one("letters for a field", form, "Sign me in", ["click Help", "done: ok"], **at(1.4, "|email|tkm42"))
-    yield one("letters for the password field with the cursor", [document(GOOD, field("Email"), hidden(focused=True), button("Sign in"))], "Sign me in", ["click Sign in", "done: ok"], **at(1.4, "||tkm42"))
-    yield one("a password into a field that takes only keys", [document(GOOD, hidden(stiff=True), button("Sign in"))], "Sign me in", ["click Sign in", "done: ok"], rules=sends, **at(1.4, "password|password|marigold-77"))
-    yield one("a password into an open field", [document(GOOD, field("Password", focused=True), button("Sign in"))], "Sign me in", ["click Sign in", "done: ok"], rules=sends, **at(1.4, "password|password|marigold-77"))
+    yield one("letters for the password field with the cursor", [document(GOOD, field("Email"), hidden(focused=True), button("Sign in"))], "Sign me in", ["click Sign in", "done: ok"], **at(0.6, "||tkm42"))
+    yield one("a password into a field that takes only keys", [document(GOOD, hidden(stiff=True), button("Sign in"))], "Sign me in", ["click Sign in", "done: ok"], rules=sends, **at(0.6, "password|password|marigold-77"))
+    yield one("a password into an open field", [document(GOOD, field("Password", focused=True), button("Sign in"))], "Sign me in", ["click Sign in", "done: ok"], rules=sends, **at(0.6, "password|password|marigold-77"))
 
     # ---- a code out of a message
-    yield one("a code out of a chat, and into the page", [], "Take the code from Example Bank and enter it", ["take code", "open whatsapp", "enter code", "click Verify", "done: ok"], windows=[message, edge(SITE + "/code", "code")], front=31, rules=[*sends, rule("press alt+tab", dict(front=11))])
+    yield one("a code out of a chat, and into the page", [], "Take the code from Example Bank and enter it", ["take code", "press alt+tab", "enter code", "click Verify", "done: ok"], windows=[message, edge(SITE + "/code", "code")], front=31, rules=[*sends, rule("press alt+tab", dict(front=11))])
     yield one("the code goes into the page behind it", [], "Take the code from Example Bank and enter it", ["take code", "open Example", "enter code", "done: ok"], windows=[message, edge(SITE + "/code", "code")], front=31, rules=sends)
     yield one("no code stands there", [], "Take the code from Example Bank and enter it", ["take code", "enter code", "done: ok"], windows=[whatsapp(), edge(SITE + "/code", "code")], front=31, extra=dict(chat=pages["quiet"]))
     yield one("a code in the text of a mail", [], "Take the code out of it", ["take code", "done: ok"], windows=[whatsapp()], front=31, extra=dict(chat=pages["long"]))

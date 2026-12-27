@@ -7,9 +7,10 @@ mod common;
 
 use common::Pretend;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use xenode_agent::Ahead;
 use xenode_hands::world::World;
+use xenode_secrets::Login;
 use xenode_task::{Host, Order};
 use xenode_theatre::{
     Theatre,
@@ -36,12 +37,32 @@ fn order(play: &Play) -> Order {
     }
 }
 
+/// The folder belongs to all tests here.
+static ONE: Mutex<()> = Mutex::new(());
+
 #[test]
 fn a_task_goes_the_same_way_as_in_python() {
+    same("host");
+}
+
+/// Signing in, and what was read out, on the way through the task process. See migration/plays/forms_host.py.
+#[test]
+fn signing_in_goes_the_same_way_as_in_python() {
+    same("forms_host");
+}
+
+fn same(name: &str) {
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let folder = common::own_folder();
-    play::all("host", |play| {
+    play::all(name, |play| {
         _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("a folder");
+        if play.args["logins"].is_array() {
+            let logins: Vec<Login> =
+                serde_json::from_value(play.args["logins"].clone()).expect("logins");
+            xenode_secrets::save(&xenode_secrets::file(), &logins, &[], &[0; 16])
+                .expect("it is saved");
+        }
         let stage = Arc::new(Theatre::new(play.piece.clone()));
         let desk = Pretend::new(&stage, &play.args);
         let (world, own): (Arc<dyn World>, u32) = (stage.clone(), play.piece.own);

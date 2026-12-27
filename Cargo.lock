@@ -1518,6 +1518,7 @@ dependencies = [
  "xenode-memory",
  "xenode-mind",
  "xenode-py",
+ "xenode-secrets",
  "xenode-theatre",
 ]
 

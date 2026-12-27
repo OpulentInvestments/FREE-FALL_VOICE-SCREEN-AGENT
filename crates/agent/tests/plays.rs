@@ -49,6 +49,12 @@ fn what_its_tests_ask_is_the_same_as_in_python() {
     same("work");
 }
 
+/// Passwords that are read out, and codes from a message: they go into their fields, and the AI hears only that. See migration/plays/forms_eyes.py.
+#[test]
+fn what_is_read_out_goes_into_its_field_as_in_python() {
+    same("forms_eyes");
+}
+
 #[test]
 fn whole_tasks_are_the_same_as_in_python() {
     same("eyes");

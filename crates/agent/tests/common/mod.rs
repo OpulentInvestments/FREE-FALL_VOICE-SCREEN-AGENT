@@ -93,6 +93,19 @@ fn hears(said: &mut Said, words: &str) {
             said.words.push(text.into());
             (said.talking, said.speaking) = (false, false);
         }
+        // “read password|the field|Tiger77|sure”: it is read out for a field
+        "read" => {
+            let mut parts = text.splitn(4, '|').map(str::to_owned);
+            let mut part = || parts.next().unwrap_or_default();
+            said.secrets.push(Secret {
+                what: part(),
+                place: part(),
+                text: part(),
+                sure: !part().is_empty(),
+                blind: false,
+            });
+            (said.talking, said.speaking) = (false, false);
+        }
         "secret" => {
             let (what, _, text) = text.partition(" ");
             said.secrets.push(Secret {
