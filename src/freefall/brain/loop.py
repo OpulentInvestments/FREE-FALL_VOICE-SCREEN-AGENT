@@ -14,15 +14,23 @@ import os
 import re
 import sys
 import time
+from collections import Counter
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from typing import AsyncIterator, Callable, Iterable, Protocol, TextIO
 
 from ..act.events import HeldState, OSEvent
 from ..act.executor import ExecResult, type_refusal
-from ..act.focus import TRANSIENT_KINDS, FrontApp, bring_to_front
+from ..act.focus import (
+    TRANSIENT_KINDS,
+    WINDOWS_FRAME_HOSTS,
+    FrontApp,
+    bring_to_front,
+    bring_window_to_front,
+    window_readers,
+)
 from ..act.mapping import Mapping
-from ..capture.ring import _finite_time
+from ..capture.ring import shows_after
 from ..clock import ActionTiming, SessionClock, timing_header
 from .. import draw
 from ..commands import (
@@ -77,6 +85,7 @@ from ..safety.gate import (
     leaves_field_at,
     pastes,
     presses_focus,
+    prompt_label,
     text_field,
     text_input,
     typed_key,
@@ -90,6 +99,7 @@ from ..typed_text import scrub as scrub_typed
 from ..types import Frame
 from ..platforms import resolve_platform
 from .prompt import build_context, system_prompt
+from .planned_window import Binding, PlannedWindow, Window, keeps_window
 from .stream_guard import StreamGuard
 
 DEICTIC = re.compile(r"\b(this|that|these|those|here|there|it)\b", re.I)
@@ -151,6 +161,33 @@ CLICK_TARGET_GONE = (
     "the app this line was for could not be brought back to the front after the user "
     "clicked the terminal to answer; nothing was sent"
 )
+# Public #3172, the planned window (planned_window.py): the keyboard line was
+# bound to the window the last click landed on, and that window cannot take
+# it. Refused, nothing typed, never sent to the window in front instead.
+PLANNED_IS_TERMINAL = (
+    "the last click landed on the terminal the prompt was answered in, not on the app; "
+    "nothing was typed. Bring the app to the front first, then send the line"
+)
+PLANNED_CLOSED = "the window this line was planned for closed; nothing was typed"
+# #870: an unbound line whose prompt opened with another app in front than the
+# one the task was working in (the last click target).
+OFF_TASK_APP = (
+    "the app in front when the prompt opened is not the app this task was working in; "
+    "nothing was typed. Bring that app to the front first, then send the line"
+)
+PLANNED_REPLACED = (
+    "another window of the app came to the front in place of the window this line was planned for; nothing was typed"
+)
+
+
+def _stdin_is_terminal() -> bool:
+    """The prompt is answered at an interactive terminal (not piped)."""
+    try:
+        return bool(sys.stdin is not None and sys.stdin.isatty())
+    except Exception:
+        return False
+
+
 # After an approved click while a refocus is due: how long to wait for the
 # app it brings forward to read back as frontmost (_retarget).
 RETARGET_WAIT_S = 0.5
@@ -894,6 +931,30 @@ class Brain:
         self._answered_in: int | None = None
         # The target this line was refocused to; re-read right before the send.
         self._send_to: int | None = None
+        # Public #3172: the window the last approved left click landed on,
+        # kept while every line since stayed in it (planned_window.py), and
+        # what the last prompt bound its line to (None: the prompt's own
+        # record, as before). `_send_to_win`: the window a bound refocus
+        # brought back, re-read right before the send.
+        self._planned = PlannedWindow()
+        self._bound: Binding | None = None
+        self._send_to_win: Window | None = None
+        # The user types the answer at an interactive terminal, so the app
+        # answered in is the terminal. A piped answer never binds a line.
+        self._answers_at_terminal: Callable[[], bool] = _stdin_is_terminal
+        # #870: the app the task was working in, the owner of the window the
+        # last approved left click landed on. None (unknown) before any click,
+        # after a click on no app window (the taskbar, the desktop) and after
+        # any line that may have brought another app forward. `_off_task`: the
+        # last prompt of an unbound keyboard line opened with another app in
+        # front; that line is refused (`_refocus`). `_task_win` is that window
+        # (its pid is the task app). A Store app's window is a frame of one
+        # host process every Store app shares (`WINDOWS_FRAME_HOSTS`): there
+        # the task app is the frame window itself, compared by window, and
+        # `_unbound_win` is the frame the refocus brings back.
+        self._task_win: Window | None = None
+        self._unbound_win: Window | None = None
+        self._off_task = False
         # An approved click left the app the user answered in (the terminal)
         # in front for the whole retarget wait: the app it brings, if any,
         # is not known yet. The next keyboard line adopts an app that is
@@ -1041,6 +1102,11 @@ class Brain:
         self._stroke_points = 0
         self._stroke_capped = False
         self._opened: str | None = None  # name of the last `open "..."` that ran
+        # Every input line this run sent to the executor, with its result:
+        # whether a task only opened apps (Session.front_after_open_only).
+        self.acted: list[tuple[Command, ExecResult]] = []
+        # The client's observed.via for the last line in _last_mutating_cmd.
+        self._last_mutating_via: str | None = None
         # The address of the last acting line, when it was an open of a URL,
         # and when it ran (OPEN_AGAIN_S); any other acting line clears it.
         self._last_open_url: tuple[str, float] | None = None
@@ -1235,6 +1301,11 @@ class Brain:
     def _takeover(self, reason: str) -> None:
         if reason.startswith("user"):
             self.takeovers += 1
+            # The user's own input may have moved where keys go: no planned
+            # window is proven after it (public #3172).
+            self._planned.drop()
+            self._bound = None
+            self._task_win = None
             if self._target_pending:
                 # Issue #236: after the user takes over, the app a pending
                 # click may bring is never adopted, and the old target is not
@@ -1393,6 +1464,9 @@ class Brain:
         planned at stream time as if it would: drop the focus it planned."""
         if moves_focus(cmd):
             self._focus = None
+        if cmd.verb in MUTATING or cmd.verb in ("move", "release"):
+            # Denied and skipped lines too: the task still meant to do them.
+            self.acted.append((cmd, ExecResult(cmd, error="not run")))
 
     def _refuse(self, cmd: Command, timing: ActionTiming, assessment: asyncio.Task | None) -> None:
         self._not_run(cmd)
@@ -2079,6 +2153,54 @@ class Brain:
                     self._refocus_target = front
                     self._target_kind = kind
                     self._target_pending = False
+                # Public #3172: the line may be bound to the window the last
+                # click landed on instead (planned_window.py); unproven, the
+                # record above stands.
+                self._bound = None
+                if front is not None and self._windows_on() and self._answers_at_terminal():
+                    win = await asyncio.to_thread(self.front_app.front_window)  # type: ignore[attr-defined]
+                    if win is not None and win[1] == front:
+                        self._bound = self._planned.at_prompt(win, kind)
+                if self._bound is not None and not self._bound.replaced:
+                    # The yes is for that window: the prompt names it. A
+                    # window that cannot be named is not bound (the record
+                    # above stands, as before).
+                    into = await asyncio.to_thread(self._window_label, self._bound.window)
+                    if into is None:
+                        self._bound = None
+                        self._log("refocus", line=c.verb, result="bound_unnamed")
+                    else:
+                        v = replace(v, into=into)
+                if self._bound is not None:
+                    self._log("refocus", line=c.verb, result="bound", replaced=self._bound.replaced)
+                # #870, an unbound keyboard line: its keys go to the app recorded
+                # above (main's refocus). The prompt names that app and window,
+                # and when it is not the app the task was working in, the line
+                # is refused after the answer.
+                self._off_task = False
+                self._unbound_win = None
+                if self._bound is None and sends_keys(c) and front is not None and front == self._refocus_target:
+                    win = None
+                    if self._windows_on():
+                        win = await asyncio.to_thread(self.front_app.front_window)  # type: ignore[attr-defined]
+                        if win is None or win[1] != front:
+                            win = None
+                    task = self._task_win
+                    if task is not None:
+                        if await asyncio.to_thread(self._frame_host, task[1]):
+                            # A Store app: the frame clicked in, not any window
+                            # of the host process all Store apps share.
+                            self._off_task = win != task
+                            if not self._off_task:
+                                self._unbound_win = task
+                        else:
+                            self._off_task = front != task[1]
+                        if self._off_task:
+                            self._log("refocus", line=c.verb, result="off_task_at_prompt")
+                    if win is not None:
+                        into = await asyncio.to_thread(self._window_label, win)
+                        if into is not None:
+                            v = replace(v, into=into)
             ok = await confirm(c, v)
             closed = True
         finally:
@@ -2158,6 +2280,7 @@ class Brain:
                 self._refocus_target = None
                 self._target_kind = None
                 self._target_pending = False
+                self._bound = None
                 self._log("refocus", line=cmd.verb, result="adopt_target_dropped")
 
     async def _refocus(self, cmd: Command) -> str | None:
@@ -2180,6 +2303,8 @@ class Brain:
         for `_still_in_front`."""
         if not self._refocus_due or self.front_app is None or not sends_keys(cmd) or self._stopping():
             return None
+        if self._bound is not None and not self._target_pending:
+            return await self._refocus_bound(cmd, self._bound)
         target, answered_in = self._refocus_target, self._answered_in
         if target is None or answered_in is None or target == answered_in:
             if target is None:
@@ -2189,6 +2314,11 @@ class Brain:
             else:
                 result = "target_is_terminal"
             return self._refuse_keys(cmd, result)
+        if self._off_task and not self._target_pending:
+            # #870: the app in front when the prompt opened is not the app the
+            # task was working in (the last click target), and nothing proves
+            # the line is for it: refused, never typed into that app.
+            return self._refuse_keys(cmd, "off_task_app", OFF_TASK_APP)
         front, kind = await asyncio.to_thread(self._read_front)
         if self._target_pending:
             if front is None or front == answered_in:
@@ -2219,13 +2349,128 @@ class Brain:
             )
         elif front != target and front != answered_in:
             return self._refuse_keys(cmd, "other_app_in_front")
-        how = await asyncio.to_thread(bring_to_front, self.front_app, target)
+        frame = self._unbound_win if self._unbound_win is not None and self._unbound_win[1] == target else None
+        if frame is not None:
+            # #870, a Store app: its frame, not the host's first window.
+            how = await asyncio.to_thread(bring_window_to_front, self.front_app, frame)
+        else:
+            how = await asyncio.to_thread(bring_to_front, self.front_app, target)
         self._log("refocus", line=cmd.verb, result="ok" if how else "not_in_front", via=how)
         if not how:
             return self._refuse_keys(cmd, None)
         self._refocus_due = False
         self._send_to = target
+        self._send_to_win = frame
         return None
+
+    def _frame_host(self, pid: int) -> bool:
+        """#870: `pid` is a Store app frame host (Windows), whose windows
+        belong to every Store app."""
+        try:
+            return (self.front_app.bundle_id(pid) or "") in WINDOWS_FRAME_HOSTS  # type: ignore[union-attr]
+        except Exception:
+            return False
+
+    def _windows_on(self) -> bool:
+        """The planned window is tracked (public #3172): a live CLI whose
+        front app reader reads windows (Windows, macOS)."""
+        return not self.cfg.app_client and window_readers(self.front_app)
+
+    async def _refocus_bound(self, cmd: Command, bound: Binding) -> str | None:
+        """Public #3172: `_refocus` for a line the prompt bound to its
+        planned window (planned_window.py) instead of the app in front when
+        the prompt opened. The line goes to that window or is refused; never
+        to the window in front instead. Refused: the app answered in unknown;
+        the planned window is the terminal's (the click landed on it); another
+        window of its app came forward in its place; it closed; a third app,
+        neither the terminal nor what was in front at the prompt, is in front
+        (as `_refocus`); it is not read back in front."""
+        front_app = self.front_app
+        assert front_app is not None
+        win, pid = bound.window
+        answered_in = self._answered_in
+        if answered_in is None:
+            return self._refuse_keys(cmd, "answered_in_unknown", bound=True)
+        if pid == answered_in:
+            return self._refuse_keys(cmd, "target_is_terminal", PLANNED_IS_TERMINAL, bound=True)
+        if bound.replaced:
+            return self._refuse_keys(cmd, "planned_window_replaced", PLANNED_REPLACED, bound=True)
+        if not await asyncio.to_thread(front_app.window_alive, win, pid):  # type: ignore[attr-defined]
+            return self._refuse_keys(cmd, "planned_window_closed", PLANNED_CLOSED, bound=True)
+        front = await asyncio.to_thread(front_app.front_window)  # type: ignore[attr-defined]
+        if front is None:
+            return self._refuse_keys(cmd, "other_app_in_front", bound=True)
+        if front != bound.window:
+            if front[1] == pid:
+                return self._refuse_keys(cmd, "planned_window_replaced", PLANNED_REPLACED, bound=True)
+            if front[1] not in (answered_in, self._refocus_target):
+                return self._refuse_keys(cmd, "other_app_in_front", bound=True)
+        how = await asyncio.to_thread(bring_window_to_front, front_app, bound.window)
+        self._log("refocus", line=cmd.verb, result="ok" if how else "not_in_front", via=how, bound=True)
+        if not how:
+            return self._refuse_keys(cmd, None)
+        self._refocus_due = False
+        self._send_to = pid
+        self._send_to_win = bound.window
+        return None
+
+    def _window_label(self, window: Window) -> str | None:
+        """`App, window title` for the prompt of a bound line (public #3172),
+        each part cut by `prompt_label`; `App, untitled window` when it has
+        no title. None when the app cannot be named or the window is gone.
+        Shown only in the terminal, never logged."""
+        front_app = self.front_app
+        assert front_app is not None
+        win, pid = window
+        try:
+            # #870: a Store app's frame names the app it hosts, not the frame
+            # host every Store app shares.
+            hosted = getattr(front_app, "hosted_pid", None)
+            app_pid = (hosted(win, pid) if callable(hosted) else None) or pid
+            app = prompt_label(front_app.app_name(app_pid) or front_app.bundle_id(app_pid) or "")
+            title = front_app.window_title(win, pid)  # type: ignore[attr-defined]
+        except Exception:
+            return None
+        if not app or title is None:
+            return None
+        return f"{app}, {prompt_label(title) or 'untitled window'}"
+
+    async def _window_under(self, cmd: Command, frame: Frame | None) -> Window | None:
+        """The app window an approved left click is about to land on (public
+        #3172), read before it is posted; None when unknown."""
+        if frame is None:
+            return None
+        try:
+            gx, gy = Mapping.for_frame(frame).to_global(cmd.args["x"], cmd.args["y"])
+            return await asyncio.to_thread(self.front_app.window_at, gx, gy)  # type: ignore[union-attr]
+        except Exception:
+            return None
+
+    async def _look_planned(self, cmd: Command) -> None:
+        """A keyboard line is about to be sent: the planned window stays
+        proven only if it is the window in front (public #3172)."""
+        if self._planned.window is None or not sends_keys(cmd) or not self._windows_on():
+            return
+        self._planned.look(await asyncio.to_thread(self.front_app.front_window))  # type: ignore[union-attr]
+
+    def _track_planned(self, cmd: Command, res: ExecResult, left_click: bool, clicked: Window | None) -> None:
+        """After a line ran (public #3172): a left click names the new
+        planned window; any line that may bring another window forward, or
+        a mutating line that failed, drops it."""
+        if not self._windows_on():
+            return
+        if res.error is not None:
+            if cmd.verb in MUTATING:
+                self._planned.drop()
+                self._task_win = None
+        elif left_click:
+            self._planned.clicked(clicked)
+            self._task_win = clicked  # #870
+        else:
+            platform = resolve_platform(self.cfg.platform)
+            self._planned.ran(cmd, platform)
+            if not keeps_window(cmd, platform):
+                self._task_win = None  # #870: another app may be in front now
 
     async def _after_focus_click(self, cmd: Command) -> str | None:
         """Public #3172, a line that does not type (`_refocus` checks the
@@ -2254,6 +2499,7 @@ class Brain:
         self._refocus_target = None
         self._target_kind = None
         self._target_pending = False
+        self._bound = None
         return self._refuse_keys(cmd, result, why, kind=kind)
 
     async def _still_in_front(self, cmd: Command) -> str | None:
@@ -2264,6 +2510,13 @@ class Brain:
         target = self._send_to
         if target is None or self.front_app is None:
             return None
+        if self._send_to_win is not None:
+            # A bound refocus (public #3172): that window, not only its app.
+            front_win = await asyncio.to_thread(self.front_app.front_window)  # type: ignore[attr-defined]
+            if front_win == self._send_to_win:
+                return None
+            self._refocus_due = True
+            return self._refuse_keys(cmd, "moved_before_send", bound=True)
         front = await asyncio.to_thread(self.front_app.front_pid)
         if front == target:
             return None
@@ -2289,6 +2542,11 @@ class Brain:
         (the keyboard line is refused in `_refocus`)."""
         if not self._refocus_due or self.front_app is None or sends_keys(cmd) or not moves_focus(cmd):
             return
+        # The line after this one is for what it brings, not for the window
+        # the prompt bound (public #3172): the record below decides.
+        self._bound = None
+        self._off_task = False
+        self._unbound_win = None
         if self._answered_in is None:
             return
         front = await asyncio.to_thread(self._front_after_line)
@@ -2543,6 +2801,7 @@ class Brain:
             self._stop_on_refused(cmd, why)  # after the let-go above, which a stop would skip
             return
         self._send_to = None
+        self._send_to_win = None
         refocus_error = await self._after_focus_click(cmd) or await self._refocus(cmd)
         if self._stopping():
             # Stopped while the gate ran (a decider call, a confirmation):
@@ -2550,6 +2809,12 @@ class Brain:
             self._skip_stopped(cmd, timing, held, typed_state)
             return
         refocus_error = refocus_error or await self._still_in_front(cmd)
+        if not refocus_error:
+            await self._look_planned(cmd)
+        left_click = cmd.verb in ("click", "double") and cmd.args.get("button", "left") == "left" and "x" in cmd.args
+        clicked = (
+            await self._window_under(cmd, frame) if left_click and not refocus_error and self._windows_on() else None
+        )
         changes0 = getattr(self.ring, "changes", None)  # counted, not timed: see _settle
         seq0 = getattr(self.ring, "seq", None)
         t = getattr(self.elements, "latest", None)
@@ -2657,6 +2922,7 @@ class Brain:
             if res.error is None and not (cmd.verb in ("type", "el_type") and leaves_field_at(cmd.args["text"]) < 0):
                 # Focus may have left the password field (or Return sent it).
                 self._secure_focus = False
+        self._track_planned(cmd, res, left_click, clicked)
         if res.error is None:
             await self._retarget(cmd)
         if mouse and res.error is None:
@@ -2674,10 +2940,13 @@ class Brain:
             self._last_dispatch_client_t = res.posted_client_t
             if res.error is None:
                 self._last_mutating_cmd, self._changes_at_mutation = cmd, changes0
+                self._last_mutating_via = res.via
                 self._seq_at_mutation = seq0
                 self._last_posted_client_t = res.posted_client_t
                 self._last_posted_t = timing.dispatched_t
                 self._table_at_mutation = table0
+        if cmd.verb in MUTATING or cmd.verb in ("move", "release"):
+            self.acted.append((cmd, res))
         if cmd.verb in MUTATING or cmd.verb in draw.ALL_DRAW_VERBS:  # for the done check's table proof
             table_proof.record_for(self).note(self._turn_no, cmd, verdict, res.error, self.table, self.task)
         if res.error is None:
@@ -4385,32 +4654,41 @@ class Brain:
         return False
 
     def _table_changed_since_mutation(self) -> bool:
-        """True when a fresh, same-size element table tied to a post-action
-        frame changed while pixels stayed still (public #3394). Needs
-        verify_done so a table update alone never accepts done."""
+        """True when Background mode sees a fresh, same-size element table tied
+        to a post-action frame with a semantic, task-relevant change while
+        pixels stayed still (public #3394). Needs verify_done so a table update
+        alone never accepts done; ignores rect shifts, clock ticks, and
+        unrelated rows."""
         before, seq0, posted_t = self._table_at_mutation, self._seq_at_mutation, self._last_posted_t
-        if not self.cfg.verify_done or self.elements is None or before is None or seq0 is None or posted_t is None:
+        cmd = self._last_mutating_cmd
+        if (
+            not self.cfg.background
+            or not self.cfg.verify_done
+            or self.elements is None
+            or cmd is None
+            or before is None
+            or seq0 is None
+            or posted_t is None
+        ):
             return False
         f = self.ring.newest()
         if f is None or f.seq <= seq0:
             return False
         client_t = self._last_posted_client_t
-        if client_t is not None and "captured" in f.meta:
-            cap = _finite_time(f.meta.get("captured"))
-            if cap is None or cap < client_t:
-                return False
-        else:
-            if client_t is not None:
-                cts = _finite_time(f.meta.get("client_ts"))
-                if (cts is not None and cts < client_t) or (
-                    not f.meta.get("meta_received") and getattr(self.ring, "_saw_meta", False)
-                ):
-                    return False
-            if f.t <= posted_t:
-                return False
+        if (
+            client_t is not None
+            and "captured" not in f.meta
+            and not f.meta.get("meta_received")
+            and getattr(self.ring, "_saw_meta", False)
+        ):
+            return False
+        if not shows_after(f, posted_t, client_t):
+            return False
         after = self.elements.for_frame(f.width, f.height)
         before_els, bw, bh = before
-        return after is not None and after.frame_seq >= f.seq and after.fits(bw, bh) and after.elements != before_els
+        if after is None or after.frame_seq < f.seq or not after.fits(bw, bh):
+            return False
+        return _relevant_table_change(before_els, after.elements, cmd, getattr(self, "task", "") or "")
 
     async def _app_state(self, frame: Frame) -> str:
         """Element names and values for a step_done question, so a decider
@@ -4457,6 +4735,9 @@ class Brain:
             if front is None:
                 return None
             pids = {front} if self._refocus_target is None else {front, self._refocus_target}
+            bound = getattr(self, "_bound", None)
+            if bound is not None:
+                pids.add(bound.window[1])  # where a bound refocus sends keys (public #3172)
             bundles = {await asyncio.to_thread(self.front_app.bundle_id, pid) for pid in pids}
         except Exception:
             return None
@@ -5022,6 +5303,40 @@ class Brain:
             error=result.error,
         )
         return result
+
+
+# Non-glue task words for matching a background element-table change; unlike
+# table_proof.SKIP this keeps "search" and "results".
+_TABLE_NOISE_WORDS = frozenset(
+    "a an the and or then also now please just into in on onto of for to from with by at it its "
+    "this that these those my me i you your our there here up down open click press tap hit go "
+    "show find look use make set put fill change button field box item link tab window page".split()
+)
+_TIME_VALUE = re.compile(r"^\s*\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?\s*$", re.I)
+
+
+def _table_terms(text: str) -> set[str]:
+    return {
+        w[:-1] if len(w) > 3 and w.endswith("s") else w for w in table_proof.words(text) if w not in _TABLE_NOISE_WORDS
+    }
+
+
+def _relevant_table_change(before_els: dict[int, dict], after_els: dict[int, dict], cmd: Command, task: str) -> bool:
+    """True when `after_els` changes semantically (ignoring rect shifts and
+    element numbers), beyond HH:MM clock ticks, on a row tied to `task` or
+    the element `cmd` acted on."""
+    old_c = Counter((*table_proof._sig(el), el.get("enabled"), el.get("layer")) for el in before_els.values())
+    new_c = Counter((*table_proof._sig(el), el.get("enabled"), el.get("layer")) for el in after_els.values())
+    added, removed = list(new_c - old_c), list(old_c - new_c)
+    if not added and not removed:
+        return False
+    ticks = {s[:5] + s[6:] for s in removed if _TIME_VALUE.match(str(s[5] or ""))} & {
+        s[:5] + s[6:] for s in added if _TIME_VALUE.match(str(s[5] or ""))
+    }
+    changed = [s for s in added + removed if not (s[:5] + s[6:] in ticks and _TIME_VALUE.match(str(s[5] or "")))]
+    el = cmd.args.get("element")
+    terms = _table_terms(task) | (_table_terms(" ".join(element_names(el))) if isinstance(el, dict) else set())
+    return bool(terms) and any(_table_terms(" ".join(str(x or "") for x in s[1:6])) & terms for s in changed)
 
 
 def timing_table(timings: list[ActionTiming]) -> str:

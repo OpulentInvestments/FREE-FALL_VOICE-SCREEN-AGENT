@@ -335,11 +335,15 @@ async def until_frame(s, seq):
 def click_with_table_change(
     script,
     *,
+    task="open search results",
+    background=True,
     decider=None,
     step_done=0.9,
     verify_done=True,
     max_turns=6,
     baseline=True,
+    before_els=None,
+    after_els=None,
     after_value="3 results",
     after_seq=2,
     after_size=(1280, 831),
@@ -361,7 +365,7 @@ def click_with_table_change(
         script,
         decider=decider,
         early_done_threshold=None,
-        background=True,
+        background=background,
         verify_done=verify_done,
         max_turns=max_turns,
     )
@@ -372,7 +376,7 @@ def click_with_table_change(
     brain.elements = ElementStore()
     size = (1280, 831)
     if baseline:
-        brain.elements.put(table(RESULT, seq=1, size=size))
+        brain.elements.put(table(*(before_els or (RESULT,)), seq=1, size=size))
     original = brain.executor.execute
 
     async def execute(cmd, frame):
@@ -385,7 +389,9 @@ def click_with_table_change(
                 fmeta = dict(meta) if meta is not None else ({"captured": captured} if captured is not None else {})
                 ft = t + 0.1 if meta is not None else t
                 brain.ring.push(Frame(frame.jpeg, *size, ft, display=DISPLAY, changed=False, meta=fmeta))
-            if after_value is not None:
+            if after_els is not None:
+                brain.elements.put(table(*after_els, table="t2", seq=after_seq, size=after_size))
+            elif after_value is not None:
                 brain.elements.put(table(dict(RESULT, value=after_value), table="t2", seq=after_seq, size=after_size))
             if extra_frame_after:
                 brain.ring.push(
@@ -395,7 +401,7 @@ def click_with_table_change(
         return res
 
     brain.executor.execute = execute
-    return asyncio.run(brain.run("open search results")), planner, decider
+    return asyncio.run(brain.run(task)), planner, decider
 
 
 def test_background_table_change_before_ack_lets_verifier_decide():
@@ -443,9 +449,11 @@ def test_background_table_change_stays_refused_without_verify_done():
 @pytest.mark.parametrize(
     "kwargs",
     [
+        dict(background=False),  # Drive mode stays unchanged (Background only)
         dict(after_value="No search yet"),  # identical elements under a new table id
         dict(after_seq=1),  # table older than the post-action frame
         dict(captured=1.4),  # frame captured before the click
+        dict(captured=1.5),  # shows_after requires captured > posted_client_t
         dict(captured=True),  # invalid non-numeric capture time
         dict(meta={"client_ts": 1.4}),  # envelope earlier than the click
         dict(meta={}, saw_meta=True),  # split-meta client whose metadata has not arrived yet
@@ -465,14 +473,51 @@ def test_background_unproven_table_stays_refused(kwargs):
     assert result.status == "done" and result.summary == "already open"
 
 
-def test_background_table_change_coarse_clock_tie_and_failed_followup():
+def test_background_rect_shift_and_unrelated_clock_row_stay_refused():
+    from test_elements import RESULT
+
+    clock0 = dict(n=9, role="AXStaticText", value="12:04", id="clock", x=900, y=6, w=60, h=14)
+    clock1 = dict(clock0, value="12:05")
+    # 1 px rect shift only: semantic rows are identical, so done is refused.
     result, planner, _ = click_with_table_change(
         ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
-        captured=1.5,
-        posted_client_t=1.5,
+        after_els=(dict(RESULT, x=RESULT["x"] + 1),),
     )
-    assert result.status == "done" and result.summary == "opened" and len(planner.calls) == 1
+    assert len(planner.calls) == 2 and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
 
+    # Unrelated clock row updates while the result row stays unchanged: refused.
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        before_els=(RESULT, clock0),
+        after_els=(RESULT, clock1),
+    )
+    assert len(planner.calls) == 2 and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+
+    # Clock value tick is ignored even when the task mentions the clock.
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        task="check the clock",
+        before_els=(RESULT, clock0),
+        after_els=(RESULT, clock1),
+    )
+    assert len(planner.calls) == 2 and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+
+    # Unrelated non-clock row update (unread badge) stays refused too.
+    badge0 = dict(n=10, role="AXStaticText", value="5 unread", id="unread", x=820, y=6, w=70, h=14)
+    badge1 = dict(badge0, value="6 unread")
+    result, planner, _ = click_with_table_change(
+        ['click 746 519\ndone "opened"\n', 'done "already open"\n'],
+        before_els=(RESULT, badge0),
+        after_els=(RESULT, badge1),
+    )
+    assert len(planner.calls) == 2 and result.summary == "already open"
+    assert "No visible screen change after click 746 519" in planner.calls[1]["messages"][1].content
+
+
+def test_background_table_change_after_failed_followup():
     result, planner, _ = click_with_table_change(
         ['click 746 519\ntype "cats"\ndone "opened"\n', 'done "already open"\n'],
         failed_followup=True,
@@ -520,7 +565,7 @@ def test_ws_background_table_change_before_ack_verifies_done(monkeypatch):
             await frame(ws, 18, 1.0, "white", captured=0.9)
             await send(ws, "ax.elements", **payload(RESULT, table="t1", seq=18))
             await asyncio.sleep(0.05)
-            await send(ws, "input.text.append", text="click the button")
+            await send(ws, "input.text.append", text="show the search results")
             c = (await until(ws, "computer.commands"))["cmds"][0]
             assert c["line"] == "click 10 10"
             await frame(ws, 19, 2.0, "white", captured=1.6)
