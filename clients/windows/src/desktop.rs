@@ -176,6 +176,8 @@ pub struct Settings {
     pub open_main: bool,
     /// Put away pop-ups in apps that Primus opens for the user.
     pub close_popups: bool,
+    /// Let chat replies look things up with Google Search.
+    pub web_search: bool,
     pub capture_duration: CaptureDuration,
     pub voice: VoiceSettings,
 }
@@ -189,6 +191,7 @@ impl Default for Settings {
             orb_position: None,
             open_main: false,
             close_popups: true,
+            web_search: true,
             capture_duration: CaptureDuration::AskEveryTime,
             voice: VoiceSettings::default(),
         }
@@ -208,6 +211,7 @@ impl Settings {
                 "orb_y" => y = value.parse().ok(),
                 "activation" => s.open_main = value == "main",
                 "popups" => s.close_popups = value != "leave",
+                "web_search" => s.web_search = value != "off",
                 "capture_duration" => capture = value,
                 "capture_custom_minutes" => custom = value.parse().unwrap_or(10),
                 _ => s.voice.read(name, value),
@@ -230,6 +234,7 @@ impl Settings {
         }
         out += &format!("activation={}\n", if self.open_main { "main" } else { "prompt" });
         out += &format!("popups={}\n", if self.close_popups { "close" } else { "leave" });
+        out += &format!("web_search={}\n", if self.web_search { "on" } else { "off" });
         out += &format!("capture_duration={}\n", self.capture_duration.setting_value());
         if let CaptureDuration::CustomMinutes(minutes) = &self.capture_duration {
             out += &format!("capture_custom_minutes={minutes}\n");
@@ -508,6 +513,7 @@ mod tests {
             orb_position: Some((-1900, 40)),
             open_main: true,
             close_popups: false,
+            web_search: false,
             capture_duration: CaptureDuration::AskEveryTime,
             voice: VoiceSettings {
                 wake: true,

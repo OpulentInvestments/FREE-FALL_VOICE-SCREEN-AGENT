@@ -61,6 +61,7 @@ body.empty #hello{display:block}
 footer{padding-bottom:10px}
 #box{display:flex;align-items:flex-end;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:10px 10px 10px 18px;box-shadow:0 4px 18px rgba(0,0,0,.08)}
 #box:focus-within{border-color:var(--dim)}
+.msg a{color:var(--accent,#6ea8fe);text-decoration:underline;overflow-wrap:anywhere}
 textarea{flex:1;font:inherit;color:inherit;background:none;border:0;outline:none;resize:none;max-height:200px;padding:5px 0}
 #send{background:var(--accent);color:#fff;width:36px;height:36px;border-radius:50%;padding:9px;flex:none}
 #send:disabled{opacity:.35;cursor:default}
@@ -138,6 +139,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
     <select id="s-activation"><option value="prompt">The floating prompt</option><option value="main">The main window</option></select>
     <label><input type="checkbox" id="s-orb"> Show the floating orb</label>
     <label><input type="checkbox" id="s-popups"> Close pop-ups in apps I open</label>
+    <label><input type="checkbox" id="s-search"> Search the web when answering</label>
     <button type="button" id="s-reset-orb">Reset orb position</button>
     <h3>Screen privacy</h3>
     <div class="fine" id="s-auth-status">Screen capture asks every time.</div>
@@ -217,14 +219,23 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
   }
 
   // Markdown is built as DOM nodes with textContent: model text is never parsed as HTML.
+  // Links open in the user's browser; the address shows on hover.
+  function link(text, url) {
+    const a = el("a", "", text);
+    a.href = "#";
+    a.title = url;
+    a.onclick = e => { e.preventDefault(); post({type: "openLink", url}); };
+    return a;
+  }
   function inline(parent, text) {
-    const re = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*)|(\*[^*\s][^*\n]*?\*)/g;
+    const re = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*)|(\*[^*\s][^*\n]*?\*)|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)/g;
     let last = 0, m;
     while ((m = re.exec(text))) {
       parent.append(text.slice(last, m.index));
       if (m[1]) parent.append(el("code", "", m[1].slice(1, -1)));
       else if (m[2]) parent.append(el("strong", "", m[2].slice(2, -2)));
-      else parent.append(el("em", "", m[3].slice(1, -1)));
+      else if (m[3]) parent.append(el("em", "", m[3].slice(1, -1)));
+      else parent.append(link(m[4], m[5]));
       last = re.lastIndex;
     }
     parent.append(text.slice(last));
@@ -371,6 +382,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
     $("s-activation").value = desktop.activation;
     $("s-orb").checked = desktop.orb;
     $("s-popups").checked = desktop.closePopups !== false;
+    $("s-search").checked = desktop.webSearch !== false;
     $("s-capture-duration").value = desktop.captureDuration || "ask";
     $("s-custom-minutes").value = desktop.customMinutes || 10;
     updateAuthorization();
@@ -380,7 +392,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
     d.onclose = () => {
       if (d.returnValue === "ok") {
         post({type: "settings", model: $("s-model").value, key: $("s-key").value});
-        post({type: "desktop", hotkey: $("s-hotkey").value, orb: $("s-orb").checked, closePopups: $("s-popups").checked, activation: $("s-activation").value, captureDuration: $("s-capture-duration").value, customMinutes: Number($("s-custom-minutes").value), voice: voiceChoices()});
+        post({type: "desktop", hotkey: $("s-hotkey").value, orb: $("s-orb").checked, closePopups: $("s-popups").checked, webSearch: $("s-search").checked, activation: $("s-activation").value, captureDuration: $("s-capture-duration").value, customMinutes: Number($("s-custom-minutes").value), voice: voiceChoices()});
       }
       $("s-key").value = "";
     };

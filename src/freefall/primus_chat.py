@@ -14,6 +14,7 @@ import re
 import sys
 from collections.abc import AsyncIterator, Callable
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -43,6 +44,36 @@ class AudioClip:
         return base64.b64encode(self._wav).decode("ascii")
 
 
+SOURCES = "\n\nSources:\n- ["
+
+
+def wants_search(raw: bytes) -> bool:
+    """Only an ordinary chat reply asks to search; never one with a picture or
+    recording."""
+    try:
+        obj = json.loads(raw)
+        return obj.get("search") is True and not obj.get("images") and not obj.get("audio")
+    except (UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+        return False
+
+
+def source_list(provider: Any) -> str:
+    """Markdown links to what a searched reply used, or nothing."""
+
+    def label(text: str) -> str:
+        return " ".join(text.replace("[", "(").replace("]", ")").split())[:120]
+
+    lines = [
+        f"- [{label(title)}]({quote(uri, safe=':/?&=%#+,;@!$~*-._')})"
+        for title, uri in getattr(provider, "sources", [])[:5]
+    ]
+    lines += [
+        f"- [Searched Google for: {label(q)}](https://www.google.com/search?q={quote(q, safe='')})"
+        for q in getattr(provider, "queries", [])[:3]
+    ]
+    return "\n\nSources:\n" + "\n".join(lines) if lines else ""
+
+
 def parse_request(raw: bytes) -> tuple[str, str, list[Message], list[Frame]]:
     if len(raw) > MAX_INPUT:
         raise ChatRequestError("conversation is too large")
@@ -68,6 +99,9 @@ def parse_request(raw: bytes) -> tuple[str, str, list[Message], list[Frame]]:
         text = turn.get("content")
         if not isinstance(text, str) or not text:
             raise ChatRequestError("conversation contains an empty message")
+        if turn["role"] == "assistant":
+            # The link list was for the user; the model does not need it back.
+            text = text.split(SOURCES)[0] or text
         messages.append(Message("assistant" if turn["role"] == "assistant" else "user", text))
     images: list[Frame] = []
     raw_images = obj.get("images", [])
@@ -127,18 +161,32 @@ async def response_events(
             )
         )
         provider = make(model, key)
+        search = wants_search(raw)
         produced = False
-        async for delta in provider.stream(messages, images=images, max_tokens=8192):
-            if not isinstance(delta, str):
-                continue
-            if delta:
-                produced = True
-                yield {"type": "delta", "text": str(delta)}
+        while True:
+            provider.search = search
+            try:
+                async for delta in provider.stream(messages, images=images, max_tokens=8192):
+                    if not isinstance(delta, str):
+                        continue
+                    if delta:
+                        produced = True
+                        yield {"type": "delta", "text": str(delta)}
+                break
+            except ProviderError:
+                if not search or produced:
+                    raise
+                # The model or the key's quota may not allow searching.
+                search = False
+                yield {"type": "delta", "text": "(Web search is unavailable right now, so this may be out of date.)\n\n"}
         if not produced:
             yield {"type": "error", "message": "Gemini returned no text content.", "status": None}
             return
         if getattr(getattr(provider, "timing", None), "truncated", False):
             yield {"type": "delta", "text": "\n\n(The reply hit its length limit. Ask me to continue.)"}
+        sources = source_list(provider) if search else ""
+        if sources:
+            yield {"type": "delta", "text": sources}
         yield {"type": "complete"}
     except ProviderError as exc:
         yield {

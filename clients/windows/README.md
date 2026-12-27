@@ -417,3 +417,7 @@ expenses" or "undo the last file change".
 Check on a real Windows PC: open Word through Primus with a pop-up due; "open Word and write a short letter"; a task with several dialogs; "play me a video file" with a Videos folder added.
 
 "Use computer" is no longer needed for requests that name an app ("write a short letter in Word") or point at the screen ("click Save"). The approvals are unchanged, and the button stays for anything Primus does not recognise.
+
+## Web search
+
+Chat replies can use Gemini's Google Search tool, with no browser opened; sources are listed under the answer. It is not used for screen captures, computer plans or file requests. Turn it off with "Search the web when answering" in Settings. Google may limit or charge for search on your API key. Google's terms require its Search Suggestions widget, which Primus does not yet render (it links the queries instead): sort that out before giving Primus to others.

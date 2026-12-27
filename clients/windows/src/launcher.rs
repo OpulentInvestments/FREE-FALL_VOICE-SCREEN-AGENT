@@ -161,6 +161,15 @@ pub fn app_name(name: &str) -> String {
     }
 }
 
+/// An ordinary https address, safe to hand to the browser.
+pub fn web_link(url: &str) -> bool {
+    url.len() <= 2000
+        && url
+            .strip_prefix("https://")
+            .is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/'))
+        && url.chars().all(|c| c.is_ascii_graphic() && !"\"<>\\^`{|}".contains(c))
+}
+
 /// What a typed or spoken message asks Primus to do on screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
@@ -393,6 +402,21 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn only_plain_https_links_are_opened() {
+        assert!(web_link("https://www.google.com/search?q=rain"));
+        for bad in [
+            "http://a.com",
+            "file:///c:/x.exe",
+            "https://",
+            "https:///x",
+            "https://a.com/\" /c calc",
+            "calc",
+        ] {
+            assert!(!web_link(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -27,6 +27,7 @@ pub fn transcribe(model: &str, api_key: &str, wav: &[u8]) -> Result<String, Stri
         &messages,
         &[],
         Some(wav),
+        false,
         &VOICE_CHILD,
         &mut |e| match e {
             Event::Delta(d) => text.push_str(&d),
@@ -112,7 +113,7 @@ impl ChatProvider for GeminiProvider {
         messages: &[ChatMessage],
         emit: &mut dyn FnMut(Event),
     ) -> Result<(), String> {
-        self.stream_request(model, api_key, messages, &[], None, &CHILD, emit)
+        self.stream_request(model, api_key, messages, &[], None, false, &CHILD, emit)
     }
 
     fn stream_with_images(
@@ -123,11 +124,22 @@ impl ChatProvider for GeminiProvider {
         images: &[ImageInput],
         emit: &mut dyn FnMut(Event),
     ) -> Result<(), String> {
-        self.stream_request(model, api_key, messages, images, None, &CHILD, emit)
+        self.stream_request(model, api_key, messages, images, None, false, &CHILD, emit)
     }
 }
 
 impl GeminiProvider {
+    /// A chat reply that may look things up on the web.
+    pub fn stream_searching(
+        &self,
+        model: &str,
+        api_key: &str,
+        messages: &[ChatMessage],
+        emit: &mut dyn FnMut(Event),
+    ) -> Result<(), String> {
+        self.stream_request(model, api_key, messages, &[], None, true, &CHILD, emit)
+    }
+
     fn stream_request(
         &self,
         model: &str,
@@ -135,6 +147,7 @@ impl GeminiProvider {
         messages: &[ChatMessage],
         images: &[ImageInput],
         audio: Option<&[u8]>,
+        search: bool,
         slot: &'static Slot,
         emit: &mut dyn FnMut(Event),
     ) -> Result<(), String> {
@@ -189,6 +202,9 @@ impl GeminiProvider {
             .collect();
         let image_inputs:Vec<_>=images.iter().map(|image|serde_json::json!({"mime_type":image.mime_type,"width":image.width,"height":image.height,"data":base64(&image.jpeg)})).collect();
         let mut request = serde_json::json!({"model":model,"api_key":api_key,"messages":turns,"images":image_inputs});
+        if search {
+            request["search"] = true.into();
+        }
         if let Some(wav) = audio {
             request["audio"] = serde_json::json!({"mime_type":"audio/wav","data":base64(wav)});
         }

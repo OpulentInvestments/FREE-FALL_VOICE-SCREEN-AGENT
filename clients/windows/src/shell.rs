@@ -61,6 +61,7 @@ use windows::{
         },
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
+            Shell::ShellExecuteW,
             WindowsAndMessaging::*,
         },
     },
@@ -764,6 +765,8 @@ fn generate_request(
         };
         let result = if let Some(image) = image {
             provider::GeminiProvider.stream_with_images(&model, &key, &messages, &[image], &mut on_event)
+        } else if load_settings().web_search {
+            provider::GeminiProvider.stream_searching(&model, &key, &messages, &mut on_event)
         } else {
             provider::GeminiProvider.stream(&model, &key, &messages, &mut on_event)
         };
@@ -2406,6 +2409,7 @@ fn desktop_state(app: &App) -> serde_json::Value {
         "hotkey":app.settings.hotkey.label(),
         "orb":app.settings.orb,
         "closePopups":app.settings.close_popups,
+        "webSearch":app.settings.web_search,
         "activation":if app.settings.open_main { "main" } else { "prompt" },
         "error":app.shortcut_error,
         "captureDuration":app.settings.capture_duration.setting_value(),
@@ -2449,6 +2453,9 @@ fn change_desktop(hwnd: HWND, request: &serde_json::Value) {
         }
         if let Some(close) = request["closePopups"].as_bool() {
             app.settings.close_popups = close;
+        }
+        if let Some(search) = request["webSearch"].as_bool() {
+            app.settings.web_search = search;
         }
         if let Some(value) = request["captureDuration"].as_str() {
             let custom = request["customMinutes"].as_u64().unwrap_or(10).clamp(1, 1440) as u16;
@@ -3199,6 +3206,18 @@ fn acted(hwnd: HWND, text: &str, from_prompt: bool) -> bool {
     true
 }
 
+/// Opens a link the user clicked in a reply, in their own browser.
+fn open_link(url: &str) {
+    if !launcher::web_link(url) {
+        return;
+    }
+    let url = HSTRING::from(url);
+    // SAFETY: the strings live for the call; only an https address gets here.
+    unsafe {
+        ShellExecuteW(None, w!("open"), &url, None, None, SW_SHOWNORMAL);
+    }
+}
+
 fn page_message(hwnd: HWND, message: &str, from_prompt: bool) {
     let Ok(request) = serde_json::from_str::<serde_json::Value>(message) else {
         return;
@@ -3267,6 +3286,7 @@ fn page_message(hwnd: HWND, message: &str, from_prompt: bool) {
                 &serde_json::json!({"type":"computerTargets","apps":computer_target_choices()}),
             );
         }),
+        "openLink" => open_link(request["url"].as_str().unwrap_or_default()),
         "openMain" => {
             // Keep the answer: hide the prompt without stopping the reply.
             with_app(|app| app.from_prompt = false);
