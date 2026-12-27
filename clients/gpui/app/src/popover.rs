@@ -6,7 +6,8 @@
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Window, div, px,
+    KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, ParentElement, Render,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 
 use crate::components::{
@@ -23,6 +24,7 @@ pub struct PopoverWindow {
     core: Entity<AppCore>,
     focus_handle: FocusHandle,
     cursor_pos: usize,
+    talk_key_held: bool,
 }
 
 impl PopoverWindow {
@@ -34,6 +36,33 @@ impl PopoverWindow {
             core,
             focus_handle,
             cursor_pos: draft_len,
+            talk_key_held: false,
+        }
+    }
+
+    fn handle_key_up(
+        &mut self,
+        ev: &KeyUpEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.talk_key_held
+            && (ev.keystroke.key.as_str() == "space" || !ev.keystroke.modifiers.control)
+        {
+            self.talk_key_held = false;
+            self.core.update(cx, |c, cx| c.stop_listening(cx));
+        }
+    }
+
+    fn handle_modifiers_changed(
+        &mut self,
+        ev: &ModifiersChangedEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.talk_key_held && !ev.modifiers.control {
+            self.talk_key_held = false;
+            self.core.update(cx, |c, cx| c.stop_listening(cx));
         }
     }
 
@@ -70,7 +99,17 @@ impl PopoverWindow {
                     return;
                 }
                 "space" => {
-                    self.core.update(cx, |c, cx| c.toggle_listening(cx));
+                    if ev.is_held {
+                        return;
+                    }
+                    let already_listening = self.core.read(cx).state.listening;
+                    if already_listening {
+                        self.talk_key_held = false;
+                        self.core.update(cx, |c, cx| c.stop_listening(cx));
+                    } else {
+                        self.talk_key_held = true;
+                        self.core.update(cx, |c, cx| c.start_listening(cx));
+                    }
                     return;
                 }
                 _ => {}
@@ -1164,6 +1203,8 @@ impl Render for PopoverWindow {
         div()
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
+            .on_key_up(cx.listener(Self::handle_key_up))
+            .on_modifiers_changed(cx.listener(Self::handle_modifiers_changed))
             .size_full()
             .p(px(8.0))
             .bg(gpui::transparent_black())
