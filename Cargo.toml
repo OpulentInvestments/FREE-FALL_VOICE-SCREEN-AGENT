@@ -42,6 +42,10 @@ opt-level = 3
 [profile.dev.package.xenode-reflex]
 opt-level = 3
 
+# Gives pictures of the screen another size, dot by dot.
+[profile.dev.package.xenode-reading]
+opt-level = 3
+
 # Everything from others: it is compiled once, and used in every test.
 [profile.dev.package."*"]
 opt-level = 2

@@ -1433,6 +1433,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-reading"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde_json",
+ "windows",
+ "xenode-fixtures",
+ "xenode-home",
+]
+
+[[package]]
 name = "xenode-reflex"
 version = "0.1.0"
 dependencies = [
