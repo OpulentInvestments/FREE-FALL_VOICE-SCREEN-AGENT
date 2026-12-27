@@ -14,6 +14,7 @@ pub use codes::{Kind, code, code_of};
 pub use made::{SETS, dice, export, make, token};
 pub use place::{domain, origin};
 pub use stretch::stretch;
+pub use zeroize::Zeroizing;
 
 use serde::{Deserialize, Deserializer};
 use std::{
@@ -26,7 +27,7 @@ use std::{
     time::Duration,
 };
 use xenode_py::json::quoted;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroize;
 
 /// A text that nobody may read. It shows nothing when it is printed, and its place in memory is wiped as soon as nobody needs it.
 #[derive(Clone, Default, PartialEq, Eq)]

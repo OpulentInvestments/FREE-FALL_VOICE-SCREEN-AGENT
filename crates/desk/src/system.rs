@@ -17,7 +17,7 @@ use std::{
         mpsc::{Receiver, Sender, channel},
     },
     thread,
-    time::Instant,
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use windows::{
     Win32::{
@@ -34,8 +34,9 @@ use windows::{
         UI::{
             Input::KeyboardAndMouse::{MOD_ALT, MOD_CONTROL, RegisterHotKey, UnregisterHotKey},
             Shell::{
-                Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FileOpenDialog,
-                IFileOpenDialog, SIGDN_FILESYSPATH, ShellExecuteW,
+                Common::COMDLG_FILTERSPEC, FOLDERID_Documents, FOS_FILEMUSTEXIST,
+                FOS_FORCEFILESYSTEM, FileOpenDialog, IFileOpenDialog, KF_FLAG_DEFAULT,
+                SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteW,
             },
             WindowsAndMessaging::*,
         },
@@ -49,7 +50,8 @@ use xenode_cloud::{
     sight::eyesight,
 };
 use xenode_hands::{real::Real, world::World as Screen};
-use xenode_mind::veil::Veil;
+use xenode_mind::{veil::Veil, window::Window};
+use xenode_secrets::Look;
 use xenode_task::{
     serve::let_go,
     worker::{self, TASK, Told},
@@ -562,6 +564,37 @@ impl World for System {
 
     fn prompted(&self) -> bool {
         crate::signin::prompted()
+    }
+
+    // ---- passwords
+
+    fn sign_in(&self, _: &Window) -> Box<dyn FnOnce() -> Option<Look> + Send> {
+        Box::new(|| None)
+    }
+
+    fn written_name(&self, _: &Window) -> Box<dyn FnOnce() -> Option<String> + Send> {
+        Box::new(|| None)
+    }
+
+    fn documents(&self) -> PathBuf {
+        // SAFETY: Windows gives a text of its own, which is read up to its end and released.
+        unsafe {
+            let found = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None);
+            found.map_or(PathBuf::new(), |name| {
+                let folder = name.to_string().unwrap_or_default();
+                CoTaskMemFree(Some(name.0.cast()));
+                folder.into()
+            })
+        }
+    }
+
+    fn date(&self) -> f64 {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        since.map_or(0.0, |since| since.as_secs_f64())
+    }
+
+    fn dice(&mut self, below: usize) -> usize {
+        xenode_secrets::dice(below)
     }
 }
 

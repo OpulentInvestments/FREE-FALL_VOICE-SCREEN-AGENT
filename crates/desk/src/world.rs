@@ -8,7 +8,8 @@ use std::{
     sync::Arc,
 };
 use xenode_hands::world::World as Screen;
-use xenode_mind::veil::Veil;
+use xenode_mind::{veil::Veil, window::Window};
+use xenode_secrets::Look;
 use xenode_thinker::Set;
 use xenode_update::{Newest, No};
 
@@ -202,6 +203,17 @@ pub trait World {
     fn prompted(&self) -> bool;
 
     // ---- passwords
+
+    /// What this window wants from somebody who signs in. No value is told. None: it cannot be read.
+    fn sign_in(&self, win: &Window) -> Box<dyn FnOnce() -> Option<Look> + Send>;
+    /// What the user has written there already as their name for a new account.
+    fn written_name(&self, win: &Window) -> Box<dyn FnOnce() -> Option<String> + Send>;
+    /// The folder with the user's own files.
+    fn documents(&self) -> PathBuf;
+    /// Seconds since 1970.
+    fn date(&self) -> f64;
+    /// A number below this one that nobody can guess.
+    fn dice(&mut self, below: usize) -> usize;
 
     // ---- numbers and the grid
 

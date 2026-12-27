@@ -8,12 +8,15 @@ process is started, and nobody is asked anything. The Rust desk has the same con
 """
 
 import dataclasses
+import functools
 import ast
 import importlib
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -111,9 +114,9 @@ from PySide6.QtGui import QFocusEvent, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 
 app = QApplication([])
-from ffdesk import account, caption, codex, common, continuous, desk, dictation, field, journal, overlay, own, plan, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
+from ffdesk import account, caption, codex, common, continuous, desk, dictation, field, journal, overlay, own, plan, private, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
 from ffdesk import theme as themes  # noqa: E402
-from ffdrive import called, dictate, indic_ear, launcher, media, memory, names, nowplaying, steps, switching, winutil  # noqa: E402
+from ffdrive import called, dictate, indic_ear, launcher, media, memory, names, nowplaying, steps, switching, uia, vault, winutil  # noqa: E402
 import talking  # noqa: E402
 
 for module in list(sys.modules.values()):
@@ -132,7 +135,7 @@ launcher.resolve_app = lambda name, real=launcher.resolve_app: real(name)
 switching.clear = switching.away = lambda *a: None
 window = winutil.Window(42, "Notes", "Notes", 420, "notes.exe", (0, 0, 1000, 700))
 winutil.foreground = winutil.info = lambda *a: dataclasses.replace(window, exe=now.exe)
-winutil.protected_reason, winutil.input_desktop = lambda w: None, lambda: "Default"
+winutil.protected_reason, winutil.input_desktop = lambda w: None, lambda: "Winlogon" if now.locks else "Default"
 real32 = runtime.user32
 runtime.user32 = NS(
     IsWindow=lambda h: 1, IsIconic=lambda h: 0, GetForegroundWindow=lambda: 42, SetForegroundWindow=lambda h: 1, GetWindowThreadProcessId=lambda *a: 1, RegisterHotKey=lambda *a: 1,
@@ -506,6 +509,57 @@ def speaker(d):
     return one
 
 
+# ---- logins: a real file with invented ones in a folder of its own, and a page that is only told
+
+SAFE = Path(tempfile.mkdtemp(prefix="talks-"))
+vault.PATH = SAFE / "logins.bin"
+
+
+def dice(below):
+    """Chance that is the same each time, also in the Rust test."""
+    now.seed = (now.seed * 1103515245 + 12345) % 2**31
+    return (now.seed >> 8) % below
+
+
+def told(what):
+    if what is None:
+        raise OSError("it cannot be read")
+    return what
+
+
+vault.secrets = NS(choice=lambda signs: signs[dice(len(signs))], token_hex=lambda many: "".join("0123456789abcdef"[dice(16)] for _ in range(2 * many)))
+private.os = NS(urandom=lambda many: bytes(dice(256) for _ in range(many)))
+private.time = NS(monotonic=time.monotonic, time=lambda: 1_800_000_000.25)
+vault.look, vault.typed, uia.text = lambda win: told(now.page), lambda win: told(now.typed), lambda win, **more: told(now.message)
+
+
+def keep(talk):
+    """The file as the talk begins."""
+    now.seed, now.page, now.typed, now.message, now.phrase = 0, None, None, None, talk.get("passphrase", "")
+    now.locks = False
+    shutil.rmtree(SAFE, ignore_errors=True)
+    private.DOCUMENTS = SAFE / talk.get("documents", "Documents")
+    private.DOCUMENTS.mkdir(parents=True)
+    now.salt = bytes(range(1, 17)) if now.phrase else vault.OPEN
+    if logins := talk.get("logins"):
+        vault.save(vault.PATH, [vault.Login(**one) for one in logins], opened(now.phrase, now.salt), now.salt)
+
+
+@functools.lru_cache(None)
+def opened(words, salt):
+    return vault.stretch(words, salt) if words else b""
+
+
+def kept(d):
+    """What the file holds now."""
+    try:
+        salt = vault.locked(vault.PATH)
+        key = b"" if not salt else d.private.key or opened(now.phrase, salt)
+        return [dataclasses.asdict(one) for one in vault.load(vault.PATH, key)]
+    except (OSError, ValueError):
+        return "closed"
+
+
 def begin(talk):
     clock.now, clock.timers, clock.count = 1000.0, [], 0
     remember(talk.get("memory"))
@@ -515,6 +569,7 @@ def begin(talk):
     if "words" in talk:
         memory.WORDS.parent.mkdir(parents=True, exist_ok=True)
         memory.WORDS.write_text("\n".join(talk["words"]), "utf-8")
+    keep(talk)
     now.events, now.playing, now.rows = [], [dict(one) for one in talk.get("playing", ())], [dict(one) for one in talk.get("rows", ())]
     now.hears, now.deaf, now.desktop, now.prompted, now.model = bool(talk.get("ear")), False, "Default", False, bool(talk.get("model"))
     now.mic = NS(broken=False, level=0, silent=0.0, cleaning=False, open=False)
@@ -703,6 +758,12 @@ def do(d, step):
     elif what == "set":
         d.s[args[0]] = args[1]
         d.mode_changed()
+    elif what in ("page", "typed", "message", "phrase", "locks"):
+        setattr(now, what, args[0])
+    elif what == "file":  # something else stands there
+        vault.PATH.write_bytes(args[0].encode())
+    elif what == "document":
+        (private.DOCUMENTS / args[0]).write_text(args[1], "utf-8")
     elif what == "begin":
         p.opening = ""
         p.begin(*args)
@@ -768,6 +829,10 @@ def more(talk, d):
         out["set"] = {name: d.s.get(name) for name in talk["watch"]}
     if "speaks" in talk:
         out["said"] = now.said
+    if "logins" in talk:
+        p, folder = d.private, private.DOCUMENTS
+        out["secret"] = [p.on, p.talk, p.hidden, p.prompt, p.about_to()]
+        out["kept"], out["files"] = kept(d), {file.name: file.read_bytes().decode("utf-8") for file in sorted(folder.iterdir())}
     return out
 
 

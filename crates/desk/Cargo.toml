@@ -23,6 +23,7 @@ xenode-moving = { path = "../moving" }
 xenode-py = { path = "../py" }
 xenode-reading = { path = "../reading" }
 xenode-screen = { path = "../screen" }
+xenode-secrets = { path = "../secrets" }
 xenode-task = { path = "../task" }
 xenode-thinker = { path = "../thinker" }
 xenode-update = { path = "../update" }
@@ -64,6 +65,7 @@ xenode-fixtures = { path = "../fixtures" }
 xenode-hands = { path = "../hands" }
 xenode-mind = { path = "../mind" }
 xenode-moving = { path = "../moving" }
+xenode-secrets = { path = "../secrets" }
 xenode-task = { path = "../task" }
 xenode-theatre = { path = "../theatre" }
 xenode-thinker = { path = "../thinker" }

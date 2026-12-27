@@ -150,7 +150,7 @@ pub struct Plan {
     /// What the user did not agree to just now.
     unwanted: String,
     /// When something was said last, and the last sign of life.
-    spoke: f64,
+    pub(crate) spoke: f64,
     sign: String,
     began: f64,
     mused: u64,
@@ -791,7 +791,7 @@ impl Desk {
     }
 
     /// The task that is waiting asked something.
-    fn reply(&mut self, said: &str) {
+    pub(crate) fn reply(&mut self, said: &str) {
         let waits = self
             .plan
             .steps
@@ -1205,7 +1205,7 @@ impl Desk {
     }
 
     /// Finish the running step, start nothing new. A long one is halted and started again later.
-    fn pause(&mut self, why: &str) {
+    pub(crate) fn pause(&mut self, why: &str) {
         let plan = &mut self.plan;
         let works = plan.active.is_some() || plan.next_todo().is_some();
         plan.early = plan.thinking && !works;
