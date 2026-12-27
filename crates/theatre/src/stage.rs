@@ -2,6 +2,7 @@
 
 use crate::chess::Board;
 use crate::editor::{Editing, Editor};
+use crate::shapes::Shape;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -101,6 +102,8 @@ pub struct Page {
     pub ways: BTreeMap<usize, Way>,
     /// The cursor cannot be taken out of the address bar.
     pub holds: bool,
+    /// What is only painted.
+    pub shapes: Vec<Shape>,
 }
 
 /// A document inside of another one.
@@ -193,6 +196,8 @@ pub enum Effect {
     Board(isize, Box<Board>),
     /// The window goes so many pixels further, with everything in it.
     Moved(isize, i32, i32),
+    /// A window goes there: its left and its top.
+    Place(isize, i32, i32),
 }
 
 /// `when`: "click New event", "click *" (whatever it is), "double …", "right …", "drag A > B", "press ctrl+s", "open notepad.exe", "close 11", "ask 3", "scroll", "hover …"
@@ -336,6 +341,8 @@ pub struct Stage {
     pub held: BTreeSet<u16>,
     pub down: Option<(Which, (i32, i32))>,
     pub clicked: Option<(f64, (i32, i32))>,
+    /// Every time that the left button went down, and where.
+    pub taps: Vec<(f64, (i32, i32))>,
     pub later: Vec<(f64, Vec<Effect>)>,
     pub used: Vec<usize>,
     pub log: Vec<Value>,
@@ -360,6 +367,7 @@ impl Stage {
             held: BTreeSet::new(),
             down: None,
             clicked: None,
+            taps: vec![],
             later: piece
                 .later
                 .iter()
@@ -633,6 +641,12 @@ impl Stage {
                     self.front = 0;
                 } else {
                     self.fall_back();
+                }
+            }
+            Effect::Place(hwnd, x, y) => {
+                if let Some(win) = self.win_mut(hwnd) {
+                    let [l, t, r, b] = win.told.rect;
+                    win.told.rect = [x, y, x + r - l, y + b - t];
                 }
             }
             Effect::Plays(all) => self.playing = all.iter().map(Playing2::real).collect(),
@@ -1138,7 +1152,12 @@ impl Stage {
                     };
                     self.cursor = (along(x, l, r - l), along(y, t, b - t));
                 }
-                Event::Button { which, up: false } => self.down = Some((which, self.cursor)),
+                Event::Button { which, up: false } => {
+                    self.down = Some((which, self.cursor));
+                    if which == Which::Left {
+                        self.taps.push((self.clock, self.cursor));
+                    }
+                }
                 Event::Button { which, up: true } => self.let_go(which),
                 Event::Wheel { notches, .. } => self.rolled(notches),
                 Event::Letter { unit, up: false } => {

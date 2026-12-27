@@ -3,6 +3,7 @@
 use crate::{
     form::Controls,
     paint,
+    shapes::Invented,
     stage::{Effect, Piece, Stage, Win},
 };
 use serde_json::{Value, json};
@@ -32,6 +33,7 @@ use xenode_screen::{
     glance::SMALL,
     lens::{Frame, Lens},
     picture::{Box4, Filter, Grey, Picture},
+    reader::Reader,
     windows::{PROTECTED, SHELLS, asks_to_sign_in},
 };
 
@@ -966,6 +968,10 @@ impl World for Theatre {
         // A monitor shows sixty pictures in a second, and Windows gives out each of them once
         self.sleep(1.0 / 60.0);
         Ok(paint::seen(&self.stage(), part))
+    }
+
+    fn reader(&self) -> Option<Arc<dyn Reader>> {
+        Some(Arc::new(Invented))
     }
 
     fn lens(self: Arc<Self>, part: Box4) -> Seen<Box<dyn Lens>> {

@@ -11,7 +11,10 @@ use xenode_hands::{
     world::{Caret, Show, Tab, World},
 };
 use xenode_mind::window::Window;
-use xenode_screen::form::{Is, Text};
+use xenode_screen::{
+    dots::{Dot, View},
+    form::{Is, Text},
+};
 
 static STAGE: Mutex<Option<Theatre>> = Mutex::new(None);
 
@@ -131,6 +134,12 @@ fn asked(name: &str, a: &Value) -> Value {
         "log" => json!(stage.log()),
         "write" => {
             stage.write(a[0].clone());
+            Value::Null
+        }
+        "effect" => {
+            if let Ok(what) = serde_json::from_value(a[0].clone()) {
+                stage.stage().happens(what);
+            }
             Value::Null
         }
         "voice" => {
@@ -366,6 +375,25 @@ pub unsafe extern "C" fn theatre_free(answer: *mut c_char) {
         // SAFETY: it was made there.
         drop(unsafe { CString::from_raw(answer) });
     }
+}
+
+/// What the stage has written in a picture: `[[text, [left, top, right, bottom]], …]`. Released with `theatre_free`.
+///
+/// # Safety
+/// `dots` holds `wide * high * 3` bytes: blue, green and red of each dot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn theatre_read(dots: *const u8, wide: c_int, high: c_int) -> *mut c_char {
+    let (wide, high) = (wide.max(0) as usize, high.max(0) as usize);
+    // SAFETY: the caller gives so many.
+    let bytes = unsafe { std::slice::from_raw_parts(dots, wide * high * 3) };
+    let dots: Vec<Dot> = bytes
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|[b, g, r]| [*b, *g, *r, 0])
+        .collect();
+    let told = json!(crate::shapes::read(View::new(&dots, wide, high))).to_string();
+    CString::new(told).unwrap_or_default().into_raw()
 }
 
 /// The dots of a part of the screen, four bytes for each: blue, green, red, nothing. `kind` 0: as it is, made smaller by leaving dots out.

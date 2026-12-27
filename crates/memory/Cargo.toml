@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64 = "0.22"
+flate2 = "1"
 serde_json = { workspace = true }
 xenode-home = { path = "../home" }
 xenode-mind = { path = "../mind" }

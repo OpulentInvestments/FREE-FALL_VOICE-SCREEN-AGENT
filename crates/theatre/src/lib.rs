@@ -11,9 +11,11 @@ mod editor;
 mod form;
 mod paint;
 pub mod play;
+pub mod shapes;
 mod stage;
 mod world;
 
 pub use editor::Editor;
+pub use shapes::Shape;
 pub use stage::{Effect, Frame, Page, Piece, Rule, Site, TabTold, Way, WindowTold};
 pub use world::Theatre;

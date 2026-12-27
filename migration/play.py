@@ -28,6 +28,7 @@ door.theatre_ask.argtypes, door.theatre_ask.restype = [ctypes.c_char_p], ctypes.
 door.theatre_free.argtypes, door.theatre_free.restype = [ctypes.c_void_p], None
 door.theatre_dots.argtypes = [ctypes.c_int] * 8 + [ctypes.c_void_p]
 door.theatre_dots.restype = ctypes.c_bool
+door.theatre_read.argtypes, door.theatre_read.restype = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int], ctypes.c_void_p
 
 
 def plain(value):
@@ -335,7 +336,7 @@ window_actions.Runner.select_tab, window_actions._uia_scroll = select_tab, scrol
 nowplaying.sessions, nowplaying.control = lambda: stage("playing"), lambda action, seconds=0: stage("player", action)
 steps.volume, steps.loud, steps.insert = lambda change: stage("volume", change), lambda: stage("loud"), insert
 
-from ffdrive import agent, bench, eyes, ground, habits, memory, names, reflex  # noqa: E402
+from ffdrive import agent, bench, eyes, ground, habits, memory, names, reading, reflex  # noqa: E402
 
 bench.load = lambda: None
 window_actions._grab = eyes.glance
@@ -364,6 +365,26 @@ class Lens:
 
 
 reflex.Screen, reflex.able = Lens, lambda: True
+
+
+def written_in(picture):
+    """The words that the stage has painted there, and where."""
+    import numpy as np
+
+    picture = np.ascontiguousarray(picture)
+    raw = door.theatre_read(picture.ctypes.data, picture.shape[1], picture.shape[0])
+    try:
+        return [(text, tuple(place)) for text, place in json.loads(ctypes.string_at(raw).decode("utf-8"))]
+    finally:
+        door.theatre_free(raw)
+
+
+def numbers(text, digits):
+    return "".join(one for one in text if one in "0123456789.,-+%:/ ") if digits else text
+
+
+reading.texts = lambda picture, digits=False: [(numbers(text, digits), place, 1.0) for text, place in written_in(picture) if numbers(text, digits)]
+reading.lines = lambda pictures, digits=False: [(numbers(" ".join(text for text, _ in written_in(one)), digits), 1.0) for one in pictures]
 
 # ---- the last picture for the model, before it is packed
 packed = Image.Image.save

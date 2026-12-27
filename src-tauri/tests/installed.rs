@@ -95,8 +95,9 @@ impl Place {
             "\"{}\" /S {more}",
             self.into.join("uninstall.exe").display()
         );
-        // It goes on in a copy of itself, so that it can take itself away as well
-        assert_eq!(self.unseen.run(&line).ends(60), Some(0));
+        // It goes on in a copy of itself, so that it can take itself away as well. The job has to live until that copy is done
+        let run = self.unseen.run(&line);
+        assert_eq!(run.ends(60), Some(0));
         until("it is still there", 60, || !self.into.exists());
         until("its entry is still there", 5, || {
             reg(&entry(), "DisplayName").is_none()

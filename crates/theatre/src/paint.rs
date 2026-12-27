@@ -58,7 +58,7 @@ impl Sheet {
         });
     }
 
-    fn window(&mut self, win: &Win, clock: f64) {
+    fn window(&mut self, win: &Win, stage: &Stage) {
         let [l, t, r, b] = win.told.rect;
         self.fill([l, t, r - l, b - t], [236, 236, 240]);
         let bar = grey((&win.told.title, win.told.hwnd));
@@ -68,7 +68,7 @@ impl Sheet {
         rows.sort_by_key(|row| (row.top, -(row.rect[2] as i64 * row.rect[3] as i64)));
         let boards = |sheet: &mut Sheet| {
             for board in &win.page.boards {
-                sheet.board(board, clock);
+                sheet.board(board, stage.clock);
             }
         };
         let mut left = true;
@@ -83,9 +83,12 @@ impl Sheet {
         }
         for film in &win.page.films {
             let [x, y, w, h] = *film;
-            let step = (clock * 100.0) as i32;
+            let step = (stage.clock * 100.0) as i32;
             self.fill(*film, [grey(step); 3]);
             self.fill([x + step.rem_euclid(w.max(1)), y, 9, h], [0; 3]);
+        }
+        for shape in &win.page.shapes {
+            shape.paint(stage, &mut self.dots, self.part);
         }
         if let Some(far) = win.page.far {
             let at = t + 40 + ((b - t - 80) as f64 * far / 100.0) as i32;
@@ -107,7 +110,7 @@ pub fn seen(stage: &Stage, part: Box4) -> Picture {
     for win in stage.wins.iter().rev().filter(|w| w.seen()) {
         // The windows of the desk are left out by Windows
         if win.told.pid != stage.piece.own || stage.piece.own == 0 {
-            sheet.window(win, stage.clock);
+            sheet.window(win, stage);
         }
     }
     sheet.dots
