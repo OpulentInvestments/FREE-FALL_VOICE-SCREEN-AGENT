@@ -83,6 +83,8 @@ struct Stage {
     says: Arc<Says>,
     mine: Arc<AtomicBool>,
     clock: Arc<AtomicU64>,
+    /// So often the names on the screen were asked for. That happens in a thread of its own.
+    looked: Arc<AtomicU64>,
     writer: Arc<(Mutex<Writer>, Condvar)>,
     worker: thread::JoinHandle<()>,
 }
@@ -105,6 +107,8 @@ impl Stage {
         ];
         let apps = Apps::new(start.map(|(name, id)| (name.to_owned(), id.to_owned())));
         let apps = Arc::new(apps);
+        let looked = Arc::new(AtomicU64::new(0));
+        let looks = looked.clone();
         let (tells, own, now) = (log.clone(), mine.clone(), clock.clone());
         let ear = Ear::new(Ways {
             detector: Box::new(Voice),
@@ -113,7 +117,10 @@ impl Stage {
                 let name = more.shift_remove("event");
                 put(&tells, json!([name, more]));
             }),
-            names: Some(Arc::new(move || names.clone())),
+            names: Some(Arc::new(move || {
+                looks.fetch_add(1, Ordering::SeqCst);
+                names.clone()
+            })),
             pause: about["pause"].as_u64().map_or(PAUSE, |many| many as usize),
             far: about["far"].is_string().then(|| {
                 Box::new(Far {
@@ -174,6 +181,7 @@ impl Stage {
             says,
             mine,
             clock,
+            looked,
             writer,
             worker,
         }
@@ -195,7 +203,20 @@ impl Stage {
         self.log.lock().expect("the log").clear();
         if let Some(level) = step.as_i64() {
             self.passes(0.1);
+            let before = self.looked.load(Ordering::SeqCst);
             self.ear.feed(&tone(level)).expect("sound");
+            if self
+                .log
+                .lock()
+                .expect("the log")
+                .contains(&json!(["hearing", {}]))
+            {
+                // In Python they are there at once
+                while self.looked.load(Ordering::SeqCst) == before {
+                    thread::sleep(Duration::from_micros(50));
+                }
+                thread::sleep(Duration::from_millis(2));
+            }
         } else {
             let one = &step[1];
             match step[0].as_str().expect("a name") {

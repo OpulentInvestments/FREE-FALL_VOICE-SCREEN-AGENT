@@ -1,6 +1,7 @@
 //! What the ear needs of a service that writes down speech, whichever it is.
 
 use std::fmt;
+use xenode_sound::samples;
 
 /// The service is away right now. The text can be shown to the user.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,9 +62,9 @@ pub trait Line: Send + Sync {
 /// 16-bit sound in half the size, as µ-law. It hears just as well with it: 166 and 165 of 195 English sentences, 31.6 and 32.0 % of the words
 /// wrong in Tamil.
 pub fn small(pcm: &[u8]) -> Vec<u8> {
-    pcm.chunks_exact(2)
-        .map(|two| {
-            let sound = i16::from_le_bytes([two[0], two[1]]) as i32;
+    samples(pcm)
+        .map(|sound| {
+            let sound = i32::from(sound);
             let size = sound.abs().min(32635) + 132;
             let step = size.ilog2() as i32 - 7;
             !(i32::from(sound < 0) << 7 | step << 4 | (size >> (step + 3)) & 15) as u8

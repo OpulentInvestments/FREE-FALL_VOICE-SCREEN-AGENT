@@ -353,6 +353,9 @@ fn whatever_goes_wrong_is_told_without_the_words() {
 
 #[test]
 fn a_missing_model_is_told_in_plain_words() {
+    if std::env::var_os("XENODE_PARTS").is_some() {
+        return; // somebody has named one
+    }
     let life = Life::with(&Plan::default(), "", &[], pc::tools, &words_file());
     let (events, code) = life.end();
     let rest: Vec<_> = events

@@ -7,6 +7,7 @@ use xenode_mind::{
     tongues,
 };
 use xenode_py::{Re, Str, number::round, re};
+use xenode_sound::samples;
 
 /// 100 ms of 16 kHz mono PCM
 pub const FRAME: usize = 3200;
@@ -92,9 +93,7 @@ pub fn at_once(text: &str) -> bool {
 
 /// How loud a frame is (root mean square).
 pub fn loudness(frame: &[u8]) -> f64 {
-    let sound = frame
-        .chunks_exact(2)
-        .map(|two| i16::from_le_bytes([two[0], two[1]]) as i64);
+    let sound = samples(frame).map(i64::from);
     let many = (frame.len() / 2).max(1);
     (sound.map(|v| v * v).sum::<i64>() as f64 / many as f64).powf(0.5)
 }

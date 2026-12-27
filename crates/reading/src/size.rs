@@ -368,9 +368,5 @@ fn tiny(from: Picture, wide: usize, high: usize, x: &Scale, y: &Scale) -> Vec<Do
             });
         }
     }
-    out.as_chunks::<3>()
-        .0
-        .iter()
-        .map(|dot| [dot[0], dot[1], dot[2]])
-        .collect()
+    out.as_chunks().0.to_vec()
 }
