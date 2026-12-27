@@ -1,6 +1,6 @@
 //! `codex app-server`: one JSON message for each line, to it and from it.
 
-use crate::{codex::Lost, group::Group};
+use crate::codex::Lost;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -16,6 +16,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+use xenode_group::Group;
 use xenode_py::{Str, re};
 
 /// The name of the bridge in the settings of Codex.

@@ -6,7 +6,6 @@
 
 pub mod bridge;
 pub mod codex;
-pub mod group;
 pub mod model;
 pub mod server;
 

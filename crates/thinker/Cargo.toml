@@ -12,13 +12,8 @@ base64 = "0.22"
 getrandom = "0.4"
 serde = { workspace = true }
 serde_json = { workspace = true }
-windows = { version = "0.61", features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_System_JobObjects",
-    "Win32_System_Threading",
-] }
 xenode-cloud = { path = "../cloud" }
+xenode-group = { path = "../group" }
 xenode-home = { path = "../home" }
 xenode-lines = { path = "../lines" }
 xenode-mind = { path = "../mind" }

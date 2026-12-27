@@ -1,0 +1,19 @@
+[package]
+name = "xenode-chess"
+description = "Chess without the screen: its rules, moves in words, a player that thinks for about a second, and the way to Stockfish when it is there"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+xenode-py = { path = "../py" }
+
+[target.'cfg(windows)'.dependencies]
+xenode-group = { path = "../group" }
+xenode-home = { path = "../home" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+xenode-fixtures = { path = "../fixtures" }

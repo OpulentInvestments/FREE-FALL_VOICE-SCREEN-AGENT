@@ -1,4 +1,5 @@
 //! A program that ends with this one, also after a crash.
+#![cfg(windows)]
 
 use std::{io, os::windows::io::AsRawHandle, process::Child};
 use windows::Win32::{

@@ -1160,6 +1160,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "xenode-chess"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "xenode-fixtures",
+ "xenode-group",
+ "xenode-home",
+ "xenode-py",
+]
+
+[[package]]
 name = "xenode-cloud"
 version = "0.1.0"
 dependencies = [
@@ -1246,6 +1257,13 @@ dependencies = [
  "windows-numerics",
  "xenode-fixtures",
  "xenode-py",
+]
+
+[[package]]
+name = "xenode-group"
+version = "0.1.0"
+dependencies = [
+ "windows",
 ]
 
 [[package]]
@@ -1372,9 +1390,9 @@ dependencies = [
  "getrandom 0.4.4",
  "serde",
  "serde_json",
- "windows",
  "xenode-cloud",
  "xenode-fixtures",
+ "xenode-group",
  "xenode-home",
  "xenode-lines",
  "xenode-mind",
