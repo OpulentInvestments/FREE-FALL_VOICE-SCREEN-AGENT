@@ -423,6 +423,29 @@ def test_openai_part_done_is_not_proof_of_a_successful_response(status):
     assert _openai_captions(events) == []
 
 
+def test_openai_completion_without_an_id_finishes_the_active_caption():
+    events = [
+        dict(type="response.created", response=dict(id="current")),
+        dict(type="response.done", response=dict(status="completed", output=[_reply("answer")])),
+    ]
+    assert _openai_captions(events) == [("answer", True)]
+
+
+@pytest.mark.parametrize("cancelled_id", [None, "old"])
+def test_openai_cancelled_caption_stays_partial_before_the_next_reply(cancelled_id):
+    cancelled = dict(status="cancelled", output=[_reply("discard")])
+    if cancelled_id:
+        cancelled["id"] = cancelled_id
+    events = [
+        dict(type="response.created", response=dict(id="old")),
+        dict(type="response.output_text.delta", response_id="old", delta="partial"),
+        dict(type="response.done", response=cancelled),
+        dict(type="response.created", response=dict(id="new")),
+        dict(type="response.done", response=dict(id="new", status="completed", output=[_reply("fresh")])),
+    ]
+    assert _openai_captions(events) == [("partial", False), ("fresh", True)]
+
+
 def test_openai_late_completion_cannot_finish_the_active_caption():
     events = [
         dict(type="response.created", response=dict(id="current")),

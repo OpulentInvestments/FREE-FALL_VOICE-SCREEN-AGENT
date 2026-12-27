@@ -307,7 +307,8 @@ class OpenAIRealtimeBackend:
                 yield LiveEvent("tool_call", call_id=ev.get("call_id", ""), name=ev.get("name", ""), args=args)
             elif kind == "response.done":
                 resp = ev.get("response") or {}
-                stale = response_id and resp.get("id") != response_id
+                # Only an explicit different ID identifies a late completion.
+                stale = bool(response_id and resp.get("id") and resp["id"] != response_id)
                 if not stale and resp.get("status") == "cancelled":
                     if self._playback is not None:
                         self._playback.clear()
