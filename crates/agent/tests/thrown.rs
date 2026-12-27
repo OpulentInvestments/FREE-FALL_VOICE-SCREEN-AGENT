@@ -1,5 +1,8 @@
 //! Whole tasks that were thrown together by chance. With another recording in the folder `XENODE_FIXTURES` it plays
 //! that one.
+//!
+//! Six pieces (6, 14, 22, 27, 42 and 48) were recorded again with this app, because it does more than the Python app there: it does not scroll when
+//! the named thing is not in the list, and it stops when another window comes to the front while it types.
 #![cfg(windows)]
 
 mod common;
