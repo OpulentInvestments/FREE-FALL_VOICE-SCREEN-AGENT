@@ -60,9 +60,9 @@ impl Thing for Color {
         true
     }
 
-    fn same(&self, other: &Value) -> Option<bool> {
+    fn same(&self, other: &Value) -> Do<Option<bool>> {
         if let Some(name) = other.as_str() {
-            return Some(name == self.name());
+            return Ok(Some(name == self.name()));
         }
         let near = |(own, other): (i64, &Value)| {
             other
@@ -70,7 +70,9 @@ impl Thing for Color {
                 .is_some_and(|other| (own as f64 - other).abs() <= 24.0)
         };
         let all = other.items().filter(|all| all.len() == 3);
-        Some(all.is_some_and(|all| self.0.into_iter().zip(&all).all(near)))
+        Ok(Some(
+            all.is_some_and(|all| self.0.into_iter().zip(&all).all(near)),
+        ))
     }
 }
 
@@ -105,9 +107,11 @@ impl Thing for Spot {
         Some(vec![self.0[0].into(), self.0[1].into()])
     }
 
-    fn same(&self, other: &Value) -> Option<bool> {
+    fn same(&self, other: &Value) -> Do<Option<bool>> {
         let other = other.as_thing::<Spot>();
-        Some(other.is_some_and(|other| (self.0[0] - other.0[0]).abs() <= 6))
+        Ok(Some(
+            other.is_some_and(|other| (self.0[0] - other.0[0]).abs() <= 6),
+        ))
     }
 
     fn hash(&self) -> Option<i64> {

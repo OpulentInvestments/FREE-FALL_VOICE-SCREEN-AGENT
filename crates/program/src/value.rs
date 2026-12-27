@@ -59,8 +59,8 @@ pub trait Thing: Any {
         false
     }
     /// `spot == other`. None: it has no opinion. Then it is only the same as itself, or as a tuple with the same parts when it is one.
-    fn same(&self, _other: &Value) -> Option<bool> {
-        None
+    fn same(&self, _other: &Value) -> Do<Option<bool>> {
+        Ok(None)
     }
     /// `hash(spot)`. None: that of its parts when it is a tuple, else one of its own.
     fn hash(&self) -> Option<i64> {

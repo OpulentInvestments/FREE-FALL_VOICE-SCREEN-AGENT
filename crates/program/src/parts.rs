@@ -21,6 +21,10 @@ pub fn no_part(value: &Value, name: &str) -> Stop {
         Value::Kind(kind) => {
             format!("type object '{}' has no attribute '{name}'", kind.name())
         }
+        // A function that belongs to something hands the question on
+        Value::Native(one) if one.sort() == Kind::Method => {
+            format!("'function' object has no attribute '{name}'")
+        }
         _ => format!("'{}' object has no attribute '{name}'", value.kind()),
     };
     Raised::about(Kind::AttributeError, why, name)

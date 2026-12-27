@@ -90,11 +90,11 @@ pub fn same(a: &Value, b: &Value) -> Do<bool> {
     use Value::*;
     Ok(match (a, b) {
         (Thing(one), other) | (other, Thing(one)) => {
-            if let Some(same) = one.0.same(other) {
+            if let Some(same) = one.0.same(other)? {
                 return Ok(same);
             }
             if let Thing(other) = other
-                && let Some(same) = other.0.same(a)
+                && let Some(same) = other.0.same(a)?
             {
                 return Ok(same);
             }

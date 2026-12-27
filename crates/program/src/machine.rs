@@ -357,6 +357,11 @@ impl<'a> Run<'a> {
         })
     }
 
+    /// A whole number that says how often or which one, and nothing that only looks like one.
+    pub fn index(&self, value: &Value) -> Do<i64> {
+        crate::takes::index(value)
+    }
+
     /// `list(value)`: everything that it gives, one after the other.
     pub fn list(&mut self, value: &Value) -> Do<Vec<Value>> {
         lists::all_of(self, value)

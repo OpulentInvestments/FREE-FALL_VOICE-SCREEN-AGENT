@@ -9,7 +9,7 @@ use crate::{
 };
 use std::{cell::RefCell, rc::Rc};
 use xenode_hands::{input::Which, strokes};
-use xenode_program::{Args, Do, Kind, Run, Stop, Takes, Thing, Value, clock};
+use xenode_program::{Args, Do, Kind, Run, Stop, Takes, Thing, Value, clock, compare};
 use xenode_py::Str;
 use xenode_screen::picture::Box4;
 
@@ -19,6 +19,8 @@ pub type Shared = Rc<RefCell<Reflex>>;
 /// More letters than that are not kept of what a program prints, and of one line.
 const PRINTS: usize = 4000;
 const LINE: isize = 600;
+/// So many clicks at once, and points of one line. Python tries more, until there is no memory left.
+const MANY: usize = 100_000;
 
 impl From<Ends> for Stop {
     fn from(why: Ends) -> Stop {
@@ -81,12 +83,9 @@ impl Thing for Held {
     }
 
     /// The same thing in another look.
-    fn same(&self, other: &Value) -> Option<bool> {
-        Some(
-            other
-                .as_thing::<Held>()
-                .is_some_and(|other| self.0.same(&other.0)),
-        )
+    fn same(&self, other: &Value) -> Do<Option<bool>> {
+        let other = other.as_thing::<Held>();
+        Ok(Some(other.is_some_and(|other| self.0.same(&other.0))))
     }
 
     fn hash(&self) -> Option<i64> {
@@ -122,18 +121,24 @@ impl Thing for Color {
     }
 
     /// It can be compared with a name, and with a colour that is nearly the same.
-    fn same(&self, other: &Value) -> Option<bool> {
+    fn same(&self, other: &Value) -> Do<Option<bool>> {
         if let Some(name) = other.as_str() {
-            return Some(self.is(name));
+            return Ok(Some(self.is(name)));
         }
-        let near = |(own, other): (u8, &Value)| {
-            number(other).is_some_and(|other| (f64::from(own) - other).abs() <= 24.0)
+        let Some(all) = other.items().filter(|all| all.len() == 3) else {
+            return Ok(Some(false));
         };
-        Some(
-            other
-                .items()
-                .is_some_and(|all| all.len() == 3 && self.0.into_iter().zip(&all).all(near)),
-        )
+        let mut near = true;
+        for (own, other) in self.0.into_iter().zip(&all) {
+            let Some(one) = number(other) else {
+                return Err(Stop::kind(format!(
+                    "unsupported operand type(s) for -: 'int' and '{}'",
+                    other.kind()
+                )));
+            };
+            near &= (f64::from(own) - one).abs() <= 24.0;
+        }
+        Ok(Some(near))
     }
 }
 
@@ -271,13 +276,22 @@ impl Eyes<'_, '_> {
         };
         let told = self.run.text(color)?;
         let wanted = self.wanted(color)?;
-        let small = self.run.float(small)?;
-        Ok(things(self.all.borrow_mut().spots(
-            part,
-            wanted.as_ref(),
-            told,
-            small,
-        )?))
+        let (least, wrong) = self.small(small);
+        let mut eyes = self.all.borrow_mut();
+        let found = eyes.spots(part, wanted.as_ref(), told, least)?;
+        wrong.map_or(Ok(things(found)), Err)
+    }
+
+    /// How small a part may be. What is no number is only noticed once there is a part to hold against it.
+    fn small(&self, small: &Value) -> (f64, Option<Stop>) {
+        match number(small) {
+            Some(small) => (small, None),
+            None => {
+                let kind = small.kind();
+                let why = format!("unsupported operand type(s) for /: '{kind}' and 'float'");
+                (0.0, Some(Stop::kind(why)))
+            }
+        }
     }
 
     /// The colour that is asked for: a name, "#2b87d1" or three numbers.
@@ -358,8 +372,12 @@ impl Eyes<'_, '_> {
     fn change(&mut self, all: &[Value]) -> Do<Value> {
         let (part, rest) = self.part(&all[2])?;
         let seconds = self.seconds(&rest, &all[0])?;
-        let small = self.run.float(&all[1])?;
-        Ok(things(self.all.borrow_mut().change(part, seconds, small)?))
+        let (least, wrong) = self.small(&all[1]);
+        let found = self.all.borrow_mut().change(part, seconds, least)?;
+        match wrong {
+            Some(stop) if !found.is_empty() => Err(stop),
+            _ => Ok(things(found)),
+        }
     }
 
     /// `quiet`, `seconds`, `*box`
@@ -373,11 +391,18 @@ impl Eyes<'_, '_> {
     fn flashes(&mut self, all: &[Value]) -> Do<Value> {
         let (part, rest) = self.part(&all[3])?;
         let quiet = self.seconds(&rest, &all[1])?;
-        let (count, seconds) = (self.run.int(&all[0])?, self.run.float(&all[2])?);
-        let count = usize::try_from(count).unwrap_or(0);
-        Ok(things(
-            self.all.borrow_mut().flashes(part, count, quiet, seconds)?,
-        ))
+        let seconds = self.run.float(&all[2])?;
+        let Some(count) = number(&all[0]) else {
+            return Err(compare::unordered(">", &all[0], &0.into()));
+        };
+        let many = count.max(0.0).ceil() as usize;
+        let found = self.all.borrow_mut().flashes(part, many, quiet, seconds)?;
+        if count != 0.0 && !all[0].is_whole() {
+            return Err(Stop::kind(
+                "slice indices must be integers or None or have an __index__ method",
+            ));
+        }
+        Ok(things(found))
     }
 
     // ---- doing
@@ -400,7 +425,10 @@ impl Eyes<'_, '_> {
         };
         for place in self.places(&said)? {
             let hold = self.run.float(hold)?;
-            let times = usize::try_from(self.run.int(times)?).unwrap_or(0);
+            let times = usize::try_from(self.run.index(times)?).unwrap_or(0);
+            if times > MANY {
+                return Err(Stop::new(Kind::MemoryError, ""));
+            }
             self.all.borrow_mut().click(place, which, times, hold)?;
         }
         Ok(Value::None)
@@ -454,7 +482,13 @@ impl Eyes<'_, '_> {
     fn follow(&mut self, line: &[Value]) -> Do<Value> {
         let mut all = vec![];
         for one in line {
-            let two = self.run.list(one)?;
+            let two = self.run.list(one).map_err(|stop| match stop {
+                Stop::Raise(why) if why.kind == Kind::TypeError => Stop::kind(format!(
+                    "ffdrive.reflex.Reflex.point() argument after * must be an iterable, not {}",
+                    one.kind()
+                )),
+                stop => stop,
+            })?;
             self.place(&two)?;
             all.push((self.run.float(&two[0])?, self.run.float(&two[1])?));
         }
@@ -517,6 +551,9 @@ impl Eyes<'_, '_> {
 
     fn draw_arc(&mut self, all: &[Value]) -> Do<Value> {
         let [x, y, radius, begin, end] = self.floats(all)?;
+        if (end - begin).abs() / 6.0 > MANY as f64 {
+            return Err(Stop::new(Kind::MemoryError, ""));
+        }
         self.along(&strokes::arc(x, y, radius, radius, begin, end, 6.0))
     }
 
@@ -593,8 +630,12 @@ impl Eyes<'_, '_> {
         for one in &keys {
             names.push(self.key(one)?);
         }
-        let seconds = self.run.float(&all[1])?;
-        self.all.borrow_mut().hold(&names, seconds)?;
+        // The keys go down before anybody looks at the time, and up again in any case
+        let seconds = self.run.float(&all[1]);
+        let time = *seconds.as_ref().unwrap_or(&0.0);
+        let done = self.all.borrow_mut().hold(&names, time);
+        seconds?;
+        done?;
         Ok(Value::None)
     }
 

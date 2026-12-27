@@ -144,6 +144,9 @@ impl Fingers {
         if x.is_nan() || y.is_nan() {
             return wrong("cannot convert float NaN to integer");
         }
+        if x.is_infinite() || y.is_infinite() {
+            return wrong(crate::ENDLESS);
+        }
         let (world, win) = (&self.body.world, &self.win);
         let [l, t, r, b] = win.rect;
         let (x, y) = (round(x), round(y));

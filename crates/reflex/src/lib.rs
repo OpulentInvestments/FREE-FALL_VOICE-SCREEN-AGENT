@@ -32,7 +32,21 @@ pub enum Stop {
     Halt(Halt),
 }
 
+/// What Python says when a number without an end shall be a whole one.
+pub(crate) const ENDLESS: &str = "cannot convert float infinity to integer";
+
 impl Stop {
+    /// A number with a point where a whole one is needed.
+    pub(crate) fn whole(x: f64) -> Result<f64, Stop> {
+        if x.is_nan() {
+            return Stop::value("cannot convert float NaN to integer");
+        }
+        if x.is_infinite() {
+            return Err(Stop::Raise("OverflowError", ENDLESS.into()));
+        }
+        Ok(x)
+    }
+
     pub fn value<T>(why: impl Into<String>) -> Result<T, Stop> {
         Err(Stop::Raise("ValueError", why.into()))
     }
@@ -42,6 +56,8 @@ impl From<No> for Stop {
     fn from(no: No) -> Stop {
         match no {
             No::Over(why) => Stop::Over(why),
+            // Python has another name for this one
+            No::Wrong(why) if why == ENDLESS => Stop::Raise("OverflowError", why),
             No::Wrong(why) => Stop::Raise("ValueError", why),
             No::Halt(halt) => Stop::Halt(halt),
         }

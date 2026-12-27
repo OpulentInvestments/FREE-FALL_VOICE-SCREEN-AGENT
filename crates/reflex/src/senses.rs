@@ -172,23 +172,19 @@ impl Reflex {
         let (across, down) = self.scale;
         let [l, t, r, b] = said;
         let (l, t, r, b) = (l / across, t / down, r / across, b / down);
-        let edge = |at: f64| -> Result<i64, Stop> {
-            if at.is_nan() {
-                return Stop::value("cannot convert float NaN to integer");
-            }
-            if at.is_infinite() {
-                let why = "cannot convert float infinity to integer";
-                return Err(Stop::Raise("OverflowError", why.into()));
-            }
-            Ok(at as i64)
-        };
+        let edge = |at: f64| Stop::whole(at).map(|at| at as i64);
+        // The first one stays when the other is no number at all
+        let less = |a: f64, b: f64| if b < a { b } else { a };
+        let more = |a: f64, b: f64| if b > a { b } else { a };
         let (l, t, r, b) = (
-            edge(l.min(r).floor())?.max(0),
-            edge(t.min(b).floor())?.max(0),
-            edge(l.max(r).ceil())?.min(self.wide as i64),
-            edge(t.max(b).ceil())?.min(self.high as i64),
+            edge(less(l, r).floor())?.max(0),
+            edge(less(t, b).floor())?.max(0),
+            edge(more(l, r).ceil())?.min(self.wide as i64),
+            edge(more(t, b).ceil())?.min(self.high as i64),
         );
         if r - l < 1 || b - t < 1 {
+            said.into_iter()
+                .try_for_each(|one| Stop::whole(one).map(|_| ()))?;
             let told = said.map(|one| round(one).to_string()).join(", ");
             return Stop::value(format!(
                 "the box ({told}) is outside the window. A box is (left, top, right, bottom)"
@@ -199,6 +195,7 @@ impl Reflex {
 
     /// The colour at a place, in dots of the window.
     pub fn color(&mut self, x: f64, y: f64) -> Result<Color, Stop> {
+        (Stop::whole(x)?, Stop::whole(y)?);
         let inside = |at: f64, most: i32| (at as i64).clamp(0, most as i64 - 1) as i32;
         let (x, y) = (inside(x, self.wide), inside(y, self.high));
         let shot = self.frame(Some(Asked::Color(x, y)), false)?;
