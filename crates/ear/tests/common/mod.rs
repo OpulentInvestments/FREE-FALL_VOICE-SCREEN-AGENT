@@ -1,5 +1,5 @@
 //! A speech service that is invented: Sarvam, the gateway of the plan, or a server of one's own. It listens on 127.0.0.1 only and writes down what
-//! it gets. The same as `Service` in migration/listen.py.
+//! it gets.
 #![allow(dead_code)]
 
 use base64::{Engine, prelude::BASE64_STANDARD};

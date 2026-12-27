@@ -1,5 +1,5 @@
-//! The guides that the model gets. Months of measuring are in them, so they are taken out of Python by a script
-//! (migration/guides.py) and compared byte by byte in a test. Never improve them here.
+//! The guides that the model gets. Months of measuring are in them, so a test compares them byte by byte
+//! with what was measured.
 
 /// For the way without a picture: names only.
 pub const GUIDE: &str = include_str!("../guides/guide.txt");

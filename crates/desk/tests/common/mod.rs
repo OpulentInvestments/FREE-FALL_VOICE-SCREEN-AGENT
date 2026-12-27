@@ -665,7 +665,7 @@ impl Life {
             Box::new(stage.clone()),
             Box::new(world.clone()),
             Settings::new(&own),
-            1000.0, // as in migration/talks.py: other sums of seconds are rounded in another way
+            1000.0, // as in the recordings: other sums of seconds are rounded in another way
         );
         desk.plain = true;
         Life {

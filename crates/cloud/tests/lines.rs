@@ -1,5 +1,4 @@
-//! Lines to a server that only exists for these tests, on this PC. By the meaning of tests/benchmark/test_fireworks.py, test_providers.py and
-//! test_facts.py of the Python app.
+//! Lines to a server that only exists for these tests, on this PC.
 
 use serde_json::{Value, json};
 use std::{
@@ -675,8 +674,7 @@ fn a_model_at_home_is_tested_with_a_picture() {
     assert!(client.generate(&question, &mut |_| {}).is_err());
 }
 
-/// A new line takes more than a second. Nobody waits for that while one is there: also one that is only being looked at is free. The class `Line` of
-/// test_codex.py.
+/// A new line takes more than a second. Nobody waits for that while one is there: also one that is only being looked at is free.
 #[test]
 fn a_line_that_is_being_checked_is_no_busy_one() {
     let server = Server::new(|_, (_, headers, _), out| {

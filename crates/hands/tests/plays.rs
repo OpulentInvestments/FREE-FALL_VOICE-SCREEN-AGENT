@@ -1,5 +1,4 @@
-//! What the hands do on an invented screen: every key, every move of the pointer and every word is what the Python app has done there. See
-//! migration/play.py and migration/plays/hands.py.
+//! What the hands do on an invented screen: every key, every move of the pointer and every word is what the Python app has done there.
 #![cfg(windows)]
 
 use serde_json::{Value, json};
@@ -338,7 +337,6 @@ fn only_switches(play: &Play) -> bool {
     chain(&body, &play.args).0.iter().any(switches)
 }
 
-/// See migration/plays/rules.py.
 #[test]
 fn what_the_tests_of_the_python_app_ask() {
     let mut without = 0;
@@ -352,7 +350,6 @@ fn what_the_tests_of_the_python_app_ask() {
     assert_eq!(without, 8);
 }
 
-/// See migration/plays/chance.py: windows, pages, stops and the hand of the user, all of it at random.
 #[test]
 fn the_same_when_anything_may_happen() {
     play::all("chance", |play| {

@@ -1,4 +1,4 @@
-//! 26 December 2026: they played White, and the arrows were for Black. The class `Turn` of test_chess.py by meaning: here the board is there, and
+//! 26 December 2026: they played White, and the arrows were for Black. Here the board is there, and
 //! its moves are seen, where Python's test gives them to the table.
 #![cfg(windows)]
 

@@ -1,4 +1,4 @@
-//! Numbers of `chess.py`, taken over by a script: what a piece is worth and where it stands well, and the first moves that everybody plays.
+//! What a piece is worth and where it stands well, and the first moves that everybody plays.
 
 /// What a piece is worth, by its kind.
 pub(crate) const WORTH: [i32; 7] = [0, 100, 325, 340, 500, 975, 20000];

@@ -1,5 +1,5 @@
 //! A real window with the usual controls of Windows, on a desktop that nobody sees. What is read from it is what the Python app has read from
-//! the same window. See migration/screens.py.
+//! the same window.
 #![cfg(windows)]
 
 mod common;
@@ -59,7 +59,7 @@ fn on(name: &str) {
 }
 
 fn recorded() -> Value {
-    serde_json::from_str(include_str!("../../../migration/fixtures/screens.json")).expect("JSON")
+    serde_json::from_str(include_str!("../../fixtures/data/screens.json")).expect("JSON")
 }
 
 /// Names, kinds and states have to be the same. Places are those of controls that the window has put there itself: the others depend on the
@@ -256,7 +256,6 @@ fn a_control_is_used_by_itself() {
 #[test]
 fn on_a_desktop_where_nobody_works_nothing_has_the_keyboard() {
     with_sample("focus", |hwnd| {
-        // In a browser it is the same field with the same text as in Python. That was tried with examples/look.rs
         assert_eq!(access::focused(hwnd), None);
         // There is nothing on its screen either. But it has one
         let some = capture::bare([0, 0, 90, 40]);

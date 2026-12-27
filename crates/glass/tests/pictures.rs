@@ -1,4 +1,4 @@
-//! Every painted shape, held against the same one of the Python app. See migration/scenes.py.
+//! Every painted shape, held against the same one of the Python app.
 #![cfg(windows)]
 
 use serde_json::Value;

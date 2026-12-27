@@ -1,5 +1,4 @@
 //! What the speech model writes in many languages, and what is made of it: noise, secrets, the name of the app, and English that it tears apart.
-//! Made out of the Python code with migration/draft.py.
 
 use std::{collections::HashSet, sync::LazyLock};
 use xenode_py::Re;

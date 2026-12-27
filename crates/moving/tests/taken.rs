@@ -1,5 +1,5 @@
 //! What the live Python app has written, also as older versions did and broken, comes over, and the crates here read the same out of it as the
-//! Python app did. See migration/old_things.py.
+//! Python app did.
 #![cfg(windows)]
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -118,8 +118,7 @@ fn damaged(title: &str) -> Vec<Thing> {
 #[test]
 fn what_the_live_app_has_written_is_known_here() {
     let place = Place::new("scenes");
-    let file =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/old-things.json");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/old-things.json");
     let text = fs::read_to_string(file).expect("the scenes");
     let all: Vec<Value> = serde_json::from_str(&text).expect("the scenes");
     assert!(all.len() > 30);

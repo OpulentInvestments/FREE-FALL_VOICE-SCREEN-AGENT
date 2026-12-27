@@ -1,6 +1,6 @@
 //! What the user says that has to stay on this PC: passwords, codes, card numbers, and what is read out letter by letter.
 //!
-//! From cloud.py. It knows a secret by its look, before anything is sent or logged.
+//! It knows a secret by its look, before anything is sent or logged.
 
 use std::sync::LazyLock;
 

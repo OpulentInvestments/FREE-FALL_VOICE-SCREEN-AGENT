@@ -1,4 +1,4 @@
-//! Written by migration/providers.py from cloud.py, office.py and plans.py. Not to be changed by hand.
+//! The providers, their addresses and what they can do.
 
 use crate::providers::Provider;
 

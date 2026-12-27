@@ -1,5 +1,5 @@
 //! The way of a task through its process, as the Python app goes it: which plain commands Windows does alone, when the AI is asked, and what the
-//! result says about it. See migration/plays/host.py.
+//! result says about it.
 #![cfg(windows)]
 
 #[path = "../../agent/tests/common/mod.rs"]
@@ -45,7 +45,7 @@ fn a_task_goes_the_same_way_as_in_python() {
     same("host");
 }
 
-/// Signing in, and what was read out, on the way through the task process. See migration/plays/forms_host.py.
+/// Signing in, and what was read out, on the way through the task process.
 #[test]
 fn signing_in_goes_the_same_way_as_in_python() {
     same("forms_host");

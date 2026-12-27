@@ -1,5 +1,5 @@
 //! What fields and buttons of a page are called, which host an address bar shows, and the code in a message: every answer is that of the Python
-//! app. See migration/groups/forms.py.
+//! app.
 #![cfg(windows)]
 
 use serde_json::json;

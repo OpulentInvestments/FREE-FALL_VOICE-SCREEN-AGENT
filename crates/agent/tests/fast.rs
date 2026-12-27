@@ -1,4 +1,4 @@
-//! Whole tasks through the agent and the local habit store. See migration/plays/fast.py.
+//! Whole tasks through the agent and the local habit store.
 #![cfg(windows)]
 
 mod common;

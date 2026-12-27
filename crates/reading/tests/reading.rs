@@ -1,4 +1,4 @@
-//! The sizes and parts of OpenCV, and what the Python app has read in the same pictures. See migration/reading.py.
+//! The sizes and parts of OpenCV, and what the Python app has read in the same pictures.
 //!
 //! The networks and the library that runs them are no part of the repository. So the last test only works where they are: in the folder
 //! `XENODE_READING`, with `XENODE_ONNXRUNTIME` for the library when that lies somewhere else.
@@ -14,10 +14,7 @@ use xenode_reading::{Box4, Picture, able, boxes, in_order, parts::parts, size, t
 const NEARLY: f64 = 0.006;
 
 fn file(name: &str) -> String {
-    format!(
-        "{}/../../migration/fixtures/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    )
+    format!("{}/../fixtures/data/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
 fn fixtures() -> Value {

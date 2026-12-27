@@ -1,4 +1,4 @@
-//! Runs the programs of `migration/programs.py` and compares what they print, what is wrong with them and why they ended with the live Python app.
+//! Runs recorded programs and compares what they print, what is wrong with them and why they ended with what Python did.
 //! `XENODE_ONLY=part of a title` runs some of them, `XENODE_ALL=1` shows every difference.
 
 use serde::Deserialize;
@@ -269,7 +269,7 @@ fn bare(text: &str) -> String {
 
 #[test]
 fn the_same_as_in_python() {
-    let text = include_str!("../../../migration/fixtures/programs.json");
+    let text = include_str!("../../fixtures/data/programs.json");
     let cases: Vec<Case> = serde_json::from_str(text).unwrap();
     let only = std::env::var("XENODE_ONLY").unwrap_or_default();
     let every = std::env::var("XENODE_ALL").is_ok();

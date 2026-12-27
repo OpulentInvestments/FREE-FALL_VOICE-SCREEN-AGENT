@@ -1,5 +1,5 @@
 //! The whole process that listens, with invented sound, an invented PC and an invented service: what it says for which arguments, and that no sound of
-//! a password ever leaves it. By the meaning of `Worker` and `Hints` in the Python tests test_local_ear.py and test_sarvam_ear.py.
+//! a password ever leaves it.
 #![cfg(windows)]
 
 mod common;

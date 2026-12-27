@@ -1,6 +1,5 @@
 //! Every pattern of the Python app, on texts from its tests, has to find the same places here.
-//! The results come from migration/patterns.py. A part of them is kept in migration/fixtures; the whole set is read
-//! from the folder in XENODE_PATTERNS.
+//! The recording lies in crates/fixtures/data. Others are read from the folder in XENODE_PATTERNS.
 
 use std::{fs, path::PathBuf};
 
@@ -20,7 +19,7 @@ fn files() -> Vec<PathBuf> {
             })
             .collect();
     }
-    vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/patterns.jsonl")]
+    vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/patterns.jsonl")]
 }
 
 fn spans(value: &Value) -> Option<Spans> {

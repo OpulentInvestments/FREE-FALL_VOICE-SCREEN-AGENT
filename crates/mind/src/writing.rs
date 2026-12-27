@@ -1,4 +1,4 @@
-//! What is written for the words that were heard, and where words stand in a text (`dictate.py`).
+//! What is written for the words that were heard, and where words stand in a text.
 //!
 //! A sentence is made of what the ear has written: marks that were said as words, capital letters where the place asks for them, and the space
 //! between what stands there and what comes.

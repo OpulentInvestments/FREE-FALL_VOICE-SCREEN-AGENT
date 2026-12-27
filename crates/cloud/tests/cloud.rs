@@ -1,4 +1,4 @@
-//! What every provider is asked, and what comes of its answers, held against the Python app. See migration/groups/cloud.py. Nothing is sent.
+//! What every provider is asked, and what comes of its answers, held against the Python app. Nothing is sent.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};

@@ -1,5 +1,4 @@
-//! The other end of the line in a piece: the user who speaks, and the AI with answers that were written beforehand. The same as
-//! migration/plays/desk.py.
+//! The other end of the line in a piece: the user who speaks, and the AI with answers that were written beforehand.
 #![allow(dead_code)]
 
 use serde_json::{Map, Value, json};
@@ -314,7 +313,7 @@ impl Desk for Pretend {
         }
     }
 
-    /// Plays what the piece tells: the same as `do_board` in migration/plays/board.py.
+    /// Plays what the piece tells.
     fn thinks(&self, game: &Game, way: &Way, own: f64) -> Thought {
         let mut avoid: Vec<String> = way.avoid.iter().copied().map(written_move).collect();
         avoid.sort();

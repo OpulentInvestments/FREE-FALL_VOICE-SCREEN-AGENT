@@ -1,4 +1,4 @@
-//! What is computed with pictures, held against the live Python app with its OpenCV. See migration/sight.py.
+//! What is computed with pictures, held against the live Python app with its OpenCV.
 #![cfg(windows)]
 
 use serde_json::{Value, json};
@@ -11,8 +11,7 @@ use xenode_reflex::{
 use xenode_screen::picture::Box4;
 
 fn load() -> Value {
-    let file =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/reflex-sight.json");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/reflex-sight.json");
     let text = std::fs::read_to_string(file).expect("the pictures of Python");
     serde_json::from_str(&text).expect("the pictures of Python")
 }

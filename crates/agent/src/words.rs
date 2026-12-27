@@ -1,5 +1,4 @@
-//! The words by which the agent knows what a button does, what the user wants, and what a screen says. Taken from Python by
-//! `migration/draft.py`, never typed again.
+//! The words by which the agent knows what a button does, what the user wants, and what a screen says.
 
 use std::sync::LazyLock;
 

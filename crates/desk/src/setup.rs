@@ -368,7 +368,7 @@ impl Desk {
             let (name, own) = tongues::names(speech).unwrap_or(("English", "English"));
             if speech != "en" && !self.world.speech_model() && !far {
                 self.tell(
-                    &format!("The speech model for {name} is not on this PC yet. Somebody has to run tools\\get_languages.py once."),
+                    &format!("The speech model for {name} is not on this PC yet. It is not in this installation."),
                     700,
                 );
                 return true;

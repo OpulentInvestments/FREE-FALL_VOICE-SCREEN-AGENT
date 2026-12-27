@@ -1,5 +1,4 @@
-//! Days, times and numbers that go into a calendar or into an answer come from what was read, and a form is looked over before it is saved. After
-//! test_facts.py of the Python app. The model answers from a script, and nothing on the screen of the user is touched.
+//! Days, times and numbers that go into a calendar or into an answer come from what was read, and a form is looked over before it is saved. The model answers from a script, and nothing on the screen of the user is touched.
 #![cfg(windows)]
 
 mod common;

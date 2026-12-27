@@ -1,4 +1,4 @@
-//! What is said aloud, and what of a phrase was only its echo, held against the Python app. See migration/groups/voice.py.
+//! What is said aloud, and what of a phrase was only its echo, held against the Python app.
 #![cfg(windows)]
 
 use serde_json::json;

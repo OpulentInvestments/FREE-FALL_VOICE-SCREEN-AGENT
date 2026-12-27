@@ -400,7 +400,7 @@ impl Desk {
                 } else {
                     row(
                         "Quick reflexes",
-                        "For games and other quick things. They need 105 MB more: run tools\\get_reflexes.py once.",
+                        "For games and other quick things. They need a part that is not in this installation.",
                         vec![],
                     )
                     .into()
@@ -742,7 +742,7 @@ impl Desk {
                 if both || far {
                     "English works in every language, also in the same sentence."
                 } else {
-                    "The speech model is not on this PC yet, 1.4 GB. Run tools\\get_languages.py once."
+                    "The speech model is not on this PC yet. It has 1.4 GB and is not in this installation."
                 },
                 vec![button("voice/languages", &name).about("Change the language that I speak").into()],
             )

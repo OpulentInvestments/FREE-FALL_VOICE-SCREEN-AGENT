@@ -1,5 +1,5 @@
 //! Whole conversations: what is said and typed, what a task process tells, and what the desk does and shows after each step. The Python app has had
-//! the same ones. See migration/talks.py and migration/talking. `XENODE_TALKS`: a file with others, instead of those that lie here.
+//! the same ones. `XENODE_TALKS`: a file with others, instead of those that lie here.
 #![cfg(windows)]
 
 mod common;
@@ -648,7 +648,7 @@ fn lies_about(life: &Life, talk: &Value) -> Vec<String> {
 
 #[test]
 fn a_conversation_goes_like_in_python() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data");
     let files: Vec<PathBuf> = match std::env::var("XENODE_TALKS") {
         Ok(file) => vec![file.into()],
         Err(_) => std::fs::read_dir(folder)

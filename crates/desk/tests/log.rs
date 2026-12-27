@@ -1,5 +1,5 @@
-//! The log of what the app does: what is in it, what never is, and that it can be switched off. By the meaning of tests/benchmark/test_journal.py
-//! of the Python app, and its three rules for lines held against it.
+//! The log of what the app does: what is in it, what never is, and that it can be switched off. Its
+//! three rules for lines are held against the Python app.
 #![cfg(windows)]
 
 mod common;

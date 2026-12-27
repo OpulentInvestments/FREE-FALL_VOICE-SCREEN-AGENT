@@ -1,4 +1,4 @@
-//! The pieces in certain moments, held against the same moments of the Python app. See migration/pieces.py.
+//! The pieces in certain moments, held against the same moments of the Python app.
 #![cfg(windows)]
 
 use serde_json::Value;
@@ -198,7 +198,7 @@ fn thing(one: &Value, ratio: f64, draw: Draw) {
     }
 }
 
-/// Numbers and the grid. See migration/badges.py.
+/// Numbers and the grid.
 #[test]
 fn numbers_and_the_grid_look_the_same() {
     let mut pictures = Pictures::open("badges");

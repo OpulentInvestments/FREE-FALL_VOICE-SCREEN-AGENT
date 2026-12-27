@@ -1,5 +1,5 @@
 //! The cursor in real fields of Windows, on a desktop that nobody sees: what stands around it, and words that are selected by their text. It is
-//! what the Python app has read from the same fields. See migration/carets.py.
+//! what the Python app has read from the same fields.
 #![cfg(windows)]
 
 mod common;
@@ -29,7 +29,7 @@ fn the_cursor_stands_where_python_sees_it() {
                 );
                 SetThreadDesktop(there.expect("the desktop")).expect("we are there");
             }
-            let steps = include_str!("../../../migration/fixtures/carets.json");
+            let steps = include_str!("../../fixtures/data/carets.json");
             let steps: Vec<Value> = serde_json::from_str(steps).expect("JSON");
             assert!(steps.len() > 100);
             fields::differences(window, &steps)

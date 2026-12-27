@@ -1,5 +1,5 @@
 //! Signing in on the invented screen: what a page asks for, which field gets what, which button is pressed, and what is refused, as the Python
-//! app does it there. See migration/play.py and migration/plays/forms.py.
+//! app does it there.
 #![cfg(windows)]
 
 use serde_json::{Value, json};
@@ -124,7 +124,7 @@ fn a_page_is_filled_in_as_in_python() {
     same("forms");
 }
 
-/// Pages that were made at random. See migration/plays/formchance.py.
+/// Pages that were made at random.
 #[test]
 fn any_page_is_filled_in_as_in_python() {
     same("formchance");

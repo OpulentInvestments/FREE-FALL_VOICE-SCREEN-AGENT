@@ -17,7 +17,7 @@ macro_rules! some {
     };
 }
 
-/// code: (its name, how its speakers write it). They all share one ear (indic_ear.py).
+/// code: (its name, how its speakers write it). They all share one ear.
 pub const LANGUAGES: &[(&str, &[&str])] = &[
     ("en", &["English", "English"]),
     ("ta", &["Tamil", "தமிழ்"]),

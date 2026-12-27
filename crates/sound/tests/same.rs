@@ -1,5 +1,5 @@
 //! The microphone, the words that mean “stop”, what is made of the words of the speech model, and the rules for the recogniser of Windows: the
-//! same as in Python. See migration/groups/sound.py. Nothing is heard here.
+//! same as in Python. Nothing is heard here.
 #![cfg(windows)]
 
 #[path = "common/invented.rs"]

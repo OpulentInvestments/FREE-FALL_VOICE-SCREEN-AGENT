@@ -1,4 +1,4 @@
-//! Lines break by the width of their words, so these have to be the ones of the Python app. See migration/widths.py.
+//! Lines break by the width of their words, so these have to be the ones of the Python app.
 #![cfg(windows)]
 
 use serde_json::Value;
@@ -7,10 +7,7 @@ use xenode_glass::text;
 
 #[test]
 fn letters_are_as_wide_as_in_qt() {
-    let own = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../migration/fixtures/widths.json"
-    );
+    let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/data/widths.json");
     let file = std::env::var("XENODE_WIDTHS").unwrap_or(own.to_owned());
     let typeface = std::env::var_os("XENODE_TYPEFACE").map(PathBuf::from);
     let bought = typeface.is_some();

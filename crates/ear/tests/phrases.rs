@@ -1,5 +1,4 @@
 //! Which phrases are found in the sound, when they are read, and what is told: the same as in the Python app after each step of each piece.
-//! See migration/hear.py.
 #![cfg(windows)]
 
 use serde_json::{Value, json};
@@ -255,7 +254,7 @@ impl Stage {
 }
 
 fn pieces() -> Vec<Value> {
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data");
     let folder = std::env::var("XENODE_FIXTURES").map_or(own, Into::into);
     let text = std::fs::read_to_string(folder.join("phrases.json")).expect("the pieces");
     serde_json::from_str(&text).expect("the pieces")

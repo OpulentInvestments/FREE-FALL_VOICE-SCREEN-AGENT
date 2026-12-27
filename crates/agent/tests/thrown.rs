@@ -1,4 +1,4 @@
-//! Whole tasks that were thrown together by chance. See migration/plays/thrown.py. With another recording in the folder `XENODE_FIXTURES` it plays
+//! Whole tasks that were thrown together by chance. With another recording in the folder `XENODE_FIXTURES` it plays
 //! that one.
 #![cfg(windows)]
 

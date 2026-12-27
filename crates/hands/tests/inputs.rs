@@ -1,4 +1,4 @@
-//! What is handed to Windows for each key, letter, button and move: byte for byte what the Python app hands over. See migration/inputs.py. Nothing
+//! What is handed to Windows for each key, letter, button and move: byte for byte what the Python app hands over. Nothing
 //! is sent here.
 #![cfg(windows)]
 
@@ -46,10 +46,7 @@ fn codes(value: &[Value]) -> Vec<u16> {
 
 #[test]
 fn windows_gets_the_same_bytes() {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../migration/fixtures/inputs.json"
-    );
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/data/inputs.json");
     let text = std::fs::read_to_string(path).expect("the records");
     let records: Vec<Value> = serde_json::from_str(&text).expect("JSON");
     assert_eq!(size_of::<INPUT>(), 40);

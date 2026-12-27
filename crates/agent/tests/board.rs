@@ -1,4 +1,4 @@
-//! Chess on an invented board: every look, every click and every word is what the Python app has done there. See migration/plays/board.py.
+//! Chess on an invented board: every look, every click and every word is what the Python app has done there.
 #![cfg(windows)]
 
 mod common;

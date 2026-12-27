@@ -1,4 +1,4 @@
-//! Whether somebody speaks: the same numbers as in Python, for invented sound (migration/voices.py).
+//! Whether somebody speaks: the same numbers as in Python, for invented sound.
 //!
 //! The network and its library are no part of the repository. So this only looks at something where they are: in the folder `XENODE_PARTS`, or
 //! where the app finds them.
@@ -19,10 +19,7 @@ fn it_hears_what_python_hears() {
         eprintln!("Silero is not on this PC: nothing was compared");
         return;
     }
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../migration/fixtures/silero.json"
-    );
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/data/silero.json");
     let text = std::fs::read_to_string(file).expect("the fixture");
     let runs: Vec<Vec<Value>> = serde_json::from_str(&text).expect("JSON");
     let (mut ear, mut twin) = (Silero::new().expect("an ear"), Silero::new().expect("two"));

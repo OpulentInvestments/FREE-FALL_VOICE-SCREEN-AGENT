@@ -1,4 +1,4 @@
-//! What is remembered, refused, found again and forgotten, held against the Python app. See migration/groups/memory.py.
+//! What is remembered, refused, found again and forgotten, held against the Python app.
 
 use serde_json::{Value, json};
 use xenode_fixtures::Fixtures;

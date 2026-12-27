@@ -1,5 +1,5 @@
-//! What the user wants kept: which phrases are about that, held against the Python app, and the tests of tests/benchmark/test_memory.py by their
-//! meaning. Whole conversations are in migration/talking/remember.py.
+//! What the user wants kept: which phrases are about that, held against the Python app. Whole conversations are in
+//! talks.rs.
 #![cfg(windows)]
 
 mod common;

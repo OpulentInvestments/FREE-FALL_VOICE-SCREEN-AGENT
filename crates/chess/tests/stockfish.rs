@@ -1,4 +1,4 @@
-//! The way to Stockfish, with a stand-in that speaks as it does: this program itself, started once more. Ported from tests/benchmark/test_chess.py.
+//! The way to Stockfish, with a stand-in that speaks as it does: this program itself, started once more.
 #![cfg(windows)]
 
 use std::{

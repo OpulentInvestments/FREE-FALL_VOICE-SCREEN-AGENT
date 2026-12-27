@@ -1,5 +1,5 @@
 //! A window with text fields of every kind that Windows has, and what somebody does with the cursor in them. What comes of it was written down by
-//! the Python app: see migration/carets.py.
+//! the Python app.
 #![allow(dead_code)]
 
 use serde_json::{Value, json};

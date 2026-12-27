@@ -1,7 +1,7 @@
 //! What stands on the screen and must not be told: passwords, codes and keys are cut out of the text, and their places
 //! are covered in the picture.
 //!
-//! From cloud_drive.py. The word for a secret alone is none: “Forgot password?” and “New API key” tell nothing.
+//! The word for a secret alone is none: “Forgot password?” and “New API key” tell nothing.
 
 use std::sync::LazyLock;
 

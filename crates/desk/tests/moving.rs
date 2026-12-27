@@ -157,8 +157,7 @@ fn click(life: &mut Life, name: &str) {
 
 #[test]
 fn the_settings_of_the_live_app_are_ours_from_the_first_start_on() {
-    let file =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/old-things.json");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/old-things.json");
     let text = fs::read_to_string(file).expect("the scenes");
     let all: Vec<Value> = serde_json::from_str(&text).expect("the scenes");
     let life = life(json!({})); // it keeps the folder for itself

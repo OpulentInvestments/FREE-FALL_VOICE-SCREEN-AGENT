@@ -1,4 +1,4 @@
-//! Writing by voice. What a phrase means is held against the Python app (migration/groups/dictation.py), and whole conversations are in talks.rs.
+//! Writing by voice. What a phrase means is held against the Python app, and whole conversations are in talks.rs.
 #![cfg(windows)]
 
 mod common;

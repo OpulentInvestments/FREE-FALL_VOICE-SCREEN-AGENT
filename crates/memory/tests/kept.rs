@@ -1,5 +1,4 @@
-//! What is kept, refused and forgotten, in the files of an invented user. By the meaning of the classes `Ways` and `Kept` in
-//! tests/benchmark/test_memory.py of the Python app.
+//! What is kept, refused and forgotten, in the files of an invented user.
 
 use std::{
     fs,

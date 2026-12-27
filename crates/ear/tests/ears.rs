@@ -1,5 +1,4 @@
-//! What the recorded pieces cannot show, as there every look takes no time and the names on the screen are always known: the rest of `Ears`, `Hints`
-//! and `Noise` in the Python test test_local_ear.py, and `Beginning` in test_far_ear.py.
+//! What the recorded pieces cannot show, as there every look takes no time and the names on the screen are always known.
 #![cfg(windows)]
 
 use serde_json::Value;

@@ -1,5 +1,5 @@
 //! What the AI draws: where each thing is, how large, in which colour, how its lines are broken, and what the AI is told about it, on screens of
-//! 100, 125 and 150 %. Every number is that of the Python app. See migration/inks.py.
+//! 100, 125 and 150 %. Every number is that of the Python app.
 #![cfg(windows)]
 
 use serde_json::{Value, json};
@@ -138,7 +138,7 @@ fn in_the_corner(one: &Value) -> bool {
 
 #[test]
 fn drawings_are_where_they_are_in_python() {
-    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/inks.json");
+    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/inks.json");
     let file = std::env::var("XENODE_INKS").map_or(own, PathBuf::from);
     let all: Vec<Value> =
         serde_json::from_str(&std::fs::read_to_string(file).expect("drawings")).expect("drawings");

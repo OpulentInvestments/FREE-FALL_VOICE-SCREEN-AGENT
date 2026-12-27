@@ -24,10 +24,10 @@ pub struct Play {
     pub problem: Option<String>,
 }
 
-/// migration/fixtures/plays-NAME.json, or the one in the folder `XENODE_FIXTURES` when it is there.
+/// crates/fixtures/data/plays-NAME.json, or the one in the folder `XENODE_FIXTURES` when it is there.
 pub fn load(name: &str) -> Vec<Play> {
     let file = format!("plays-{name}.json");
-    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data");
     let given = std::env::var("XENODE_FIXTURES").ok();
     let path = given
         .map(|folder| Path::new(&folder).join(&file))

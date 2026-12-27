@@ -1,5 +1,5 @@
 //! The eyes and the hands of a program, one after the other, in invented games: every picture, every click and everything that is found is what the
-//! live Python app has done and found there. See migration/plays/senses.py.
+//! live Python app has done and found there.
 #![cfg(windows)]
 
 use serde_json::{Value, json};

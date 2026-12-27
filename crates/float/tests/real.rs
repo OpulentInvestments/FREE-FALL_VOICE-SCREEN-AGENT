@@ -269,7 +269,7 @@ fn name(piece: Piece) -> &'static str {
     }
 }
 
-/// What kind of window it is, as migration/windows.py asks it of the Python app.
+/// What kind of window it is.
 fn about(window: HWND, other: HWND) -> Value {
     // SAFETY: plain questions about a window of ours.
     unsafe {
@@ -305,8 +305,7 @@ fn they_are_the_same_kind_of_windows_and_clicks_go_the_same_way() {
     }
     unseen("kinds", || {
         let recorded: Vec<Value> =
-            serde_json::from_str(include_str!("../../../migration/fixtures/windows.json"))
-                .expect("JSON");
+            serde_json::from_str(include_str!("../../fixtures/data/windows.json")).expect("JSON");
         let other = somebody_else();
         let mut app = App::new();
         let mut wrong = Vec::new();

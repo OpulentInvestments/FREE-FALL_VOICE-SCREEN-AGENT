@@ -1,4 +1,4 @@
-//! Text, ratios, numbers and JSON, held against what Python gives (migration/basics.py).
+//! Text, ratios, numbers and JSON, held against what Python gives.
 
 use std::{fmt::Debug, fs, path::PathBuf};
 
@@ -14,7 +14,7 @@ fn cases() -> Value {
     let file = std::env::var("XENODE_BASICS")
         .map(PathBuf::from)
         .unwrap_or_else(|_| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/basics.json")
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/basics.json")
         });
     serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
 }

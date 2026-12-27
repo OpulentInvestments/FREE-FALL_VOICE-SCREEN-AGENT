@@ -1,4 +1,4 @@
-//! What is said while somebody signs in is understood as in Python. See migration/groups/signing.py.
+//! What is said while somebody signs in is understood as in Python.
 #![cfg(windows)]
 
 use serde_json::{Value, json};

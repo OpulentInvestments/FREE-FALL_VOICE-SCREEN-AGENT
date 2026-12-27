@@ -1,4 +1,4 @@
-//! Lists, the menu of the tray and hints, held against the Python app. See migration/popups.py.
+//! Lists, the menu of the tray and hints, held against the Python app.
 #![cfg(windows)]
 
 use serde_json::Value;

@@ -1,4 +1,4 @@
-//! The same games, words and thoughts as the Python app. See migration/games.py.
+//! The same games, words and thoughts as the Python app.
 
 use serde_json::{Value, json};
 use std::{
@@ -9,7 +9,7 @@ use xenode_chess::{Game, Mind, Move, Thought, Way, dice::Dice};
 use xenode_fixtures::sha256;
 
 fn recorded() -> Value {
-    let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../migration/fixtures");
+    let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/data");
     let folder = std::env::var("XENODE_FIXTURES").unwrap_or(own.into());
     let text = std::fs::read_to_string(format!("{folder}/chess.json")).expect("the games");
     serde_json::from_str(&text).expect("the games")

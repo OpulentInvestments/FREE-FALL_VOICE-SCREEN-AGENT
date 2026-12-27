@@ -1,5 +1,5 @@
 //! Codex as the agent: what of the conversation reaches the model, and the way from a question to lines and back. The app server is pretended, and
-//! the model is a server on this PC. These are the tests of test_codex.py, one for each.
+//! the model is a server on this PC.
 #![cfg(windows)]
 
 mod common;

@@ -1,5 +1,5 @@
 //! Every page of the settings and the welcome in many moments, held against the Python app: where each thing is, what it says, what is read
-//! aloud, and how it looks. See migration/sheets.py.
+//! aloud, and how it looks.
 #![cfg(windows)]
 
 mod common;

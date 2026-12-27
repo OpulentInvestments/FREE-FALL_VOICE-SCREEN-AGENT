@@ -1,5 +1,5 @@
 //! What the AI is asked, and in which order: the same questions of a task process, the same Codex, and a server that only exists for this test. The
-//! requests that arrive there have to be those of the Python app. See migration/think.py.
+//! requests that arrive there have to be those of the Python app.
 #![cfg(windows)]
 
 mod common;
@@ -38,8 +38,7 @@ fn the_ai_is_asked_the_same_as_by_the_python_app() {
     _ = std::fs::remove_dir_all(&home);
     // SAFETY: nothing else in this test looks at it meanwhile.
     unsafe { std::env::set_var("XENODE_HOME", &home) };
-    let fixture =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures/thinker.json");
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/thinker.json");
     let text = std::fs::read_to_string(fixture).expect("the scenes");
     let all: Vec<Value> = serde_json::from_str(&text).expect("the scenes");
     let (mut different, mut played) = (vec![], 0);

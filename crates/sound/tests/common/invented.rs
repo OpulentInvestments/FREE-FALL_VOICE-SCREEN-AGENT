@@ -11,7 +11,7 @@ fn chance(x: i64) -> i64 {
     (x * 1_103_515_245 + 12345) & 0x7fff_ffff
 }
 
-/// `[bytes, how loud, seed]`: a hiss. See migration/groups/sound.py.
+/// `[bytes, how loud, seed]`: a hiss.
 pub fn noise(some: &Value) -> Vec<u8> {
     let (size, level, mut x) = (
         number(&some[0]) as usize,
@@ -35,7 +35,7 @@ const MOUTHS: [[(f64, f64); 3]; 3] = [
     [(1.9, 0.95), (1.75, 0.93), (0.55, 0.88)],
 ];
 
-/// `[bytes, how loud, seed]`: something like a voice. See migration/voices.py.
+/// `[bytes, how loud, seed]`: something like a voice.
 pub fn vowel(some: &Value) -> Vec<u8> {
     let (size, level, mut x) = (
         number(&some[0]) as usize,

@@ -1,5 +1,5 @@
 //! The watcher that starts the app again after a crash or a hang. This program is the invented app as well: it ends as it is told, and writes down
-//! what the one before it was doing. After tests/benchmark/test_watch.py.
+//! what the one before it was doing.
 #![cfg(windows)]
 
 use std::{

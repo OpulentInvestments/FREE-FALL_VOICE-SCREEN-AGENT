@@ -1,5 +1,5 @@
 //! The same invented boards, looked at by Rust and by the live Python app: where they are, what stands on them, and which move that was. Every
-//! digit counts. See migration/boards.py.
+//! digit counts.
 #![cfg(windows)]
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -14,8 +14,8 @@ use xenode_screen::picture::{Grey, Picture};
 use xenode_theatre::{Piece, Theatre};
 
 static ALL: LazyLock<Value> = LazyLock::new(|| {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../migration/fixtures/boards.json");
+    let file =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/data/boards.json");
     serde_json::from_str(&std::fs::read_to_string(file).expect("boards")).expect("boards")
 });
 

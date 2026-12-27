@@ -1,5 +1,5 @@
 //! The question about cookies: the button that refuses them is the one that the Python app takes, on pages as its tests know them and on made-up
-//! ones. After test_consent.py.
+//! ones.
 
 use serde_json::{Value, json};
 use xenode_fixtures::Fixtures;

@@ -1,4 +1,4 @@
-//! Whether what is claimed can be seen, and which of several choices is meant. From agent.py and eyes.py: only what
+//! Whether what is claimed can be seen, and which of several choices is meant. Only what
 //! needs no window.
 
 use std::{collections::HashSet, sync::LazyLock};

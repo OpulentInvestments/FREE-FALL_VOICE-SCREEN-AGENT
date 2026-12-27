@@ -1,4 +1,4 @@
-//! What the conversations of migration/talking/ear.py do not show: how fast “stop” is, that nothing is done twice, and how listening begins.
+//! What the recorded conversations do not show: how fast “stop” is, that nothing is done twice, and how listening begins.
 #![cfg(windows)]
 
 mod common;

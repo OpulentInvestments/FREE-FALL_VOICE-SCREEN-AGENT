@@ -1,4 +1,4 @@
-//! The same dots as Pillow makes. See migration/dots.py.
+//! The same dots as Pillow makes.
 
 use serde_json::Value;
 use xenode_screen::picture::{Filter, Grey, Picture};
@@ -42,7 +42,7 @@ fn four(of: &Value) -> [i32; 4] {
 #[test]
 fn the_dots_are_those_of_pillow() {
     let all: Vec<Value> =
-        serde_json::from_str(include_str!("../../../migration/fixtures/dots.json")).expect("JSON");
+        serde_json::from_str(include_str!("../../fixtures/data/dots.json")).expect("JSON");
     for one in &all {
         let image = colour(&one["image"]);
         assert_eq!(image.grey(), grey(&one["grey"]), "in grey");

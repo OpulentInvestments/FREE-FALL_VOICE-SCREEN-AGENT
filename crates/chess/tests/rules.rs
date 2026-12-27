@@ -1,4 +1,4 @@
-//! The rules, moves as people say them, and what a player has to find. Ported from tests/benchmark/test_chess.py.
+//! The rules, moves as people say them, and what a player has to find.
 
 use std::{cell::Cell, time::Instant};
 use xenode_chess::{Game, Move, START, Way, called, letter, piece, square, think};

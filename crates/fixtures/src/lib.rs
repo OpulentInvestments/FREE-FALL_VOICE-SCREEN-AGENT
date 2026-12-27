@@ -1,4 +1,4 @@
-//! Holds Rust against what the Python app did with the same input. The files are written by migration/record.py.
+//! Holds Rust against what the Python app did with the same input. The recordings lie in `data`.
 //! A case that is different stays visible: as a failure, or in the list of known differences with its reason.
 
 pub mod pictures;
@@ -53,7 +53,7 @@ pub struct Fixtures {
 
 /// The folder of the repository, and the one that somebody has named.
 fn folders() -> (PathBuf, PathBuf) {
-    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data");
     let named = std::env::var("XENODE_FIXTURES").map_or(own.clone(), PathBuf::from);
     (own, named)
 }

@@ -1,5 +1,4 @@
-//! Writing by voice and changing words in a field: every key, every look and every result is what the Python app has done on the same stage. See
-//! migration/plays/dictate.py.
+//! Writing by voice and changing words in a field: every key, every look and every result is what the Python app has done on the same stage.
 #![cfg(windows)]
 
 use serde_json::{Value, json};

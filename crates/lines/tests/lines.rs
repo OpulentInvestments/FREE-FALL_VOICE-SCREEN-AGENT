@@ -274,7 +274,7 @@ fn area(v: &Value) -> [i32; 4] {
     serde_json::from_value(v.clone()).unwrap()
 }
 
-/// Made-up inputs, and every call that the tests of the Python app make: see migration/groups/lines.py and ported.py.
+/// Made-up inputs, and every call that the tests of the Python app make.
 const FILES: [&str; 2] = ["lines", "ported"];
 
 #[test]
@@ -593,10 +593,7 @@ fn what_is_answered_in(file: &str) {
 /// Letter by letter and byte by byte: the hashes come from the live Python code.
 #[test]
 fn the_guides() {
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../migration/fixtures/guides.json"
-    );
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/data/guides.json");
     let known: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let guides = [
         ("lines/guide", guides::GUIDE),

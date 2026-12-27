@@ -1,4 +1,4 @@
-//! Written by migration/looks.py from colours.py, glass.py and kit.py. Not to be changed by hand.
+//! The sets of colours, the greys and the sizes of letters.
 
 use crate::colours::Set;
 use crate::kit::Grey;

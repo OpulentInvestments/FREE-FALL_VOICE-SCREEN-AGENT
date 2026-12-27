@@ -1,5 +1,5 @@
 //! Whole tasks on the invented screen: every question to the AI with its picture, every key and every line of the story is what the Python app has
-//! done there. See migration/play.py and migration/plays/eyes.py.
+//! done there.
 #![cfg(windows)]
 
 mod common;
@@ -41,31 +41,30 @@ fn same(name: &str) {
 }
 
 /// Made-up claims about days, prices, senders, numbers, saved files and sent messages: Rust believes and doubts the same ones, in the same words.
-/// See migration/plays/facts.py: thousands of them can be made.
 #[test]
 fn claims_are_doubted_as_in_python() {
     same("facts");
 }
 
-/// The situations of test_agent.py and test_checks.py, for what the other pieces do not show.
+/// Situations that the other pieces do not show.
 #[test]
 fn what_its_tests_ask_is_the_same_as_in_python() {
     same("work");
 }
 
-/// Passwords that are read out, and codes from a message: they go into their fields, and the AI hears only that. See migration/plays/forms_eyes.py.
+/// Passwords that are read out, and codes from a message: they go into their fields, and the AI hears only that.
 #[test]
 fn what_is_read_out_goes_into_its_field_as_in_python() {
     same("forms_eyes");
 }
 
-/// “Go to Reddit” while it is open in a tab. See migration/plays/tabs.py.
+/// “Go to Reddit” while it is open in a tab.
 #[test]
 fn a_site_that_is_open_comes_to_the_front_as_in_python() {
     same("tabs");
 }
 
-/// Frames, arrows and words of the AI around what is in the list, and windows that answer only the second time. See migration/plays/marks.py.
+/// Frames, arrows and words of the AI around what is in the list, and windows that answer only the second time.
 #[test]
 fn marks_fit_to_what_is_in_the_list_as_in_python() {
     same("marks");

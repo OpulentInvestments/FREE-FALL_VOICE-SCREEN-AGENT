@@ -1,4 +1,4 @@
-//! The app set up, changed and closed by voice alone. By the meaning of tests/benchmark/test_setup.py of the Python app.
+//! The app set up, changed and closed by voice alone.
 #![cfg(windows)]
 
 mod common;

@@ -1,5 +1,4 @@
 //! When a sentence can end, which names are on the screen, and the sound as it goes to a server: the same as in the Python app.
-//! See migration/groups/ear.py.
 #![cfg(windows)]
 
 use serde_json::{Value, json};
@@ -85,7 +84,7 @@ fn the_rules_are_the_same() {
     all.over();
 }
 
-/// Songs on a page come first, under their own names. See migration/groups/names_on.py.
+/// Songs on a page come first, under their own names.
 #[test]
 fn the_names_in_a_window_are_the_same() {
     let all = Fixtures::read("names_on");

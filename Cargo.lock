@@ -1369,7 +1369,6 @@ dependencies = [
  "xenode-fixtures",
  "xenode-float",
  "xenode-glass",
- "xenode-mind",
  "xenode-py",
 ]
 
@@ -1548,10 +1547,8 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "getrandom 0.4.4",
- "serde",
  "serde_json",
  "xenode-cloud",
- "xenode-fixtures",
  "xenode-group",
  "xenode-home",
  "xenode-lines",

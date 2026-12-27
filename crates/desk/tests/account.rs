@@ -1,5 +1,5 @@
 //! The account of the plan: connecting a PC, credits, payments, promo codes, the daily limit. Nothing is sent, no page is opened, and no key is
-//! kept in Windows. By the meaning of tests/benchmark/test_account.py of the Python app.
+//! kept in Windows.
 #![cfg(windows)]
 
 mod common;

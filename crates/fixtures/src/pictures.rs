@@ -25,9 +25,8 @@ pub struct Pictures {
 
 impl Pictures {
     pub fn open(name: &str) -> Pictures {
-        let folder = std::env::var("XENODE_PICTURES").unwrap_or_else(|_| {
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../migration/fixtures").to_owned()
-        });
+        let folder = std::env::var("XENODE_PICTURES")
+            .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/data").to_owned());
         let list = std::fs::read_to_string(format!("{folder}/{name}.json"))
             .expect("the list of the pictures");
         let (wide, there) = read(&format!("{folder}/{name}.png"));

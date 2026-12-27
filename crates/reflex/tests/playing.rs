@@ -1,5 +1,5 @@
 //! Whole programs with their eyes and hands, in invented games: what they print and click, what is wrong with them and what ends them is what the live
-//! Python app has seen. See migration/plays/playing.py.
+//! Python app has seen.
 #![cfg(windows)]
 
 use serde_json::{Value, json};

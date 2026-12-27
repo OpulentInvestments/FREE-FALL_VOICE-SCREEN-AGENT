@@ -1,3 +1,3 @@
 # Compared byte by byte, so the line ends stay as they are.
-migration/fixtures/** -text
+crates/fixtures/data/** -text
 crates/*/guides/** -text

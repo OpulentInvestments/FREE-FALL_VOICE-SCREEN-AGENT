@@ -1,6 +1,6 @@
-//! What goes to a speech service and what does not, and what is made of its answers: the scenes of migration/listening.py, played by the live Python
-//! classes (migration/listen.py) and here, against the same invented service. After each step both have sent the same, told the same and asked this
-//! PC for the same. By the meaning of tests/benchmark/test_sarvam_ear.py and test_far_ear.py.
+//! What goes to a speech service and what does not, and what is made of its answers: recorded scenes, played by the Python app
+//! and here, against the same invented service. After each step both have sent the same, told the same and asked this
+//! PC for the same.
 #![cfg(windows)]
 
 mod common;
@@ -236,7 +236,7 @@ impl Stage {
         frames
     }
 
-    /// The whole ear. See `hear` in migration/listen.py.
+    /// The whole ear.
     fn hear(&mut self, script: &Value, about: &Value, theirs: &Value) -> Value {
         let (mut far, sender) = self.both.take().expect("an ear");
         let (events, clock) = (Log::default(), Arc::new(AtomicU64::new(1000f64.to_bits())));
@@ -414,7 +414,7 @@ impl Stage {
 fn scenes() -> Vec<Value> {
     let file = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../migration/fixtures/ear-lines.json"
+        "/../fixtures/data/ear-lines.json"
     );
     let text = std::fs::read_to_string(file).expect("the scenes");
     serde_json::from_str(&text).expect("the scenes")
