@@ -89,7 +89,8 @@ impl Shape {
         let all = format!("{text:0>width$}", width = 6 * SMALL);
         let line = |y: usize| u32::from_str_radix(all.get(6 * y..6 * y + 6)?, 16).ok();
         let lines: Option<Vec<u32>> = (0..SMALL).map(line).collect();
-        Some(Shape(lines?.try_into().ok()?)).filter(|_| all.len() == 6 * SMALL)
+        let shape = Shape(lines?.try_into().ok()?);
+        (all.len() == 6 * SMALL).then_some(shape)
     }
 }
 

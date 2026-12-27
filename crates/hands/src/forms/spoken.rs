@@ -124,7 +124,7 @@ pub fn spot(page: &Page, told: &Told) -> Seen<(Vec<El>, usize)> {
 
 impl Hands {
     /// The cursor goes into the field, what is in it is marked, and the characters are written as on a keyboard.
-    fn into_field(&mut self, page: &Page, el: El, text: &str) -> Done<()> {
+    fn fill_part(&mut self, page: &Page, el: El, text: &str) -> Done<()> {
         page.form.focus(el)?;
         let end = page.world.now() + 1.0;
         while !page.focused(el)? && page.world.now() < end {
@@ -213,7 +213,7 @@ impl Hands {
             let one: String = letters.next().into_iter().collect();
             let part = if boxes > 0 { &one } else { text };
             if by_hand {
-                self.into_field(page, *el, part)?;
+                self.fill_part(page, *el, part)?;
             } else {
                 page.form.put(*el, part)?;
             }
@@ -244,7 +244,7 @@ impl Hands {
             }
             let kind = (|| {
                 let kind = world.focus_name(win)?.0;
-                if told.hides() && kind != "secret" && turn > 0 && world.into_sealed(win)? {
+                if told.hides() && kind != "secret" && turn > 0 && world.enter_sealed(win)? {
                     world.sleep(0.12);
                     return Ok(world.focus_name(win)?.0);
                 }

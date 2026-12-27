@@ -549,11 +549,11 @@ impl World for Real {
         form::open(win).map(|one| one as Box<dyn Form>)
     }
 
-    fn into_sealed(&self, win: &Window) -> Seen<bool> {
+    fn enter_sealed(&self, win: &Window) -> Seen<bool> {
         if self.harmless {
             return Ok(false);
         }
-        tree::into_sealed(win)
+        tree::enter_sealed(win)
     }
 
     fn program(&self, pid: u32) -> String {

@@ -205,7 +205,7 @@ pub trait World: Send + Sync {
     /// The controls of a window themselves, and not only their places.
     fn form(&self, win: &Window) -> Seen<Box<dyn Form + '_>>;
     /// Put the cursor into the password field of this window, when it shows exactly one. Gives whether that is so.
-    fn into_sealed(&self, win: &Window) -> Seen<bool>;
+    fn enter_sealed(&self, win: &Window) -> Seen<bool>;
     /// The full path of a running program, or "".
     fn program(&self, pid: u32) -> String;
     /// Whether this account may change a program, or add something to its folder.

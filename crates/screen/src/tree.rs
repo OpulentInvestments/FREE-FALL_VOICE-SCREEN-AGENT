@@ -886,7 +886,7 @@ pub fn sealed(win: &Window) -> Seen<Vec<Row>> {
 }
 
 /// Put the cursor into the password field of this window, when it shows exactly one. Gives whether that is so.
-pub fn into_sealed(win: &Window) -> Seen<bool> {
+pub fn enter_sealed(win: &Window) -> Seen<bool> {
     let session = session(win.hwnd)?;
     let fits = session.condition(SECRET, true)?;
     let mut there = Vec::new();

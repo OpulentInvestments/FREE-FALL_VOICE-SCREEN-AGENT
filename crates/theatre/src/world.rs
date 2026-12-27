@@ -918,7 +918,7 @@ impl World for Theatre {
         Ok(Box::new(controls))
     }
 
-    fn into_sealed(&self, win: &Window) -> Seen<bool> {
+    fn enter_sealed(&self, win: &Window) -> Seen<bool> {
         let there = self.with(win, |_, one| {
             let rows = one.page.rows.iter().enumerate();
             let there = rows.filter(|(n, row)| {

@@ -34,7 +34,7 @@ pub struct Controls<'a> {
 /// What a number stands for.
 enum One {
     Window,
-    Bar(Row),
+    Bar(Box<Row>),
     /// 0: the page itself, else the document inside of it with this number and one more.
     Document(usize),
     Row(usize),
@@ -107,7 +107,7 @@ impl Controls<'_> {
             let mut bars = chrome(win);
             let n = el - BAR;
             return if n < bars.len() {
-                Ok(One::Bar(bars.remove(n)))
+                Ok(One::Bar(Box::new(bars.remove(n))))
             } else {
                 gone()
             };
@@ -218,7 +218,7 @@ impl Form for Controls<'_> {
         self.ask(el, |win, one| {
             let (row, away) = match one {
                 One::Row(n) => (win.page.rows[n].clone(), win.page.way(n).away),
-                One::Bar(row) => (row, false),
+                One::Bar(row) => (*row, false),
                 One::Window | One::Document(_) => {
                     let enabled = Row {
                         enabled: true,

@@ -306,7 +306,7 @@ impl Board {
             vec![]
         };
         let ground = |sq: usize| {
-            let own = look[usize::from((sq & 7) + (sq >> 3) & 1 == 0)];
+            let own = look[usize::from(((sq & 7) + (sq >> 3)) & 1 == 0)];
             if self.chosen == Some(sq) {
                 mixed(own, [90, 200, 120], 128)
             } else if marked.contains(&sq) {
@@ -319,7 +319,7 @@ impl Board {
             .slide
             .map(|one| (clock - one.began) / self.slides.max(0.001));
         let slide = self.slide.zip(gone).filter(|(_, gone)| *gone < 1.0);
-        for sq in 0..64 {
+        for (sq, &one) in men.iter().enumerate() {
             let [l, t, w, h] = self.area(sq);
             let under = ground(sq);
             for y in t..t + h {
@@ -330,13 +330,13 @@ impl Board {
             if self.edge {
                 self.lettered(sq, [l, t, w, h], &mut put);
             }
-            let hides = slide.is_some_and(|(one, _)| one.to == sq);
-            if men[sq] != '.' && !hides {
-                self.man(men[sq], (l, t), |x, y, colour, much| {
+            let hides = slide.is_some_and(|(slid, _)| slid.to == sq);
+            if one != '.' && !hides {
+                self.man(one, (l, t), |x, y, colour, much| {
                     put(x, y, mixed(under, colour, much));
                 });
             }
-            let free = self.chosen.is_some() && men[sq] == '.' && sq % 5 == 2;
+            let free = self.chosen.is_some() && one == '.' && sq % 5 == 2;
             if free {
                 // Where one could go: a dot
                 let (x, y, r) = (l + w / 2, t + h / 2, w / 9);
@@ -448,10 +448,12 @@ fn mixed(a: Colour, b: Colour, much: i32) -> Colour {
 
 /// For each dot of a square, how much of it is the inside of a man, and how much is his edge.
 type Form = Arc<Vec<[u8; 2]>>;
+/// By their kind, the side of a square and their size.
+type Forms = Mutex<HashMap<(char, i32, i32), Form>>;
 
 /// They are cut out once for each size.
 fn form(kind: char, side: i32, size: i32) -> Form {
-    static ALL: LazyLock<Mutex<HashMap<(char, i32, i32), Form>>> = LazyLock::new(Mutex::default);
+    static ALL: LazyLock<Forms> = LazyLock::new(Mutex::default);
     let mut all = ALL.lock().unwrap_or_else(PoisonError::into_inner);
     let made = || {
         const FINE: i32 = 4;

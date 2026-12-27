@@ -320,7 +320,7 @@ fn asked(name: &str, a: &Value) -> Value {
             |one| json!(one.covered),
         ),
         "form" => form(stage, a),
-        "into_sealed" => told(stage.into_sealed(&window(&a[0])), |one| json!(one)),
+        "into_sealed" => told(stage.enter_sealed(&window(&a[0])), |one| json!(one)),
         "program" => json!(stage.program(number(0) as u32)),
         "replaceable" => json!(stage.replaceable(&text(0))),
         "room" => json!(stage.room()),
