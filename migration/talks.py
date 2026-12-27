@@ -569,6 +569,8 @@ def begin(talk):
         d.task.generation = d.generation
 
     d.run_host = run_host
+    if os.environ.get("XENODE_ALONE"):
+        d.private.spoken = d.private.hear = lambda *a: False
     d.jobs, d.asked = [], []
 
     def job(work, then):

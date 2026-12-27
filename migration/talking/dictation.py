@@ -1,7 +1,7 @@
 """Writing by voice: “type …”, dictation, words that are written while they are still said, corrections, spelling, and what goes wrong with all of that.
 
-The writing half of the Python app works for real here, in the small editor of its tests. `XENODE_MANY=2000` makes more of the talks that are thrown
-together by chance than the few that are kept.
+The writing half of the Python app works for real here, in the small editor of its tests. `XENODE_MANY=90 XENODE_SEED=5` makes only talks that are
+thrown together by chance, others than the few that are kept. `XENODE_ALONE=1` leaves out who takes letters and passwords before the plan does.
 """
 
 import os
@@ -46,12 +46,14 @@ UNSURE = "work", dict(status="unverified", summary="I wrote it, but I could not 
 
 
 def talks():
-    typing()
-    writing()
-    live_words()
-    correcting()
-    dice = random.Random(27)
-    for n in range(int(os.environ.get("XENODE_MANY", "45"))):
+    many = int(os.environ.get("XENODE_MANY", "0"))
+    if not many:
+        typing()
+        writing()
+        live_words()
+        correcting()
+    dice = random.Random(int(os.environ.get("XENODE_SEED", "27")))
+    for n in range(many or 45):
         by_chance(dice, n)
 
 
@@ -77,8 +79,8 @@ def typing():
     write("and long after it", *tells("Type hello there."), ("wait", 130.0), *tells("Correct that."), text="Dear Asha,")
     write("while a task is at work", ("say", "Open my mail"), NOW, ("say", "Type hello there"), NOW, *over("done", "Your mail is open."), WORK, NOW)
     write("in another language", *tells("dictation start பண்ணு", "எனக்கு நேரம் இல்லை", "dictation stop பண்ணு", "undo பண்ணு"), text="Hi. ")
-    write("nobody may work", ("set", "mode", "view"), *tells("Start dictation.", "Type hello", "Write this down"))
-    write("nobody may work any more", *tells("Start dictation."), ("set", "mode", "view"), ("say", "Hello there"), NOW)
+    write("nobody may work", ("set", "mode", "view"), *tells("Start dictation.", "Start dictation. Hello there"), ("type", "Type hello"), NOW, ("type", "Write this down"), NOW)
+    write("nobody may work any more", *tells("Start dictation."), ("set", "mode", "view"), ("type", "Hello there"), NOW)
 
 
 def writing():
