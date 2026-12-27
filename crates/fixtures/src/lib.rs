@@ -1,6 +1,8 @@
 //! Holds Rust against what the Python app did with the same input. The files are written by migration/record.py.
 //! A case that is different stays visible: as a failure, or in the list of known differences with its reason.
 
+pub mod pictures;
+
 use std::{cell::RefCell, collections::BTreeMap, fs, path::PathBuf};
 
 use serde_json::Value;

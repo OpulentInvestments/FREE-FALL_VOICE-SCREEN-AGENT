@@ -6026,8 +6026,35 @@ dependencies = [
 name = "xenode-fixtures"
 version = "0.1.0"
 dependencies = [
+ "png 0.18.1",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "xenode-float"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "unicode-segmentation",
+ "windows",
+ "xenode-fixtures",
+ "xenode-glass",
+ "xenode-mind",
+ "xenode-py",
+]
+
+[[package]]
+name = "xenode-glass"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "unicode-segmentation",
+ "windows",
+ "windows-core 0.61.2",
+ "windows-numerics",
+ "xenode-fixtures",
+ "xenode-py",
 ]
 
 [[package]]

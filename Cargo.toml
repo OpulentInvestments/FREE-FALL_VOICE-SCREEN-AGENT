@@ -18,5 +18,9 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 [profile.dev.package.xenode-py]
 opt-level = 3
 
+# Paints many times a second.
+[profile.dev.package.xenode-glass]
+opt-level = 3
+
 [profile.dev.package.serde_json]
 opt-level = 2

@@ -13,6 +13,7 @@ pub mod names;
 pub mod numerals;
 pub mod onpage;
 pub mod privacy;
+pub mod product;
 pub mod router;
 pub mod rows;
 #[rustfmt::skip]

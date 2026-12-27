@@ -12,5 +12,8 @@ xenode-py = { path = "../py" }
 serde.workspace = true
 serde_json.workspace = true
 
+[build-dependencies]
+serde_json.workspace = true
+
 [dev-dependencies]
 xenode-fixtures = { path = "../fixtures" }
