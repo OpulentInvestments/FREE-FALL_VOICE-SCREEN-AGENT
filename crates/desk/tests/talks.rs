@@ -535,6 +535,60 @@ fn plain(event: &Value) -> Value {
     event.clone()
 }
 
+/// The secrets of this talk that stand somewhere else than in the order to the task process on this PC.
+fn told(talk: &Value, events: &[Value], now: &Value) -> Vec<String> {
+    let secrets = talk["secrets"].as_array().into_iter().flatten();
+    let secrets: Vec<String> = secrets
+        .filter_map(|one| Some(one.as_str()?.to_lowercase()))
+        .collect();
+    let orders = |event: &&Value| {
+        let step = &event[1]["step"]["kind"];
+        !(step == "login" || step == "secret" || event[1]["cmd"] == "secret")
+    };
+    let mut all: Vec<String> = events
+        .iter()
+        .filter(orders)
+        .map(|event| event.to_string().to_lowercase())
+        .collect();
+    let mut now = now.clone();
+    for own in ["kept", "files"] {
+        now[own] = Value::Null; // the sealed file as somebody with the key sees it, and what the user has exported
+    }
+    all.push(now.to_string().to_lowercase());
+    let hits = secrets
+        .into_iter()
+        .filter(|one| all.iter().any(|text| text.contains(one)));
+    hits.collect()
+}
+
+/// Whether one of them lies readable in a file that the app has written.
+fn lies_about(life: &Life, talk: &Value) -> Vec<String> {
+    let mut found = vec![];
+    let mut folders = vec![life.folder.clone()];
+    let documents = life.world.0.borrow().documents.clone();
+    while let Some(folder) = folders.pop() {
+        for file in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = file.path();
+            if path.is_dir() {
+                if path != documents {
+                    folders.push(path);
+                }
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            for one in talk["secrets"].as_array().into_iter().flatten() {
+                let one = one.as_str().unwrap_or("");
+                let wide: Vec<u8> = one.encode_utf16().flat_map(u16::to_le_bytes).collect();
+                let has = |some: &[u8]| bytes.windows(some.len()).any(|part| part == some);
+                if has(one.as_bytes()) || has(&wide) {
+                    found.push(format!("{one} in {}", path.display()));
+                }
+            }
+        }
+    }
+    found
+}
+
 #[test]
 fn a_conversation_goes_like_in_python() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
@@ -630,10 +684,16 @@ fn a_conversation_goes_like_in_python() {
                     differ.push(format!("    {name}: Python {value}, Rust {}", now[name]));
                 }
             }
+            for one in told(talk, &events, &now) {
+                differ.push(format!("    the secret “{one}” was told"));
+            }
             if !differ.is_empty() {
                 wrong.push(format!("{title}, step {n} {step}\n{}", differ.join("\n")));
                 break; // what comes after it follows from that
             }
+        }
+        for one in lies_about(&life, talk) {
+            wrong.push(format!("{title}: the secret {one}"));
         }
     }
     assert!(
