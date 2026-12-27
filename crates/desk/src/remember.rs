@@ -248,7 +248,7 @@ pub fn taken(phrase: &str, apps: &Apps) -> bool {
         || setup::takes(&key)
         || OPENING.starts(&key)
         || NUMBER.is(&key)
-        || private::request(phrase).is_some()
+        || private::words::request(phrase).is_some()
         || by_rules(phrase, apps)
 }
 

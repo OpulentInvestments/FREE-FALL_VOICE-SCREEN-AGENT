@@ -1510,6 +1510,7 @@ dependencies = [
  "serde_json",
  "windows",
  "xenode-agent",
+ "xenode-chess",
  "xenode-hands",
  "xenode-home",
  "xenode-memory",

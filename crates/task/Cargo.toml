@@ -21,6 +21,7 @@ xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
 
 [target.'cfg(windows)'.dev-dependencies]
+xenode-chess = { path = "../chess" }
 xenode-memory = { path = "../memory" }
 xenode-theatre = { path = "../theatre" }
 

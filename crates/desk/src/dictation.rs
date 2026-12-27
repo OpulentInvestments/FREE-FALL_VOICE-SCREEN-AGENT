@@ -17,7 +17,7 @@ use xenode_mind::{
 };
 use xenode_py::{Str, re};
 
-/// What the plan calls these steps.
+/// What the plan calls these steps, and what the pill says while it is on.
 pub const LABEL: &str = "Dictation";
 const EDIT: &str = "Editing";
 /// Seconds in which more letters belong to the word that is being spelled.
@@ -93,9 +93,6 @@ struct Flow {
     /// The whole sentence, when something was opened for it.
     said: String,
 }
-
-/// What the pill says while it is on.
-pub(crate) const LABEL: &str = "Dictation";
 
 #[derive(Default)]
 pub struct Dictation {
