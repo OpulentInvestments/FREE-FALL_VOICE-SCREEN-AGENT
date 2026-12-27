@@ -17,6 +17,7 @@ mod decide;
 pub mod desk;
 mod done;
 mod effect;
+mod fast;
 mod go;
 pub mod ink;
 mod look;
@@ -444,6 +445,12 @@ pub struct Eyes {
     checked: bool,
     found_out: String,
     learns: bool,
+    /// The model may write programs that run at the speed of the screen, those of this task, and the one that is run from memory right now.
+    reflexes: bool,
+    moves: Vec<fast::Moved>,
+    habit: Option<Value>,
+    /// How the first screen of the task looked.
+    opening: Option<fast::Opening>,
     /// How much of the story the model has been told already, and what the user has said since.
     known_to: usize,
     lately: Vec<String>,
@@ -649,6 +656,10 @@ impl Eyes {
             checked: false,
             found_out: memo.found,
             learns: memo.learns,
+            reflexes: memo.reflexes,
+            moves: vec![],
+            habit: None,
+            opening: None,
             known_to: 0,
             lately: vec![],
             good: 0,

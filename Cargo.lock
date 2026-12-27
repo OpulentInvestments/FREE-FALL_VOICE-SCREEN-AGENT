@@ -1176,6 +1176,7 @@ dependencies = [
  "xenode-memory",
  "xenode-mind",
  "xenode-py",
+ "xenode-reflex",
  "xenode-screen",
  "xenode-theatre",
 ]

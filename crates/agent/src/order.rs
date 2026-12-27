@@ -736,12 +736,6 @@ impl Eyes {
         Ok(Next::Again)
     }
 
-    // ---- what comes with a later stage
-
-    pub(crate) fn on_fast(&mut self, _order: &Order) -> Step {
-        self.refuse("fast: this PC cannot do that. Use the other lines")
-    }
-
     /// What is drawn over the apps, as it goes to the desk.
     pub(crate) fn inked(&self, one: &Drawing) {
         if let serde_json::Value::Object(all) = json!(one) {

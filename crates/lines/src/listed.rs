@@ -1708,6 +1708,9 @@ pub struct Look {
     /// Of a program: which one of those that are known by heart.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub again: Option<i64>,
+    /// Of a program that is known by heart: how large the picture was for which it was written.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<(f64, f64)>,
     /// Of scrolling: up to the end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub all: Option<bool>,

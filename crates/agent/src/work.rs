@@ -40,6 +40,7 @@ impl Eyes {
             Err(Halt::Unexpected { why, .. }) => Outcome::failed(sentence(&why)),
             Err(Halt::Stopped | Halt::Heard) => Outcome::new("stopped", "Stopped."),
         };
+        self.learn_move(out.is("done"));
         let folder = &self.kept_in;
         if !folder.is_empty()
             && ["done", "unverified"].contains(&out.status)
@@ -298,6 +299,9 @@ impl Eyes {
         };
         if !prepared {
             self.still(&win); // else it was looked at twice already, some seconds apart
+        }
+        if self.turns == 1 && self.by_heart(&win, &rows)? {
+            return Ok(None); // done already, from memory. Now somebody looks at what came of it
         }
         let scene = self.scene();
         self.spot = self.spot_of(&win, &rows, scene);

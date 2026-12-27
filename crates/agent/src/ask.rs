@@ -151,6 +151,7 @@ impl Eyes {
         if rows.iter().any(|one| one.sealed) {
             tips += " What is in the fields here is not shown to you, only whether they are filled. In a picture a password field is black.";
         }
+        tips += &self.moves_told(win);
         if self.count == self.acted_by
             && let Some((heard, open)) = self.body().open_windows().nearly(&self.words())
         {

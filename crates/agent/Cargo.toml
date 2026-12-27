@@ -18,6 +18,7 @@ xenode-lines = { path = "../lines" }
 xenode-memory = { path = "../memory" }
 xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
+xenode-reflex = { path = "../reflex" }
 xenode-screen = { path = "../screen" }
 
 [dev-dependencies]
