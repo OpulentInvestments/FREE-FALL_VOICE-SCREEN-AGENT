@@ -32,6 +32,7 @@ One program without a web view. It paints its windows itself, dot by dot, and Wi
 | `crates/py` | How Python reads text: `re`, `str`, `difflib`, `json`, `urllib.parse`, numbers. A small matcher of its own instead of `regex`, because the rules were measured with Python's `re` | standard library |
 | `crates/mind` | What the user's words mean. Text rules only, and `product`: the one place with the name of the app | `mind intent router(parse) names window_actions(parse) onpage(find) launcher(names) tongues tamil called numerals spelling spoken likeness styles`, the privacy rules of `cloud` and `cloud_drive` |
 | `crates/lines` | What the model is shown and what it may answer: the list of the screen, the guides, the parser | `listed`, and the text parts of `agent`, `eyes`, `research` |
+| `crates/screen` | What is on the screen: windows, the controls in them through UI Automation, pictures with the dots of Pillow. It only looks | `uia a11y parity`, the questions of `winutil`, the small pictures of `eyes` |
 | `crates/home` | The folder with the things of the user, notes such as `.env.local`, safe writing | |
 | `crates/memory` | What the user has told it, and moves that worked | `memory habits` |
 | `crates/cloud` | Lines to the AI: 47 providers, keys, answers word by word, the plan | `cloud openline foundry office cloud_worker` |
@@ -57,8 +58,8 @@ Decisions
 | 0 | Baseline frozen, fixtures from the live code | Done |
 | 1 | `lines` and `mind` | Done |
 | 2 | Floating UI, Settings and Welcome | Done |
-| 3 | `screen`: windows, UI Automation, capture | Next |
-| 4 | `hands`, stop and take-over | Open |
+| 3 | `screen`: windows, UI Automation, capture | Done |
+| 4 | `hands`, stop and take-over | Next |
 | 5 | `cloud`, Codex and the agent loop | Open |
 | 6 | `ear` with Sarvam, always listening | Open |
 | 7 | Tabs, messages, dictation, research, reading, calendar | Open |
@@ -74,7 +75,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 
 | File | Lines | Rust | State |
 | --- | --- | --- | --- |
-| `a11y.py` | 144 | | open, stage 3 |
+| `a11y.py` | 144 | `screen::access` | done |
 | `agent.py` | 2064 | `lines::proof` | part: `worded`, `proof_of`, `looks`, `choice`. The agent itself is stage 5 |
 | `bench.py` | 178 | | not ported: a switch for benchmark runs of the Python app |
 | `browser_actions.py` | 300 | `mind::browser_actions` | part: `intent`, `host_in`. Tabs are stage 7 |
@@ -112,7 +113,7 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `office.py` | 218 | `cloud::office` | done, tested against an invented office only |
 | `onpage.py` | 1279 | `mind::onpage` | part: what is meant on a page. Pressing it is stage 7 |
 | `openline.py` | 329 | `cloud::exchange`, `cloud::socket` | done |
-| `parity.py` | 341 | | open, stage 3 |
+| `parity.py` | 341 | `screen::capture` | done. `FrameGate`, `Tables`, `enable_layout` and the numbered snapshots belong to the old planner loop, which the app does not reach any more |
 | `pointer.py` | 186 | | open, stage 9 |
 | `program.py` | 383 | | open, stage 9 |
 | `reading.py` | 182 | | open, stage 9 |
@@ -131,11 +132,11 @@ State: **done** is ported and tested, **part** says what is missing, **open** is
 | `switching.py` | 286 | | open, stage 4 |
 | `tamil.py` | 292 | `mind::tamil` | done |
 | `tongues.py` | 401 | `mind::tongues` | done |
-| `uia.py` | 1059 | `mind::rows` | part: the row. The client is stage 3 |
+| `uia.py` | 1059 | `screen::tree`, `mind::rows` | done, without what only the old planner loop used (`numbered`, the detailed walk, most verbs of `perform`) |
 | `vault.py` | 950 | | open, stage 8 |
 | `window_actions.py` | 2239 | `mind::window_actions` | part: what is asked for. Doing it is stage 4 |
 | `windows_ear.py`, `.ps1` | 196 | | open, stage 8 |
-| `winutil.py` | 1028 | `mind::window` | part: the type. The calls are stage 3 |
+| `winutil.py` | 1028 | `screen::windows`, `mind::window` | part: all questions. Mouse, keys and moving windows are stage 4 |
 
 ### `ffdesk`
 
@@ -198,6 +199,10 @@ The numbers are those of the whole recording. A selection of it lies in `migrati
 | Settings and Welcome: place, size, words, way of Tab, what is read aloud, in 67 moments at 100, 125 and 150 % | | 1,854 things | 1,854 | 0 |
 | Widths of texts | | 1,096 | 1,096 | 0 |
 | Kinds of windows, the taskbar, who gets a click | | 7 moments | 7 | 0 |
+| Pictures: grey, five ways to resize, cut, difference, mean | 9 | 16 pictures, 272 results of Pillow 13 | 272 | 0 |
+| One window read by both at the same time: a page in Edge (113 controls) and a classic window (54) | 18 | 2 windows | 2 | 0 |
+
+`migration/screens.py` and `crates/screen/examples/look.rs` read the windows of a desktop that nobody sees; `examples/sample.rs` makes that desktop.
 
 Pictures: `XENODE_PICTURES` and `XENODE_SHOW_IN` in `crates/fixtures/src/pictures.rs`. The 32 pictures of `port-reference` are drawn by `crates/desk/tests/reference.rs` and laid beside the others by `migration/beside.py`.
 

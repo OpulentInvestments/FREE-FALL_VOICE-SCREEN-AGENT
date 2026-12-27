@@ -1,0 +1,2278 @@
+{
+ "title": "Sample - Notes of Asha",
+ "cls": "XenodeSample",
+ "rect": [
+  67,
+  40,
+  953,
+  733
+ ],
+ "states": [
+  {
+   "title": "Name:",
+   "kind": 50020,
+   "rect": [
+    78,
+    103,
+    70,
+    20
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "1"
+  },
+  {
+   "title": "Name:",
+   "kind": 50004,
+   "rect": [
+    158,
+    101,
+    200,
+    24
+   ],
+   "enabled": true,
+   "value": "Asha Rao",
+   "toggle": 2,
+   "expanded": 3,
+   "id": "2"
+  },
+  {
+   "title": "Password:",
+   "kind": 50020,
+   "rect": [
+    78,
+    133,
+    70,
+    20
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "3"
+  },
+  {
+   "kind": 50004,
+   "rect": [
+    78,
+    166,
+    280,
+    90
+   ],
+   "enabled": true,
+   "value": "First line\r\nSecond line, with 3 numbers: 12.50",
+   "toggle": 2,
+   "expanded": 3,
+   "id": "5"
+  },
+  {
+   "title": "Vertical",
+   "kind": 50014,
+   "rect": [
+    341,
+    166,
+    17,
+    90
+   ],
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "NonClientVerticalScrollBar"
+  },
+  {
+   "title": "Line up",
+   "kind": 50000,
+   "rect": [
+    341,
+    166,
+    17,
+    17
+   ],
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "UpButton"
+  },
+  {
+   "title": "Line down",
+   "kind": 50000,
+   "rect": [
+    341,
+    239,
+    17,
+    17
+   ],
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "DownButton"
+  },
+  {
+   "title": "Save",
+   "kind": 50000,
+   "rect": [
+    378,
+    101,
+    90,
+    28
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "6"
+  },
+  {
+   "title": "Send",
+   "kind": 50000,
+   "rect": [
+    478,
+    101,
+    90,
+    28
+   ],
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "7"
+  },
+  {
+   "title": "Remember me",
+   "kind": 50002,
+   "rect": [
+    378,
+    136,
+    180,
+    22
+   ],
+   "enabled": true,
+   "togglable": true,
+   "toggle": 1,
+   "expanded": 3,
+   "readonly": true,
+   "id": "8"
+  },
+  {
+   "title": "Some of them",
+   "kind": 50002,
+   "rect": [
+    378,
+    161,
+    180,
+    22
+   ],
+   "enabled": true,
+   "togglable": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "9"
+  },
+  {
+   "title": "How to pay",
+   "kind": 50026,
+   "rect": [
+    378,
+    191,
+    200,
+    80
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "10"
+  },
+  {
+   "title": "By card",
+   "kind": 50013,
+   "rect": [
+    393,
+    211,
+    160,
+    22
+   ],
+   "enabled": true,
+   "selected": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "11"
+  },
+  {
+   "title": "By bank",
+   "kind": 50013,
+   "rect": [
+    393,
+    236,
+    160,
+    22
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "12"
+  },
+  {
+   "kind": 50003,
+   "rect": [
+    78,
+    271,
+    200,
+    24
+   ],
+   "enabled": true,
+   "value": "Chennai",
+   "toggle": 2,
+   "expanded": 0,
+   "id": "13"
+  },
+  {
+   "title": "Open",
+   "kind": 50000,
+   "rect": [
+    259,
+    273,
+    17,
+    20
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "DropDown"
+  },
+  {
+   "kind": 50008,
+   "rect": [
+    78,
+    306,
+    200,
+    82
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "14"
+  },
+  {
+   "title": "Vertical",
+   "kind": 50014,
+   "rect": [
+    260,
+    307,
+    17,
+    80
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "NonClientVerticalScrollBar"
+  },
+  {
+   "title": "Line up",
+   "kind": 50000,
+   "rect": [
+    260,
+    307,
+    17,
+    17
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "UpButton"
+  },
+  {
+   "title": "Position",
+   "kind": 50027,
+   "rect": [
+    260,
+    324,
+    17,
+    8
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "ScrollbarThumb"
+  },
+  {
+   "title": "Page down",
+   "kind": 50000,
+   "rect": [
+    260,
+    332,
+    17,
+    38
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "DownPageButton"
+  },
+  {
+   "title": "Line down",
+   "kind": 50000,
+   "rect": [
+    260,
+    370,
+    17,
+    17
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "DownButton"
+  },
+  {
+   "title": "Line 1",
+   "kind": 50007,
+   "rect": [
+    79,
+    307,
+    181,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Line 2",
+   "kind": 50007,
+   "rect": [
+    79,
+    323,
+    181,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Line 3",
+   "kind": 50007,
+   "rect": [
+    79,
+    339,
+    181,
+    16
+   ],
+   "enabled": true,
+   "selected": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Line 4",
+   "kind": 50007,
+   "rect": [
+    79,
+    355,
+    181,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Line 5",
+   "kind": 50007,
+   "rect": [
+    79,
+    371,
+    181,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "kind": 50015,
+   "rect": [
+    378,
+    281,
+    200,
+    30
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "15"
+  },
+  {
+   "title": "Page left",
+   "kind": 50000,
+   "rect": [
+    386,
+    291,
+    69,
+    4
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Position",
+   "kind": 50027,
+   "rect": [
+    455,
+    283,
+    11,
+    22
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Page right",
+   "kind": 50000,
+   "rect": [
+    466,
+    291,
+    104,
+    4
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "kind": 50012,
+   "rect": [
+    378,
+    316,
+    200,
+    20
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "16"
+  },
+  {
+   "kind": 50018,
+   "rect": [
+    598,
+    101,
+    330,
+    180
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "18"
+  },
+  {
+   "title": "Letters",
+   "kind": 50019,
+   "rect": [
+    600,
+    103,
+    57,
+    21
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Calendar",
+   "kind": 50019,
+   "rect": [
+    657,
+    103,
+    70,
+    21
+   ],
+   "enabled": true,
+   "selected": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Bills",
+   "kind": 50019,
+   "rect": [
+    727,
+    103,
+    54,
+    21
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "kind": 50023,
+   "rect": [
+    598,
+    291,
+    330,
+    150
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "19"
+  },
+  {
+   "kind": 50008,
+   "rect": [
+    78,
+    411,
+    500,
+    200
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "20"
+  },
+  {
+   "kind": 50034,
+   "rect": [
+    79,
+    412,
+    500,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "Header"
+  },
+  {
+   "title": "From",
+   "kind": 50035,
+   "rect": [
+    79,
+    412,
+    150,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "About",
+   "kind": 50035,
+   "rect": [
+    229,
+    412,
+    220,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Day",
+   "kind": 50035,
+   "rect": [
+    449,
+    412,
+    90,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Meera Shah",
+   "kind": 50007,
+   "rect": [
+    79,
+    431,
+    460,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "Tom Reed",
+   "kind": 50007,
+   "rect": [
+    79,
+    447,
+    460,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "title": "அம்மா",
+   "kind": 50007,
+   "rect": [
+    79,
+    463,
+    460,
+    16
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  },
+  {
+   "kind": 50037,
+   "rect": [
+    84,
+    43,
+    868,
+    28
+   ],
+   "enabled": true,
+   "value": "Sample - Notes of Asha",
+   "toggle": 2,
+   "expanded": 3,
+   "id": "TitleBar"
+  },
+  {
+   "title": "System",
+   "kind": 50010,
+   "rect": [
+    68,
+    48,
+    22,
+    22
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "SystemMenuBar"
+  },
+  {
+   "title": "System",
+   "kind": 50011,
+   "rect": [
+    68,
+    48,
+    22,
+    22
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 0,
+   "readonly": true
+  },
+  {
+   "title": "Minimize",
+   "kind": 50000,
+   "rect": [
+    813,
+    41,
+    47,
+    30
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "Minimize-Restore"
+  },
+  {
+   "title": "Maximize",
+   "kind": 50000,
+   "rect": [
+    860,
+    41,
+    46,
+    30
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "Maximize-Restore"
+  },
+  {
+   "title": "Close",
+   "kind": 50000,
+   "rect": [
+    906,
+    41,
+    47,
+    30
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "Close"
+  },
+  {
+   "title": "Application",
+   "kind": 50010,
+   "rect": [
+    68,
+    71,
+    884,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true,
+   "id": "MenuBar"
+  },
+  {
+   "title": "File",
+   "kind": 50011,
+   "rect": [
+    68,
+    71,
+    32,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 0,
+   "readonly": true
+  },
+  {
+   "title": "Help",
+   "kind": 50011,
+   "rect": [
+    100,
+    71,
+    39,
+    19
+   ],
+   "enabled": true,
+   "toggle": 2,
+   "expanded": 3,
+   "readonly": true
+  }
+ ],
+ "plain": [
+  {
+   "title": "Name:",
+   "kind": 50020,
+   "rect": [
+    78,
+    103,
+    70,
+    20
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Name:",
+   "kind": 50004,
+   "rect": [
+    158,
+    101,
+    200,
+    24
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Password:",
+   "kind": 50020,
+   "rect": [
+    78,
+    133,
+    70,
+    20
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50004,
+   "rect": [
+    158,
+    131,
+    200,
+    24
+   ]
+  },
+  {
+   "kind": 50004,
+   "rect": [
+    78,
+    166,
+    280,
+    90
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Vertical",
+   "kind": 50014,
+   "rect": [
+    341,
+    166,
+    17,
+    90
+   ]
+  },
+  {
+   "title": "Line up",
+   "kind": 50000,
+   "rect": [
+    341,
+    166,
+    17,
+    17
+   ]
+  },
+  {
+   "title": "Line down",
+   "kind": 50000,
+   "rect": [
+    341,
+    239,
+    17,
+    17
+   ]
+  },
+  {
+   "title": "Save",
+   "kind": 50000,
+   "rect": [
+    378,
+    101,
+    90,
+    28
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Send",
+   "kind": 50000,
+   "rect": [
+    478,
+    101,
+    90,
+    28
+   ]
+  },
+  {
+   "title": "Remember me",
+   "kind": 50002,
+   "rect": [
+    378,
+    136,
+    180,
+    22
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Some of them",
+   "kind": 50002,
+   "rect": [
+    378,
+    161,
+    180,
+    22
+   ],
+   "enabled": true
+  },
+  {
+   "title": "How to pay",
+   "kind": 50026,
+   "rect": [
+    378,
+    191,
+    200,
+    80
+   ],
+   "enabled": true
+  },
+  {
+   "title": "By card",
+   "kind": 50013,
+   "rect": [
+    393,
+    211,
+    160,
+    22
+   ],
+   "enabled": true,
+   "selected": true
+  },
+  {
+   "title": "By bank",
+   "kind": 50013,
+   "rect": [
+    393,
+    236,
+    160,
+    22
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50003,
+   "rect": [
+    78,
+    271,
+    200,
+    24
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Open",
+   "kind": 50000,
+   "rect": [
+    259,
+    273,
+    17,
+    20
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50008,
+   "rect": [
+    78,
+    306,
+    200,
+    82
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Vertical",
+   "kind": 50014,
+   "rect": [
+    260,
+    307,
+    17,
+    80
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Line up",
+   "kind": 50000,
+   "rect": [
+    260,
+    307,
+    17,
+    17
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Position",
+   "kind": 50027,
+   "rect": [
+    260,
+    324,
+    17,
+    8
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Page down",
+   "kind": 50000,
+   "rect": [
+    260,
+    332,
+    17,
+    38
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Line down",
+   "kind": 50000,
+   "rect": [
+    260,
+    370,
+    17,
+    17
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Line 1",
+   "kind": 50007,
+   "rect": [
+    79,
+    307,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Line 2",
+   "kind": 50007,
+   "rect": [
+    79,
+    323,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Line 3",
+   "kind": 50007,
+   "rect": [
+    79,
+    339,
+    181,
+    16
+   ],
+   "enabled": true,
+   "selected": true
+  },
+  {
+   "title": "Line 4",
+   "kind": 50007,
+   "rect": [
+    79,
+    355,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Line 5",
+   "kind": 50007,
+   "rect": [
+    79,
+    371,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50015,
+   "rect": [
+    378,
+    281,
+    200,
+    30
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Page left",
+   "kind": 50000,
+   "rect": [
+    386,
+    291,
+    69,
+    4
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Position",
+   "kind": 50027,
+   "rect": [
+    455,
+    283,
+    11,
+    22
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Page right",
+   "kind": 50000,
+   "rect": [
+    466,
+    291,
+    104,
+    4
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50012,
+   "rect": [
+    378,
+    316,
+    200,
+    20
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50018,
+   "rect": [
+    598,
+    101,
+    330,
+    180
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Letters",
+   "kind": 50019,
+   "rect": [
+    600,
+    103,
+    57,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Calendar",
+   "kind": 50019,
+   "rect": [
+    657,
+    103,
+    70,
+    21
+   ],
+   "enabled": true,
+   "selected": true
+  },
+  {
+   "title": "Bills",
+   "kind": 50019,
+   "rect": [
+    727,
+    103,
+    54,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50023,
+   "rect": [
+    598,
+    291,
+    330,
+    150
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50008,
+   "rect": [
+    78,
+    411,
+    500,
+    200
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50034,
+   "rect": [
+    79,
+    412,
+    500,
+    19
+   ],
+   "enabled": true
+  },
+  {
+   "title": "From",
+   "kind": 50035,
+   "rect": [
+    79,
+    412,
+    150,
+    19
+   ],
+   "enabled": true
+  },
+  {
+   "title": "About",
+   "kind": 50035,
+   "rect": [
+    229,
+    412,
+    220,
+    19
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Day",
+   "kind": 50035,
+   "rect": [
+    449,
+    412,
+    90,
+    19
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Meera Shah",
+   "kind": 50007,
+   "rect": [
+    79,
+    431,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Tom Reed",
+   "kind": 50007,
+   "rect": [
+    79,
+    447,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "title": "அம்மா",
+   "kind": 50007,
+   "rect": [
+    79,
+    463,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "kind": 50037,
+   "rect": [
+    84,
+    43,
+    868,
+    28
+   ],
+   "enabled": true
+  },
+  {
+   "title": "System",
+   "kind": 50010,
+   "rect": [
+    68,
+    48,
+    22,
+    22
+   ],
+   "enabled": true
+  },
+  {
+   "title": "System",
+   "kind": 50011,
+   "rect": [
+    68,
+    48,
+    22,
+    22
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Minimize",
+   "kind": 50000,
+   "rect": [
+    813,
+    41,
+    47,
+    30
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Maximize",
+   "kind": 50000,
+   "rect": [
+    860,
+    41,
+    46,
+    30
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Close",
+   "kind": 50000,
+   "rect": [
+    906,
+    41,
+    47,
+    30
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Application",
+   "kind": 50010,
+   "rect": [
+    68,
+    71,
+    884,
+    19
+   ],
+   "enabled": true
+  },
+  {
+   "title": "File",
+   "kind": 50011,
+   "rect": [
+    68,
+    71,
+    32,
+    19
+   ],
+   "enabled": true
+  },
+  {
+   "title": "Help",
+   "kind": 50011,
+   "rect": [
+    100,
+    71,
+    39,
+    19
+   ],
+   "enabled": true
+  }
+ ],
+ "tabs": [
+  "Letters",
+  "Calendar",
+  "Bills"
+ ],
+ "text": "",
+ "masks": [
+  [
+   158,
+   131,
+   200,
+   24
+  ]
+ ],
+ "sealed": [
+  {
+   "title": "Password:",
+   "kind": 50004,
+   "rect": [
+    158,
+    131,
+    200,
+    24
+   ],
+   "enabled": true,
+   "sealed": true
+  }
+ ],
+ "walk": [
+  {
+   "role": "AXStaticText",
+   "title": "Name:",
+   "rect": [
+    78,
+    103,
+    70,
+    20
+   ],
+   "enabled": true,
+   "id": "1"
+  },
+  {
+   "role": "AXTextField",
+   "title": "Name:",
+   "rect": [
+    158,
+    101,
+    200,
+    24
+   ],
+   "enabled": true,
+   "id": "2"
+  },
+  {
+   "role": "AXStaticText",
+   "title": "Password:",
+   "rect": [
+    78,
+    133,
+    70,
+    20
+   ],
+   "enabled": true,
+   "id": "3"
+  },
+  {
+   "role": "AXTextField",
+   "rect": [
+    78,
+    166,
+    280,
+    90
+   ],
+   "enabled": true,
+   "id": "5",
+   "ancestor": "Sample - Notes of Asha"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line up",
+   "rect": [
+    341,
+    166,
+    17,
+    17
+   ],
+   "id": "UpButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line down",
+   "rect": [
+    341,
+    239,
+    17,
+    17
+   ],
+   "id": "DownButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Save",
+   "rect": [
+    378,
+    101,
+    90,
+    28
+   ],
+   "enabled": true,
+   "id": "6"
+  },
+  {
+   "role": "AXButton",
+   "title": "Send",
+   "rect": [
+    478,
+    101,
+    90,
+    28
+   ],
+   "id": "7"
+  },
+  {
+   "role": "AXCheckBox",
+   "title": "Remember me",
+   "rect": [
+    378,
+    136,
+    180,
+    22
+   ],
+   "enabled": true,
+   "id": "8"
+  },
+  {
+   "role": "AXCheckBox",
+   "title": "Some of them",
+   "rect": [
+    378,
+    161,
+    180,
+    22
+   ],
+   "enabled": true,
+   "id": "9"
+  },
+  {
+   "role": "AXRadioButton",
+   "title": "By card",
+   "rect": [
+    393,
+    211,
+    160,
+    22
+   ],
+   "enabled": true,
+   "id": "11"
+  },
+  {
+   "role": "AXRadioButton",
+   "title": "By bank",
+   "rect": [
+    393,
+    236,
+    160,
+    22
+   ],
+   "enabled": true,
+   "id": "12"
+  },
+  {
+   "role": "AXComboBox",
+   "rect": [
+    78,
+    271,
+    200,
+    24
+   ],
+   "enabled": true,
+   "id": "13",
+   "ancestor": "Sample - Notes of Asha"
+  },
+  {
+   "role": "AXButton",
+   "title": "Open",
+   "rect": [
+    259,
+    273,
+    17,
+    20
+   ],
+   "enabled": true,
+   "id": "DropDown"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line up",
+   "rect": [
+    260,
+    307,
+    17,
+    17
+   ],
+   "enabled": true,
+   "id": "UpButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Page down",
+   "rect": [
+    260,
+    332,
+    17,
+    38
+   ],
+   "enabled": true,
+   "id": "DownPageButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line down",
+   "rect": [
+    260,
+    370,
+    17,
+    17
+   ],
+   "enabled": true,
+   "id": "DownButton"
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 1",
+   "rect": [
+    79,
+    307,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 2",
+   "rect": [
+    79,
+    323,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 3",
+   "rect": [
+    79,
+    339,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 4",
+   "rect": [
+    79,
+    355,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 5",
+   "rect": [
+    79,
+    371,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXSlider",
+   "rect": [
+    378,
+    281,
+    200,
+    30
+   ],
+   "enabled": true,
+   "id": "15",
+   "ancestor": "Sample - Notes of Asha"
+  },
+  {
+   "role": "AXButton",
+   "title": "Page left",
+   "rect": [
+    386,
+    291,
+    69,
+    4
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXButton",
+   "title": "Page right",
+   "rect": [
+    466,
+    291,
+    104,
+    4
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXTab",
+   "title": "Letters",
+   "rect": [
+    600,
+    103,
+    57,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXTab",
+   "title": "Calendar",
+   "rect": [
+    657,
+    103,
+    70,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXTab",
+   "title": "Bills",
+   "rect": [
+    727,
+    103,
+    54,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Meera Shah",
+   "rect": [
+    79,
+    431,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Tom Reed",
+   "rect": [
+    79,
+    447,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "அம்மா",
+   "rect": [
+    79,
+    463,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXMenuItem",
+   "title": "System",
+   "rect": [
+    68,
+    48,
+    22,
+    22
+   ],
+   "enabled": true,
+   "layer": "menu"
+  },
+  {
+   "role": "AXButton",
+   "title": "Minimize",
+   "rect": [
+    813,
+    41,
+    47,
+    30
+   ],
+   "enabled": true,
+   "id": "Minimize-Restore"
+  },
+  {
+   "role": "AXButton",
+   "title": "Maximize",
+   "rect": [
+    860,
+    41,
+    46,
+    30
+   ],
+   "enabled": true,
+   "id": "Maximize-Restore"
+  },
+  {
+   "role": "AXButton",
+   "title": "Close",
+   "rect": [
+    906,
+    41,
+    47,
+    30
+   ],
+   "enabled": true,
+   "id": "Close"
+  },
+  {
+   "role": "AXMenuItem",
+   "title": "File",
+   "rect": [
+    68,
+    71,
+    32,
+    19
+   ],
+   "enabled": true,
+   "layer": "menu"
+  },
+  {
+   "role": "AXMenuItem",
+   "title": "Help",
+   "rect": [
+    100,
+    71,
+    39,
+    19
+   ],
+   "enabled": true,
+   "layer": "menu"
+  }
+ ],
+ "documents": [
+  {
+   "role": "AXStaticText",
+   "title": "Name:",
+   "rect": [
+    78,
+    103,
+    70,
+    20
+   ],
+   "enabled": true,
+   "id": "1"
+  },
+  {
+   "role": "AXTextField",
+   "title": "Name:",
+   "rect": [
+    158,
+    101,
+    200,
+    24
+   ],
+   "enabled": true,
+   "id": "2"
+  },
+  {
+   "role": "AXStaticText",
+   "title": "Password:",
+   "rect": [
+    78,
+    133,
+    70,
+    20
+   ],
+   "enabled": true,
+   "id": "3"
+  },
+  {
+   "role": "AXTextField",
+   "rect": [
+    78,
+    166,
+    280,
+    90
+   ],
+   "enabled": true,
+   "id": "5",
+   "ancestor": "Sample - Notes of Asha"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line up",
+   "rect": [
+    341,
+    166,
+    17,
+    17
+   ],
+   "id": "UpButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line down",
+   "rect": [
+    341,
+    239,
+    17,
+    17
+   ],
+   "id": "DownButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Save",
+   "rect": [
+    378,
+    101,
+    90,
+    28
+   ],
+   "enabled": true,
+   "id": "6"
+  },
+  {
+   "role": "AXButton",
+   "title": "Send",
+   "rect": [
+    478,
+    101,
+    90,
+    28
+   ],
+   "id": "7"
+  },
+  {
+   "role": "AXCheckBox",
+   "title": "Remember me",
+   "rect": [
+    378,
+    136,
+    180,
+    22
+   ],
+   "enabled": true,
+   "id": "8"
+  },
+  {
+   "role": "AXCheckBox",
+   "title": "Some of them",
+   "rect": [
+    378,
+    161,
+    180,
+    22
+   ],
+   "enabled": true,
+   "id": "9"
+  },
+  {
+   "role": "AXRadioButton",
+   "title": "By card",
+   "rect": [
+    393,
+    211,
+    160,
+    22
+   ],
+   "enabled": true,
+   "id": "11"
+  },
+  {
+   "role": "AXRadioButton",
+   "title": "By bank",
+   "rect": [
+    393,
+    236,
+    160,
+    22
+   ],
+   "enabled": true,
+   "id": "12"
+  },
+  {
+   "role": "AXComboBox",
+   "rect": [
+    78,
+    271,
+    200,
+    24
+   ],
+   "enabled": true,
+   "id": "13",
+   "ancestor": "Sample - Notes of Asha"
+  },
+  {
+   "role": "AXButton",
+   "title": "Open",
+   "rect": [
+    259,
+    273,
+    17,
+    20
+   ],
+   "enabled": true,
+   "id": "DropDown"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line up",
+   "rect": [
+    260,
+    307,
+    17,
+    17
+   ],
+   "enabled": true,
+   "id": "UpButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Page down",
+   "rect": [
+    260,
+    332,
+    17,
+    38
+   ],
+   "enabled": true,
+   "id": "DownPageButton"
+  },
+  {
+   "role": "AXButton",
+   "title": "Line down",
+   "rect": [
+    260,
+    370,
+    17,
+    17
+   ],
+   "enabled": true,
+   "id": "DownButton"
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 1",
+   "rect": [
+    79,
+    307,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 2",
+   "rect": [
+    79,
+    323,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 3",
+   "rect": [
+    79,
+    339,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 4",
+   "rect": [
+    79,
+    355,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Line 5",
+   "rect": [
+    79,
+    371,
+    181,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXSlider",
+   "rect": [
+    378,
+    281,
+    200,
+    30
+   ],
+   "enabled": true,
+   "id": "15",
+   "ancestor": "Sample - Notes of Asha"
+  },
+  {
+   "role": "AXButton",
+   "title": "Page left",
+   "rect": [
+    386,
+    291,
+    69,
+    4
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXButton",
+   "title": "Page right",
+   "rect": [
+    466,
+    291,
+    104,
+    4
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXTab",
+   "title": "Letters",
+   "rect": [
+    600,
+    103,
+    57,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXTab",
+   "title": "Calendar",
+   "rect": [
+    657,
+    103,
+    70,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXTab",
+   "title": "Bills",
+   "rect": [
+    727,
+    103,
+    54,
+    21
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Meera Shah",
+   "rect": [
+    79,
+    431,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "Tom Reed",
+   "rect": [
+    79,
+    447,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXRow",
+   "title": "அம்மா",
+   "rect": [
+    79,
+    463,
+    460,
+    16
+   ],
+   "enabled": true
+  },
+  {
+   "role": "AXMenuItem",
+   "title": "System",
+   "rect": [
+    68,
+    48,
+    22,
+    22
+   ],
+   "enabled": true,
+   "layer": "menu"
+  },
+  {
+   "role": "AXButton",
+   "title": "Minimize",
+   "rect": [
+    813,
+    41,
+    47,
+    30
+   ],
+   "enabled": true,
+   "id": "Minimize-Restore"
+  },
+  {
+   "role": "AXButton",
+   "title": "Maximize",
+   "rect": [
+    860,
+    41,
+    46,
+    30
+   ],
+   "enabled": true,
+   "id": "Maximize-Restore"
+  },
+  {
+   "role": "AXButton",
+   "title": "Close",
+   "rect": [
+    906,
+    41,
+    47,
+    30
+   ],
+   "enabled": true,
+   "id": "Close"
+  },
+  {
+   "role": "AXMenuItem",
+   "title": "File",
+   "rect": [
+    68,
+    71,
+    32,
+    19
+   ],
+   "enabled": true,
+   "layer": "menu"
+  },
+  {
+   "role": "AXMenuItem",
+   "title": "Help",
+   "rect": [
+    100,
+    71,
+    39,
+    19
+   ],
+   "enabled": true,
+   "layer": "menu"
+  }
+ ],
+ "fields": "Asha Rao\nFirst line\r\nSecond line, with 3 numbers: 12.50",
+ "links": [],
+ "console": null
+}
