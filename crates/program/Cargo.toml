@@ -1,0 +1,21 @@
+[package]
+name = "xenode-program"
+description = "Runs the small programs that the AI writes for quick reflexes: a safe part of Python, with the results and the errors of Python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+num-bigint = "0.4"
+num-integer = "0.1"
+num-traits = "0.2"
+sha2 = "0.10"
+xenode-py = { path = "../py" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61.3", features = ["Win32_System_Threading"] }
+
+[dev-dependencies]
+serde_json.workspace = true

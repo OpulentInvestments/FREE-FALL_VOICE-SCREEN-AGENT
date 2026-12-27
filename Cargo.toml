@@ -34,6 +34,10 @@ opt-level = 3
 [profile.dev.package.xenode-screen]
 opt-level = 3
 
+# Runs programs that count to a million, thousands of times in a test.
+[profile.dev.package.xenode-program]
+opt-level = 3
+
 # Everything from others: it is compiled once, and used in every test.
 [profile.dev.package."*"]
 opt-level = 2
