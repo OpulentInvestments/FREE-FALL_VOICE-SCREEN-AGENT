@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -35,7 +36,16 @@ def plain(value):
     return vars(value) if hasattr(value, "hwnd") else str(value)
 
 
+class Endless(BaseException):
+    """A piece that was made at random never comes to its end."""
+
+
+asked, real_clock = SimpleNamespace(until=0.0), time.perf_counter
+
+
 def stage(name, *args):
+    if asked.until and real_clock() > asked.until:
+        raise Endless
     raw = door.theatre_ask(json.dumps([name, list(args)], default=plain).encode("utf-8"))
     try:
         value = json.loads(ctypes.string_at(raw).decode("utf-8"))
@@ -109,8 +119,7 @@ def sent(count, array, size):
             events.append(["wheel", turned if flags == 0x1000 else -turned, flags == 0x1000])
         else:
             events.append(["button", *BUTTONS[flags]])
-    stage("send", events)
-    return count
+    return count if stage("send", events) else 0
 
 
 def hwnd_of(told):
@@ -503,6 +512,10 @@ class Reached:
 
 
 if __name__ == "__main__":
+    if "CHANCE" in os.environ:
+        import faulthandler
+
+        faulthandler.enable()
     reached = Reached(os.environ.get("PLAY_LINES", ""))
     plays = importlib.import_module("plays." + NAME)
     out, only = [], os.environ.get("PLAY_ONLY", "").split("|")  # only pieces with one of these in their title
@@ -510,13 +523,22 @@ if __name__ == "__main__":
         if not any(words in title for words in only):
             continue
         now = begin(piece)
-        problem = None
+        problem, asked.until = None, real_clock() + 12.0 if "CHANCE" in os.environ else 0.0
+        if asked.until:
+            faulthandler.dump_traceback_later(40, exit=True)  # it does not even ask the stage any more
         try:
             result = getattr(plays, "do_" + act)(sys.modules[__name__], now, **args)
+        except Endless as why:
+            asked.until = 0.0
+            print(title, "## endless:", *(f"{one.name}:{one.lineno}" for one in traceback.extract_tb(why.__traceback__)[1:]), file=sys.stderr)
+            continue
         except Exception as why:
             result, problem = None, f"{type(why).__name__}: {why}"
             if type(why).__name__ not in ("_Unexpected", "_Stopped", "RuntimeError", "Asked", "Stop", "Heard", "OSError"):
-                raise
+                if "CHANCE" not in os.environ:
+                    raise
+                print(title, "## Python breaks off:", problem, traceback.extract_tb(why.__traceback__)[-1], file=sys.stderr)
+                continue  # nobody knows what would be right there
         out.append(
             dict(title=title, piece=piece, act=act, args=args, log=stage("log"), result=written(result), problem=problem)
         )

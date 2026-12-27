@@ -31,7 +31,12 @@ fn lines(all: &Value) -> Vec<String> {
 
 #[test]
 fn same_as_python() {
-    let all = Fixtures::read("private");
+    for all in Fixtures::every("private", &["cloud.", "cloud_drive.", "launcher."]) {
+        same_as_python_of(all);
+    }
+}
+
+fn same_as_python_of(all: Fixtures) {
     all.check("cloud.withheld", |c| {
         json!(withheld::withheld(
             c.text(0),

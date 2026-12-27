@@ -1010,7 +1010,11 @@ impl World for Theatre {
     }
 
     fn send(&self, events: &[Event]) -> bool {
-        self.stage().take(events);
+        let mut stage = self.stage();
+        if stage.piece.refuses {
+            return false;
+        }
+        stage.take(events);
         true
     }
 

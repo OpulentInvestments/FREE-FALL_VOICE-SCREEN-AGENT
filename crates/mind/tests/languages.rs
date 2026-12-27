@@ -9,7 +9,13 @@ use xenode_mind::{
 
 #[test]
 fn same_as_python() {
-    let all = Fixtures::read("languages");
+    let ours = ["tongues.", "tamil.", "called.", "numerals.", "spelling."];
+    for all in Fixtures::every("languages", &ours) {
+        same_as_python_of(all);
+    }
+}
+
+fn same_as_python_of(all: Fixtures) {
     all.check("tongues.code", |c| json!(tongues::code(c.text(0))));
     all.check("tongues.called", |c| json!(tongues::called(c.text(0))));
     all.check("tongues.tidy", |c| json!(tongues::tidy(c.text(0))));

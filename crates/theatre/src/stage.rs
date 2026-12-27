@@ -235,6 +235,12 @@ pub struct Piece {
     pub taskbar: (u32, bool),
     /// The first number for windows that are opened.
     pub fresh: isize,
+    /// Windows takes nothing that is sent.
+    pub refuses: bool,
+    /// The pointer stays where it is.
+    pub stuck: bool,
+    /// Keys that hang: they stay down whatever is sent.
+    pub hang: Vec<u16>,
 }
 
 /// As in `Playing`, for JSON.
@@ -1145,6 +1151,7 @@ impl Stage {
         self.note(events);
         for event in events {
             match *event {
+                Event::Move { .. } if self.piece.stuck => {}
                 Event::Move { x, y } => {
                     let [l, t, r, b] = self.piece.screen;
                     let along = |step: i32, from: i32, size: i32| {
@@ -1167,7 +1174,9 @@ impl Stage {
                 }
                 Event::Letter { .. } => {}
                 Event::Key { code, up: true, .. } => {
-                    self.held.remove(&generic(code));
+                    if !self.piece.hang.contains(&generic(code)) {
+                        self.held.remove(&generic(code));
+                    }
                 }
                 Event::Key { code, .. } => {
                     let code = generic(code);

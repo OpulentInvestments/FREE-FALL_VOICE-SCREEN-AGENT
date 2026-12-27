@@ -268,51 +268,58 @@ fn expected(play: &Play) -> Option<Halt> {
     })
 }
 
+/// Plays one piece: what was done, and what came of it.
+fn act(play: &Play) -> (Vec<Value>, Value) {
+    let said = words(&play.args["words"]);
+    let (stage, body) = play::open(&play.piece, said);
+    let args = &play.args;
+    let done = match &*play.act {
+        "click" => click(&body, args),
+        "run" => run(&body, args),
+        "play" => play_it(&body, args),
+        "step" => step(&body, args),
+        "put" => put(&body, args),
+        "point" => point(&body, args),
+        "move" => moves(&body, args),
+        "which" => which(&body, args),
+        "focus" => focus(&body, args),
+        "aim" => aim(&body, args),
+        "pen" => {
+            let drawn = pen(args);
+            Ok(if close(&drawn, &play.result) {
+                play.result.clone()
+            } else {
+                drawn
+            })
+        }
+        other => panic!("nobody knows {other}"),
+    };
+    let result = match done {
+        Ok(value) => value,
+        Err(halt) => {
+            assert_eq!(Some(halt), expected(play), "{}", play.title);
+            Value::Null
+        }
+    };
+    // Python stops with an error in the middle of some steps, and its process then says “Stopped.” all the same
+    let result = match (&play.problem, &play.result) {
+        (Some(_), Value::Null) if result["status"] == "stopped" => Value::Null,
+        (Some(why), Value::Null) if why.ends_with(result["summary"].as_str().unwrap_or("-")) => {
+            assert_eq!(result["status"], "failed");
+            Value::Null
+        }
+        _ => result,
+    };
+    (stage.log(), result)
+}
+
 #[test]
 fn the_hands_do_what_the_python_app_does() {
-    play::all("hands", |play| {
-        let said = words(&play.args["words"]);
-        let (stage, body) = play::open(&play.piece, said);
-        let args = &play.args;
-        let done = match &*play.act {
-            "click" => click(&body, args),
-            "run" => run(&body, args),
-            "play" => play_it(&body, args),
-            "step" => step(&body, args),
-            "put" => put(&body, args),
-            "point" => point(&body, args),
-            "move" => moves(&body, args),
-            "which" => which(&body, args),
-            "focus" => focus(&body, args),
-            "aim" => aim(&body, args),
-            "pen" => {
-                let drawn = pen(args);
-                Ok(if close(&drawn, &play.result) {
-                    play.result.clone()
-                } else {
-                    drawn
-                })
-            }
-            other => panic!("nobody knows {other}"),
-        };
-        let result = match done {
-            Ok(value) => value,
-            Err(halt) => {
-                assert_eq!(Some(halt), expected(play), "{}", play.title);
-                Value::Null
-            }
-        };
-        // Python stops with an error in the middle of some steps, and its process then says “Stopped.” all the same
-        let result = match (&play.problem, &play.result) {
-            (Some(_), Value::Null) if result["status"] == "stopped" => Value::Null,
-            (Some(why), Value::Null)
-                if why.ends_with(result["summary"].as_str().unwrap_or("-")) =>
-            {
-                assert_eq!(result["status"], "failed");
-                Value::Null
-            }
-            _ => result,
-        };
-        (stage.log(), result)
-    });
+    play::all("hands", act);
+}
+
+/// See migration/plays/chance.py: windows, pages, stops and the hand of the user, all of it at random.
+#[test]
+fn the_same_when_anything_may_happen() {
+    play::all("chance", act);
 }

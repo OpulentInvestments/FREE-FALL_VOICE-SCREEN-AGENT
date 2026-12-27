@@ -295,7 +295,12 @@ fn check(all: &Fixtures, name: &str, rust: impl Fn(&Call) -> Value) {
 
 #[test]
 fn steps_and_commands() {
-    let all = Fixtures::read("words").only(&["mind.", "intent."]);
+    for all in Fixtures::every("words", &["mind.", "intent."]) {
+        steps_and_commands_of(all);
+    }
+}
+
+fn steps_and_commands_of(all: Fixtures) {
     all.check("mind.keys", |c| {
         json!(mind::keys(
             c.text(0),
@@ -412,7 +417,12 @@ fn steps_and_commands() {
 
 #[test]
 fn windows_and_routes() {
-    let all = Fixtures::read("words").only(&["window_actions.", "router.", "browser_actions."]);
+    for all in Fixtures::every("words", &["window_actions.", "router.", "browser_actions."]) {
+        windows_and_routes_of(all);
+    }
+}
+
+fn windows_and_routes_of(all: Fixtures) {
     all.check("window_actions.clean", |c| json!(wa::clean(c.text(0))));
     all.check("window_actions.deaf", |c| json!(wa::deaf(c.text(0))));
     check(&all, "window_actions.parse_clause", |c| {
@@ -422,7 +432,9 @@ fn windows_and_routes() {
         wa::others(c.text(0)).map_or(Value::Null, |o| show_op(&o))
     });
     check(&all, "window_actions.plan", |c| {
-        show_items(wa::plan(c.text(0), None))
+        let router = c.args().get(1).filter(|one| !one.is_null());
+        let start = router.map(|_| apps(c.state()));
+        show_items(wa::plan(c.text(0), start.as_ref()))
     });
     check(&all, "window_actions.plan with router", |c| {
         show_items(wa::plan(c.text(0), Some(&apps(&c.args()[1]))))
@@ -480,7 +492,12 @@ fn windows_and_routes() {
 
 #[test]
 fn names_and_pages() {
-    let all = Fixtures::read("words").only(&["names.", "onpage.", "likeness."]);
+    for all in Fixtures::every("words", &["names.", "onpage.", "likeness."]) {
+        names_and_pages_of(all);
+    }
+}
+
+fn names_and_pages_of(all: Fixtures) {
     all.check("names.request", |c| json!(names::request(c.text(0))));
     all.check("names._norm", |c| json!(names::norm(c.text(0))));
     all.check("names._sound", |c| json!(names::sound(c.text(0))));
@@ -529,6 +546,20 @@ fn names_and_pages() {
                 c.result().clone()
             } else {
                 json!(got)
+            }
+        });
+    }
+    if all.has("names.choose") {
+        all.check("names.choose", |c| {
+            let entries = rows(&c.args()[0]);
+            let what = c.arg(3, "what").as_str().unwrap_or("");
+            let found = names::choose(&entries, c.text(1), area(&c.args()[2]), what);
+            let got = found.map_or(Value::Null, |one| show_hit(&one, &entries));
+            let want = c.result();
+            if !want.is_null() && got == hit(want) {
+                want.clone()
+            } else {
+                got
             }
         });
     }
@@ -630,7 +661,12 @@ fn names_and_pages() {
 
 #[test]
 fn styles_and_secrets() {
-    let all = Fixtures::read("words").only(&["styles.", "spoken."]);
+    for all in Fixtures::every("words", &["styles.", "spoken."]) {
+        styles_and_secrets_of(all);
+    }
+}
+
+fn styles_and_secrets_of(all: Fixtures) {
     all.check("styles.name", |c| json!(styles::name(c.text(0))));
     all.check("styles.label", |c| json!(styles::label(c.text(0))));
     all.check("styles.choices", |c| json!(styles::choices(c.text(0))));

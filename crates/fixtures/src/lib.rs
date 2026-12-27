@@ -44,14 +44,22 @@ struct Line {
 
 pub struct Fixtures {
     group: String,
+    /// It holds only some of the functions.
+    part: bool,
     cases: BTreeMap<String, Vec<Value>>,
     lines: RefCell<Vec<Line>>,
     known: Vec<(&'static str, &'static str, &'static str)>,
 }
 
-fn file(group: &str) -> PathBuf {
+/// The folder of the repository, and the one that somebody has named.
+fn folders() -> (PathBuf, PathBuf) {
     let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
-    let folder = std::env::var("XENODE_FIXTURES").map_or(own.clone(), PathBuf::from);
+    let named = std::env::var("XENODE_FIXTURES").map_or(own.clone(), PathBuf::from);
+    (own, named)
+}
+
+fn file(group: &str) -> PathBuf {
+    let (own, folder) = folders();
     let wanted = folder.join(format!("{group}.json"));
     if wanted.exists() {
         wanted
@@ -66,11 +74,33 @@ impl Fixtures {
         let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         Fixtures {
             group: group.into(),
+            part: false,
             cases: serde_json::from_str(&text)
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display())),
             lines: RefCell::default(),
             known: vec![],
         }
+    }
+
+    /// This group, and every file `more-….json` in which some of the same functions were asked something else: by the tests of the Python app, or
+    /// with texts that were made at random. Only the functions whose names begin like this.
+    pub fn every(group: &str, starts: &[&str]) -> Vec<Fixtures> {
+        let mut all = vec![Fixtures::read(group).only(starts)];
+        let there = fs::read_dir(folders().1).into_iter().flatten().flatten();
+        let mut names: Vec<String> = there
+            .filter_map(|one| one.file_name().into_string().ok())
+            .filter_map(|name| Some(name.strip_suffix(".json")?.to_owned()))
+            .filter(|name| name.starts_with("more-"))
+            .collect();
+        names.sort();
+        for name in names {
+            let mut one = Fixtures::read(&name).only(starts);
+            one.part = true;
+            if !one.cases.is_empty() {
+                all.push(one);
+            }
+        }
+        all
     }
 
     /// `(function, a part of its input, why)`: a difference that is meant. It is counted and shown, but does not fail.
@@ -86,12 +116,17 @@ impl Fixtures {
         self
     }
 
+    /// Whether there are cases for this function.
+    pub fn has(&self, name: &str) -> bool {
+        self.cases.contains_key(name)
+    }
+
     /// Calls Rust for every case of this function. `rust` gives the result as Python wrote it down.
     pub fn check(&self, name: &str, rust: impl Fn(&Call) -> Value) {
-        let cases = self
-            .cases
-            .get(name)
-            .unwrap_or_else(|| panic!("no cases for {name} in {}", self.group));
+        let Some(cases) = self.cases.get(name) else {
+            assert!(self.part, "no cases for {name} in {}", self.group);
+            return;
+        };
         let mut line = Line {
             name: name.into(),
             cases: 0,
