@@ -10,6 +10,7 @@ use xenode_mind::{
 };
 use xenode_screen::{
     Seen,
+    form::Form,
     picture::{Box4, Grey, Picture},
     windows::asks_to_sign_in,
 };
@@ -194,6 +195,19 @@ pub trait World: Send + Sync {
     ) -> Seen<usize>;
     /// The address of the page in front. `focused`: only when the cursor is in the address bar.
     fn address(&self, win: &Window, focused: bool) -> Option<String>;
+
+    // ---- signing in
+
+    /// The controls of a window themselves, and not only their places.
+    fn form(&self, win: &Window) -> Seen<Box<dyn Form + '_>>;
+    /// Put the cursor into the password field of this window, when it shows exactly one. Gives whether that is so.
+    fn into_sealed(&self, win: &Window) -> Seen<bool>;
+    /// The full path of a running program, or "".
+    fn program(&self, pid: u32) -> String;
+    /// Whether this account may change a program, or add something to its folder.
+    fn replaceable(&self, path: &str) -> bool;
+    /// Seconds since 1970.
+    fn date(&self) -> f64;
 
     // ---- pictures
 

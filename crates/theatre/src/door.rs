@@ -11,6 +11,7 @@ use xenode_hands::{
     world::{Caret, Show, Tab, World},
 };
 use xenode_mind::window::Window;
+use xenode_screen::form::{Is, Text};
 
 static STAGE: Mutex<Option<Theatre>> = Mutex::new(None);
 
@@ -64,6 +65,40 @@ fn event(value: &Value) -> Option<Event> {
         },
         _ => return None,
     })
+}
+
+/// The controls of a window themselves: [window, what, control, …]
+fn form(stage: &Theatre, a: &Value) -> Value {
+    let form = match stage.form(&window(&a[0])) {
+        Ok(form) => form,
+        Err(why) => return json!({"unseen": why.0}),
+    };
+    let el = a[2].as_u64().unwrap_or(0) as usize;
+    match a[1].as_str().unwrap_or("") {
+        "search" => {
+            let kinds: Vec<i32> = serde_json::from_value(a[2].clone()).unwrap_or_default();
+            told(form.search(&kinds), |all| json!(all))
+        }
+        "above" => told(form.above(el), |one| json!(one)),
+        "id" => told(form.id(el), |one| json!(one)),
+        "focus" => told(form.focus(el), |()| Value::Null),
+        "put" => told(form.put(el, a[3].as_str().unwrap_or("")), |()| Value::Null),
+        "press" => told(form.press(el), |()| Value::Null),
+        "prop" => match a[3].as_i64().unwrap_or(0) {
+            30001 => told(form.place(el), |one| json!(one)),
+            30002 => told(form.process(el), |one| json!(one)),
+            30003 => told(form.kind(el), |one| json!(one)),
+            30005 => told(form.text(el, Text::Name), |one| json!(one)),
+            30008 => told(form.is(el, Is::Focused), |one| json!(one)),
+            30010 => told(form.is(el, Is::Enabled), |one| json!(one)),
+            30019 => told(form.is(el, Is::Secret), |one| json!(one)),
+            30022 => told(form.is(el, Is::Hidden), |one| json!(one)),
+            30045 => told(form.text(el, Text::Value), |one| json!(one)),
+            30046 => told(form.is(el, Is::Readonly), |one| json!(one)),
+            _ => json!({"unseen": "nobody knows that"}),
+        },
+        _ => Value::Null, // it is open
+    }
 }
 
 fn asked(name: &str, a: &Value) -> Value {
@@ -274,6 +309,10 @@ fn asked(name: &str, a: &Value) -> Value {
             stage.pictured(rect(0), number(1) as u32, a[2].as_bool().unwrap_or(false)),
             |one| json!(one.covered),
         ),
+        "form" => form(stage, a),
+        "into_sealed" => told(stage.into_sealed(&window(&a[0])), |one| json!(one)),
+        "program" => json!(stage.program(number(0) as u32)),
+        "replaceable" => json!(stage.replaceable(&text(0))),
         "room" => json!(stage.room()),
         "cursor" => json!(stage.cursor()),
         "send" => {

@@ -12,6 +12,8 @@ pub mod capture;
 #[cfg(windows)]
 pub mod caret;
 #[cfg(windows)]
+pub mod form;
+#[cfg(windows)]
 pub mod glance;
 #[cfg(windows)]
 pub mod roll;

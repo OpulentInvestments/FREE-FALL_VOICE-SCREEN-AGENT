@@ -4,6 +4,7 @@
 //! rounding. This crate gives Rust the same results, so that the rules can be taken over instead of invented anew.
 
 pub mod difflib;
+pub mod idna;
 pub mod json;
 pub mod number;
 pub mod re;

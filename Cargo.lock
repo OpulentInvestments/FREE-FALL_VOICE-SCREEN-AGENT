@@ -1270,6 +1270,7 @@ dependencies = [
 name = "xenode-hands"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
  "sha2",
  "windows",
@@ -1278,6 +1279,7 @@ dependencies = [
  "xenode-mind",
  "xenode-py",
  "xenode-screen",
+ "xenode-secrets",
  "xenode-theatre",
 ]
 

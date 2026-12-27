@@ -7,11 +7,12 @@
 
 pub mod door;
 mod editor;
+mod form;
 mod paint;
 pub mod play;
 mod stage;
 mod world;
 
 pub use editor::Editor;
-pub use stage::{Effect, Page, Piece, Rule, Site, TabTold, WindowTold};
+pub use stage::{Effect, Frame, Page, Piece, Rule, Site, TabTold, Way, WindowTold};
 pub use world::Theatre;

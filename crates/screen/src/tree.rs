@@ -11,7 +11,8 @@ use windows::{
         System::{
             Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
             Ole::{
-                SafeArrayAccessData, SafeArrayGetLBound, SafeArrayGetUBound, SafeArrayUnaccessData,
+                SafeArrayAccessData, SafeArrayDestroy, SafeArrayGetLBound, SafeArrayGetUBound,
+                SafeArrayUnaccessData,
             },
             Variant::{VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_I4, VT_R8},
         },
@@ -30,14 +31,14 @@ pub type Element = IUIAutomationElement;
 // What can be asked of a control, by the numbers of UI Automation.
 pub const PLACE: i32 = 30001;
 const PROCESS: i32 = 30002;
-const KIND: i32 = 30003;
+pub(crate) const KIND: i32 = 30003;
 pub const NAME: i32 = 30005;
 pub const FOCUSED: i32 = 30008;
-const ENABLED: i32 = 30010;
+pub(crate) const ENABLED: i32 = 30010;
 const ID: i32 = 30011;
 const CLASS: i32 = 30012;
 const HELP: i32 = 30013;
-const SECRET: i32 = 30019;
+pub(crate) const SECRET: i32 = 30019;
 pub(crate) const HIDDEN: i32 = 30022;
 const FRAMEWORK: i32 = 30024;
 const CAN_PRESS: i32 = 30031;
@@ -45,7 +46,7 @@ const CAN_COME: i32 = 30035;
 const CAN_TOGGLE: i32 = 30041;
 const CAN_HOLD: i32 = 30043;
 pub const VALUE: i32 = 30045;
-const READONLY: i32 = 30046;
+pub(crate) const READONLY: i32 = 30046;
 const EXPANDED: i32 = 30070;
 pub const SELECTED: i32 = 30079;
 const TOGGLE: i32 = 30086;
@@ -204,6 +205,28 @@ pub fn place(el: &Element, cached: bool) -> Seen<Option<Rect>> {
     }
 }
 
+/// The marks by which an app knows its controls apart.
+pub(crate) fn marks(el: &Element) -> Seen<Vec<i32>> {
+    // SAFETY: a plain question. The list belongs to us: its numbers are copied while it is held, and then it is given back.
+    unsafe {
+        let array = el.GetRuntimeId()?;
+        if array.is_null() {
+            return Ok(vec![]);
+        }
+        let copied = (|| {
+            let (low, high) = (SafeArrayGetLBound(array, 1)?, SafeArrayGetUBound(array, 1)?);
+            let many = usize::try_from(high - low + 1).unwrap_or(0).min(128);
+            let mut raw = std::ptr::null_mut();
+            SafeArrayAccessData(array, &mut raw)?;
+            let all = std::slice::from_raw_parts(raw.cast::<i32>(), many).to_vec();
+            _ = SafeArrayUnaccessData(array);
+            Ok::<_, windows::core::Error>(all)
+        })();
+        _ = SafeArrayDestroy(array);
+        Ok(copied.unwrap_or_default())
+    }
+}
+
 fn seen(rect: Option<Rect>) -> Option<Rect> {
     rect.filter(|r| r[2] > 0 && r[3] > 0)
 }
@@ -286,12 +309,21 @@ impl Session {
         Ok(unsafe { self.engine.CreateAndCondition(a, b)? })
     }
 
+    pub(crate) fn either(
+        &self,
+        a: &IUIAutomationCondition,
+        b: &IUIAutomationCondition,
+    ) -> Seen<IUIAutomationCondition> {
+        // SAFETY: a plain call.
+        Ok(unsafe { self.engine.CreateOrCondition(a, b)? })
+    }
+
     /// Everything below the window that fits, at most so many. `fetch`: what is asked of each of them in the same call.
     fn all(&self, fits: &IUIAutomationCondition, fetch: &[i32], most: i32) -> Seen<Vec<Element>> {
         self.scan(TreeScope_Descendants, fits, fetch, most)
     }
 
-    fn scan(
+    pub(crate) fn scan(
         &self,
         scope: TreeScope,
         fits: &IUIAutomationCondition,
@@ -324,6 +356,12 @@ impl Session {
     pub(crate) fn walker(&self) -> Seen<IUIAutomationTreeWalker> {
         // SAFETY: a plain call.
         Ok(unsafe { self.engine.ControlViewWalker()? })
+    }
+
+    /// From control to control, also through those that are only there for the app itself.
+    pub(crate) fn raw_walker(&self) -> Seen<IUIAutomationTreeWalker> {
+        // SAFETY: a plain call.
+        Ok(unsafe { self.engine.RawViewWalker()? })
     }
 
     pub(crate) fn focused(&self) -> Seen<Option<Element>> {

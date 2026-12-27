@@ -1,6 +1,7 @@
 //! The stage, as the hands see it.
 
 use crate::{
+    form::Controls,
     paint,
     stage::{Effect, Piece, Stage, Win},
 };
@@ -25,6 +26,7 @@ use xenode_py::Str;
 use xenode_screen::{
     Seen, Unseen,
     capture::meet,
+    form::Form,
     glance::SMALL,
     picture::{Box4, Filter, Grey, Picture},
     windows::{PROTECTED, SHELLS, asks_to_sign_in},
@@ -80,7 +82,7 @@ fn shown(row: &Row, states: bool) -> Row {
 }
 
 /// The bars of a browser, as controls.
-fn bars(win: &Win) -> Vec<Row> {
+pub(crate) fn bars(win: &Win) -> Vec<Row> {
     let [l, t, r, b] = win.told.rect;
     let loading = win.told.title == "Untitled";
     let button = |title: &str, x: i32, id: &str| Row {
@@ -170,7 +172,11 @@ impl Theatre {
         self.stage().log.clone()
     }
 
-    fn with<T>(&self, win: &Window, ask: impl FnOnce(&Stage, &Win) -> Seen<T>) -> Seen<T> {
+    pub(crate) fn with<T>(
+        &self,
+        win: &Window,
+        ask: impl FnOnce(&Stage, &Win) -> Seen<T>,
+    ) -> Seen<T> {
         let stage = self.stage();
         let Some(one) = stage.win(win.hwnd) else {
             return Err(Unseen::new("Window unavailable"));
@@ -873,6 +879,63 @@ impl World for Theatre {
             Some(text) => text.clone(),
             None => url.map_or(String::new(), |tab| tab.url.clone()),
         })
+    }
+
+    // ---- signing in
+
+    fn form(&self, win: &Window) -> Seen<Box<dyn Form + '_>> {
+        let controls = Controls {
+            stage: self,
+            win: win.clone(),
+        };
+        controls.open()?;
+        Ok(Box::new(controls))
+    }
+
+    fn into_sealed(&self, win: &Window) -> Seen<bool> {
+        let there = self.with(win, |_, one| {
+            let rows = one.page.rows.iter().enumerate();
+            let there = rows.filter(|(n, row)| {
+                let away = one.page.ways.get(n).is_some_and(|way| way.away);
+                row.sealed && row.enabled && !away && row.rect[2] > 0 && row.rect[3] > 0
+            });
+            Ok(there.map(|(n, _)| n).collect::<Vec<_>>())
+        })?;
+        let [n] = there[..] else { return Ok(false) };
+        let mut stage = self.stage();
+        stage.write(json!(["into sealed", win.hwnd]));
+        if let Some(one) = stage.win_mut(win.hwnd)
+            && one.page.ways.get(&n).is_none_or(|way| !way.deaf)
+        {
+            for (k, row) in one.page.rows.iter_mut().enumerate() {
+                row.focused = k == n;
+            }
+            one.bar = None;
+            one.chosen = None;
+        }
+        Ok(true)
+    }
+
+    fn program(&self, pid: u32) -> String {
+        let stage = self.stage();
+        let mine = stage.wins.iter().find(|w| w.told.pid == pid);
+        mine.map_or(String::new(), |w| match &*w.told.path {
+            "" => format!("C:\\Program Files\\App\\{}", w.told.exe),
+            path => path.to_owned(),
+        })
+    }
+
+    fn replaceable(&self, path: &str) -> bool {
+        let loose: Vec<u32> = {
+            let stage = self.stage();
+            let all = stage.wins.iter().filter(|w| w.told.loose);
+            all.map(|w| w.told.pid).collect()
+        };
+        loose.into_iter().any(|pid| self.program(pid) == path)
+    }
+
+    fn date(&self) -> f64 {
+        1_800_000_000.0 + self.now()
     }
 
     // ---- pictures

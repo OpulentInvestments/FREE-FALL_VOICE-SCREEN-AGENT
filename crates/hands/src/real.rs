@@ -8,7 +8,7 @@ use crate::{
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use windows::{
     Win32::{
@@ -29,9 +29,11 @@ use xenode_mind::{
 };
 use xenode_py::Str;
 use xenode_screen::{
-    Seen, browser,
+    Seen, Unseen, browser,
     capture::{self, Capture},
-    caret, glance,
+    caret,
+    form::{self, Form},
+    glance,
     picture::{Box4, Grey, Picture},
     roll, tree,
     windows::{self as wins, handle},
@@ -533,6 +535,35 @@ impl World for Real {
         browser::address(win, focused)
     }
 
+    // ---- signing in
+
+    fn form(&self, win: &Window) -> Seen<Box<dyn Form + '_>> {
+        if self.harmless {
+            return Err(Unseen::new("only looking"));
+        }
+        form::open(win).map(|one| one as Box<dyn Form>)
+    }
+
+    fn into_sealed(&self, win: &Window) -> Seen<bool> {
+        if self.harmless {
+            return Ok(false);
+        }
+        tree::into_sealed(win)
+    }
+
+    fn program(&self, pid: u32) -> String {
+        form::program(pid)
+    }
+
+    fn replaceable(&self, path: &str) -> bool {
+        form::replaceable(path)
+    }
+
+    fn date(&self) -> f64 {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        since.unwrap_or_default().as_secs_f64()
+    }
+
     // ---- pictures
 
     fn shot(&self, part: Box4, own: u32, sign_in: bool) -> Seen<Shot> {
@@ -647,7 +678,7 @@ impl World for Real {
     }
 
     fn playing(&self) -> Seen<Vec<Playing>> {
-        sound::playing().map_err(xenode_screen::Unseen)
+        sound::playing().map_err(Unseen)
     }
 
     fn player(&self, action: &str) -> Result<String, String> {

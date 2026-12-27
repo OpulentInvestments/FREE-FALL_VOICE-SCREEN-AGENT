@@ -53,6 +53,10 @@ pub struct WindowTold {
     pub tabs: Vec<TabTold>,
     /// Tabs that were closed before.
     pub shut: Vec<TabTold>,
+    /// The file of its program. "": the usual place.
+    pub path: String,
+    /// Others can change that file.
+    pub loose: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -85,6 +89,46 @@ pub struct Page {
     pub far: Option<f64>,
     /// Fields that behave as real ones: with a cursor, and with ways of their own. By their names.
     pub editors: BTreeMap<String, Editor>,
+    /// What its own document says about the address. None: the same as the browser.
+    pub url: Option<String>,
+    /// Documents inside of others. All else lies in the page itself, or in the window of a program.
+    pub frames: Vec<Frame>,
+    /// Controls that lie in no document, by their number.
+    pub outside: Vec<usize>,
+    /// What is special about some controls, by their number.
+    pub ways: BTreeMap<usize, Way>,
+    /// The cursor cannot be taken out of the address bar.
+    pub holds: bool,
+}
+
+/// A document inside of another one.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Frame {
+    pub url: String,
+    pub rect: Rect,
+    /// The frame that this one lies in. None: the page itself.
+    pub inside: Option<usize>,
+    /// The numbers of its controls.
+    pub rows: Vec<usize>,
+}
+
+/// How a field takes what is written into it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Way {
+    /// It takes so many characters and no more. 0: all.
+    pub limit: usize,
+    /// Its value cannot be set.
+    pub stiff: bool,
+    /// It says that it took the value, and nothing is in it.
+    pub numb: bool,
+    /// The cursor does not go into it.
+    pub deaf: bool,
+    /// Nobody can see it.
+    pub away: bool,
+    /// It belongs to another program.
+    pub strange: bool,
 }
 
 /// A website, by the beginning of its address.
@@ -119,6 +163,10 @@ pub enum Effect {
     Drop(isize, String),
     /// The page of the browser in front goes there.
     Visit(String),
+    /// The page says that it has another address now, and nothing else is new.
+    Address(isize, String),
+    /// The cursor goes into the address bar.
+    Bar(isize),
     /// A tab of this title is gone.
     Untab(isize, String),
     /// It does not answer for so many seconds.
@@ -209,6 +257,8 @@ pub struct Win {
     pub silent: f64,
     /// The fields with ways of their own, as they are now.
     pub editing: BTreeMap<String, Editing>,
+    /// Goes up with every page that is shown: the controls of the one before are gone.
+    pub load: usize,
 }
 
 impl Win {
@@ -233,6 +283,17 @@ impl Win {
 
     pub fn focused(&self) -> Option<usize> {
         self.page.rows.iter().position(|row| row.focused)
+    }
+
+    /// This stands in the control now, as far as there is room.
+    pub fn fill(&mut self, n: usize, text: &str) {
+        let limit = self.page.ways.get(&n).map_or(0, |way| way.limit);
+        let row = &mut self.page.rows[n];
+        let many = if limit > 0 { limit } else { usize::MAX };
+        row.value = Some(text.chars().take(many).collect());
+        if row.sealed {
+            row.filled = Some(!row.value().is_empty());
+        }
     }
 
     pub fn active(&mut self) -> Option<&mut TabTold> {
@@ -349,6 +410,7 @@ impl Stage {
             bar: None,
             silent,
             editing: BTreeMap::new(),
+            load: 0,
         };
         win.editors();
         let place = if win.told.float { 0 } else { self.floats() };
@@ -439,6 +501,7 @@ impl Stage {
         win.page = page;
         win.chosen = None;
         win.editors();
+        win.load += 1;
     }
 
     fn row(&mut self, hwnd: isize, title: &str, change: impl FnOnce(&mut Row)) {
@@ -509,9 +572,25 @@ impl Stage {
             Effect::Drop(hwnd, title) => {
                 if let Some(win) = self.win_mut(hwnd) {
                     win.page.rows.retain(|row| row.title != title);
+                    win.load += 1; // the others have other numbers now
                 }
             }
             Effect::Visit(url) => self.visit(&url),
+            Effect::Address(hwnd, url) => {
+                if let Some(win) = self.win_mut(hwnd) {
+                    win.page.url = Some(url);
+                }
+            }
+            Effect::Bar(hwnd) => {
+                if let Some(win) = self.win_mut(hwnd) {
+                    let url = win.told.tabs.iter().find(|tab| tab.active);
+                    win.bar = Some(url.map_or(String::new(), |tab| tab.url.clone()));
+                    win.chosen = Some((0, usize::MAX));
+                    for row in &mut win.page.rows {
+                        row.focused = false;
+                    }
+                }
+            }
             Effect::Untab(hwnd, title) => {
                 let at = self
                     .win(hwnd)
@@ -601,6 +680,7 @@ impl Stage {
         }
         win.told.title = "Untitled".into();
         win.page = Page::default();
+        win.load += 1;
         let takes = if site.takes > 0.0 { site.takes } else { 0.4 };
         let there = vec![
             Effect::Page(hwnd, site.page.clone()),
@@ -881,11 +961,8 @@ impl Stage {
         }) else {
             return;
         };
-        let row = &mut win.page.rows[n];
-        row.value = Some(place(row.value()));
-        if row.sealed {
-            row.filled = Some(!row.value().is_empty());
-        }
+        let text = place(win.page.rows[n].value());
+        win.fill(n, &text);
         if win.told.exe == "notepad.exe" && !win.told.title.starts_with('*') {
             win.told.title.insert(0, '*');
         }
