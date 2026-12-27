@@ -217,6 +217,11 @@ impl<'a> Run<'a> {
         }
     }
 
+    /// Without a program: whoever wants to call senses and hands one by one.
+    pub fn alone(alive: Alive<'a>) -> Run<'a> {
+        Run::new(alive, World::new(&Whole::default(), vec![]))
+    }
+
     /// Runs the program itself.
     pub(crate) fn all(&mut self) -> Do<()> {
         let body = self.world.bodies[0].clone();

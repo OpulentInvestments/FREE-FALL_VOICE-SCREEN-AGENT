@@ -11,6 +11,7 @@ publish.workspace = true
 serde_json = { workspace = true }
 xenode-hands = { path = "../hands" }
 xenode-mind = { path = "../mind" }
+xenode-program = { path = "../program" }
 xenode-py = { path = "../py" }
 xenode-screen = { path = "../screen" }
 

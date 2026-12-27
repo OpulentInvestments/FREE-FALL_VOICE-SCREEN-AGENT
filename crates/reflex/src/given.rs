@@ -57,7 +57,11 @@ impl Thing for Held {
             "bottom" => one.bottom.into(),
             "size" => one.size().into(),
             "t" => one.t.into(),
-            "box" => Value::tuple([one.left, one.top, one.right, one.bottom].map(Value::from).into()),
+            "box" => Value::tuple(
+                [one.left, one.top, one.right, one.bottom]
+                    .map(Value::from)
+                    .into(),
+            ),
             "middle" | "center" => Value::tuple(vec![one.x.into(), one.y.into()]),
             "color" => Value::thing(one.color()),
             "text" => one
@@ -78,7 +82,11 @@ impl Thing for Held {
 
     /// The same thing in another look.
     fn same(&self, other: &Value) -> Option<bool> {
-        Some(other.as_thing::<Held>().is_some_and(|other| self.0.same(&other.0)))
+        Some(
+            other
+                .as_thing::<Held>()
+                .is_some_and(|other| self.0.same(&other.0)),
+        )
     }
 
     fn hash(&self) -> Option<i64> {
@@ -121,9 +129,11 @@ impl Thing for Color {
         let near = |(own, other): (u8, &Value)| {
             number(other).is_some_and(|other| (f64::from(own) - other).abs() <= 24.0)
         };
-        Some(other.items().is_some_and(|all| {
-            all.len() == 3 && self.0.into_iter().zip(&all).all(near)
-        }))
+        Some(
+            other
+                .items()
+                .is_some_and(|all| all.len() == 3 && self.0.into_iter().zip(&all).all(near)),
+        )
     }
 }
 
@@ -199,7 +209,10 @@ impl Eyes<'_, '_> {
             };
             let place = |one: &Value| spot(one).is_some() || several(one);
             if let Some(all) = all.filter(|all| !all.is_empty() && all.iter().all(place)) {
-                return all.iter().map(|one| self.place(std::slice::from_ref(one))).collect();
+                return all
+                    .iter()
+                    .map(|one| self.place(std::slice::from_ref(one)))
+                    .collect();
             }
         }
         Ok(vec![self.place(said)?])
@@ -248,7 +261,9 @@ impl Eyes<'_, '_> {
 
     /// `color`, `small`, `*box`
     fn spots(&mut self, all: &[Value]) -> Do<Value> {
-        let [color, small, part] = all else { return Ok(Value::None) };
+        let [color, small, part] = all else {
+            return Ok(Value::None);
+        };
         let (part, rest) = self.part(part)?;
         let color = match rest.first() {
             Some(first) if color.is_none() => first,
@@ -257,7 +272,12 @@ impl Eyes<'_, '_> {
         let told = self.run.text(color)?;
         let wanted = self.wanted(color)?;
         let small = self.run.float(small)?;
-        Ok(things(self.all.borrow_mut().spots(part, wanted.as_ref(), told, small)?))
+        Ok(things(self.all.borrow_mut().spots(
+            part,
+            wanted.as_ref(),
+            told,
+            small,
+        )?))
     }
 
     /// The colour that is asked for: a name, "#2b87d1" or three numbers.
@@ -276,7 +296,9 @@ impl Eyes<'_, '_> {
             [r, g, b] => Ok(Some(Wanted::Exact(
                 [r, g, b].map(|one| one.round_ties_even().clamp(0.0, 255.0) as u8),
             ))),
-            _ => Err(Stop::value("a colour has three numbers: red, green and blue")),
+            _ => Err(Stop::value(
+                "a colour has three numbers: red, green and blue",
+            )),
         }
     }
 
@@ -353,14 +375,18 @@ impl Eyes<'_, '_> {
         let quiet = self.seconds(&rest, &all[1])?;
         let (count, seconds) = (self.run.int(&all[0])?, self.run.float(&all[2])?);
         let count = usize::try_from(count).unwrap_or(0);
-        Ok(things(self.all.borrow_mut().flashes(part, count, quiet, seconds)?))
+        Ok(things(
+            self.all.borrow_mut().flashes(part, count, quiet, seconds)?,
+        ))
     }
 
     // ---- doing
 
     /// `hold`, `button`, `times`, `*where`
     fn click(&mut self, all: &[Value]) -> Do<Value> {
-        let [hold, button, times, said] = all else { return Ok(Value::None) };
+        let [hold, button, times, said] = all else {
+            return Ok(Value::None);
+        };
         let said = said.items().unwrap_or_default();
         if let [one @ (Value::List(_) | Value::Set(_))] = &said[..]
             && !self.run.truth(one)
@@ -458,7 +484,10 @@ impl Eyes<'_, '_> {
     fn draw_line(&mut self, all: &[Value]) -> Do<Value> {
         let mut ends = all[0].items().unwrap_or_default();
         if ends.len() == 4 && ends.iter().all(Value::is_number) {
-            ends = ends.chunks(2).map(|two| Value::tuple(two.to_vec())).collect();
+            ends = ends
+                .chunks(2)
+                .map(|two| Value::tuple(two.to_vec()))
+                .collect();
         }
         self.draw_path(&[false.into(), Value::tuple(ends)])
     }
@@ -504,7 +533,10 @@ impl Eyes<'_, '_> {
         }
         if edges.len() != 4 {
             return Err(Stop::value(if edges.len() < 4 {
-                format!("not enough values to unpack (expected 4, got {})", edges.len())
+                format!(
+                    "not enough values to unpack (expected 4, got {})",
+                    edges.len()
+                )
             } else {
                 "too many values to unpack (expected 4)".into()
             }));
@@ -626,16 +658,30 @@ type Way = fn(&mut Eyes, &[Value]) -> Do<Value>;
 /// Name, what it takes, and what it does. What needs its name comes before `*box` and the like when it is handed over.
 const WAYS: &[(&str, &str, Way)] = &[
     ("color", "self, *where", |e, all| e.color(all)),
-    ("spots", "self, *box, color=None, small=8", |e, all| e.spots(all)),
+    ("spots", "self, *box, color=None, small=8", |e, all| {
+        e.spots(all)
+    }),
     ("texts", "self, *box, digits=False", |e, all| e.texts(all)),
     ("read", "self, *box, digits=False", |e, all| e.read(all)),
     ("find", "self, text, *box", |e, all| e.find(all)),
-    ("change", "self, *box, seconds=5, small=6", |e, all| e.change(all)),
-    ("flashes", "self, *box, count=0, quiet=0.6, seconds=12", |e, all| e.flashes(all)),
-    ("still", "self, *box, quiet=0.15, seconds=5", |e, all| e.still(all)),
+    ("change", "self, *box, seconds=5, small=6", |e, all| {
+        e.change(all)
+    }),
+    (
+        "flashes",
+        "self, *box, count=0, quiet=0.6, seconds=12",
+        |e, all| e.flashes(all),
+    ),
+    ("still", "self, *box, quiet=0.15, seconds=5", |e, all| {
+        e.still(all)
+    }),
     ("until", "self, test, seconds=10", |e, all| e.until(all)),
     ("wait", "self, seconds=0.05", |e, all| e.wait(all)),
-    ("click", "self, *where, hold=0.0, button='left', times=1", |e, all| e.click(all)),
+    (
+        "click",
+        "self, *where, hold=0.0, button='left', times=1",
+        |e, all| e.click(all),
+    ),
     ("double", "self, *where", |e, all| e.double(all)),
     ("right", "self, *where", |e, all| e.right(all)),
     ("move", "self, *where", |e, all| e.go(all)),
@@ -646,19 +692,34 @@ const WAYS: &[(&str, &str, Way)] = &[
     ("up", "self, *names", |e, all| e.keys(all, false)),
     ("type", "self, text", |e, all| e.write(all)),
     ("scroll", "self, notches=3, *where", |e, all| e.scroll(all)),
-    ("print", "self, *words, sep=' ', end='\\n'", |e, all| e.print(all)),
+    ("print", "self, *words, sep=' ', end='\\n'", |e, all| {
+        e.print(all)
+    }),
     ("stop", "self, *why", |e, all| e.stop(all)),
-    ("draw_path", "self, *points, closed=False", |e, all| e.draw_path(all)),
+    ("draw_path", "self, *points, closed=False", |e, all| {
+        e.draw_path(all)
+    }),
     ("draw_line", "self, *ends", |e, all| e.draw_line(all)),
-    ("draw_circle", "self, x, y, radius=30, high=None", |e, all| e.draw_circle(all)),
-    ("draw_arc", "self, x, y, radius, begin, end", |e, all| e.draw_arc(all)),
+    (
+        "draw_circle",
+        "self, x, y, radius=30, high=None",
+        |e, all| e.draw_circle(all),
+    ),
+    ("draw_arc", "self, x, y, radius, begin, end", |e, all| {
+        e.draw_arc(all)
+    }),
     ("draw_box", "self, *edges", |e, all| e.draw_box(all)),
-    ("draw_text", "self, x, y, text, size=26", |e, all| e.draw_text(all)),
+    ("draw_text", "self, x, y, text, size=26", |e, all| {
+        e.draw_text(all)
+    }),
 ];
 
 /// The names of all that a program is given.
 pub fn names() -> Vec<&'static str> {
-    WAYS.iter().map(|one| one.0).chain(["now", "time"]).collect()
+    WAYS.iter()
+        .map(|one| one.0)
+        .chain(["now", "time"])
+        .collect()
 }
 
 /// All that a program is given.
@@ -680,7 +741,10 @@ pub fn given(all: &Shared) -> Vec<(&'static str, Value)> {
         Ok(own.borrow().time().into())
     });
     let own = all.clone();
-    let wait = out.iter().find(|one| one.0 == "wait").map(|one| one.1.clone());
+    let wait = out
+        .iter()
+        .find(|one| one.0 == "wait")
+        .map(|one| one.1.clone());
     let time = clock(move || own.borrow().clock(), wait.unwrap_or(Value::None));
     out.extend([("now", now), ("time", time)]);
     out

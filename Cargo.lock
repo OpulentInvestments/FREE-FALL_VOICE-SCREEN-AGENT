@@ -1457,6 +1457,7 @@ dependencies = [
  "serde_json",
  "xenode-hands",
  "xenode-mind",
+ "xenode-program",
  "xenode-py",
  "xenode-screen",
  "xenode-theatre",

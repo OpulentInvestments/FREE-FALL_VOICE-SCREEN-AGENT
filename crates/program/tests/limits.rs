@@ -245,3 +245,26 @@ fn a_program_can_be_written_very_deep() {
         _ = small(code); // whatever comes of it: the process is still there
     }
 }
+
+/// `cargo test -- --ignored speed --nocapture`: how long some programs take. The numbers of Python are in the notes on this crate.
+#[test]
+#[ignore = "only measures"]
+fn speed() {
+    for code in [
+        "x = 0\nfor n in range(2000000):\n    x = (x + n * 3) % 1000003",
+        "def f(n): return n if n < 2 else f(n - 1) + f(n - 2)\nf(27)",
+        "x = []\nfor n in range(500000): x.append(n % 7)\nd = {}\nfor n in x: d[n] = d.get(n, 0) + 1",
+        "x = [n * n for n in range(1000000) if n % 3]\ny = sorted(x, key=lambda n: -n)",
+        "g = [[0] * 100 for _ in range(100)]\nfor k in range(20):\n    for y in range(1, 99):\n        for x in range(1, 99):\n            g[y][x] = g[y - 1][x] + g[y][x + 1] & 255",
+    ] {
+        let program = Program::new(code, &[]).unwrap();
+        let began = Instant::now();
+        assert_eq!(program.run(vec![], &mut || Ok(())), Ok(()));
+        println!("{:?}", began.elapsed());
+    }
+    let began = Instant::now();
+    for _ in 0..50 {
+        Program::new("x = 1\nif x:\n    y = [n for n in range(3)]", &[]).unwrap();
+    }
+    println!("reading: {:?}", began.elapsed() / 50);
+}

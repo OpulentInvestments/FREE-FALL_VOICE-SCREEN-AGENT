@@ -11,7 +11,9 @@ pub mod colour;
 pub mod dots;
 pub mod fingers;
 mod flashes;
+pub mod given;
 pub mod parts;
+pub mod playing;
 pub mod senses;
 pub mod spot;
 
