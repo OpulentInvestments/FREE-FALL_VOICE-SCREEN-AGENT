@@ -20,6 +20,7 @@ xenode-lines = { path = "../lines" }
 xenode-memory = { path = "../memory" }
 xenode-mind = { path = "../mind" }
 xenode-py = { path = "../py" }
+xenode-reading = { path = "../reading" }
 xenode-task = { path = "../task" }
 xenode-thinker = { path = "../thinker" }
 xenode-update = { path = "../update" }

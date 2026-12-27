@@ -17,7 +17,5 @@ pub fn speech_model() -> bool {
 
 /// Whether this PC can read what is on the screen by itself.
 pub fn reads() -> bool {
-    ["PP-OCRv6_det_small.onnx", "PP-OCRv6_rec_small.onnx"]
-        .iter()
-        .all(|name| part(&format!("models/reading/{name}")).is_some())
+    xenode_reading::able()
 }
