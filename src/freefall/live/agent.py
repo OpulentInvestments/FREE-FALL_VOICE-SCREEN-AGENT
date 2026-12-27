@@ -738,6 +738,8 @@ class LiveAgent:
             self.metrics.interrupts += 1
             await s.emit("live.activity", who="agent", active=False, interrupted=True)
         elif ev.kind == "turn_complete":
+            if ev.text and not self.heard_stop:
+                self.agent_text = ev.text
             if self.agent_text.strip():
                 self.echo.note(self.agent_text, s.clock.now(), played=self._reply_played)
                 self.trace.append({"t": round(s.clock.now(), 3), "agent": self.agent_text[-200:]})
