@@ -871,7 +871,7 @@ impl World for Theatre {
             return Ok(false);
         }
         let mut stage = self.stage();
-        stage.write(json!(["tab", win.hwnd, tab.title]));
+        stage.write(json!(["tab", win.hwnd, tab.label()]));
         stage.choose(win.hwnd, n);
         Ok(true)
     }
