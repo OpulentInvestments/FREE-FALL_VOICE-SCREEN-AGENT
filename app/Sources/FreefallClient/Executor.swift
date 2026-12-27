@@ -85,7 +85,7 @@ public final class Executor {
     /// click now, front to back, marked when the target owns it; nil when the
     /// target is not running. Replaceable in tests.
     public lazy var windowStack: () -> [StackedWindow]? = { [unowned self] in
-        guard let name = self.targetApp, let pid = Apps.find(name)?.processIdentifier else { return nil }
+        guard let name = self.targetApp, let pid = Apps.pid(of: Apps.find(name)) else { return nil }
         guard let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return []
         }
@@ -250,7 +250,7 @@ public final class Executor {
     }
 
     /// The frontmost app's pid: where drive-mode key events land.
-    public var frontmostPID: () -> pid_t? = { Apps.frontmost?.processIdentifier }
+    public var frontmostPID: () -> pid_t? = { Apps.pid(of: Apps.frontmost) }
     /// Asks macOS to bring a process to the front. The accessibility request
     /// is the fallback: macOS may decline `activate` from an app that is not
     /// active itself.
@@ -270,7 +270,7 @@ public final class Executor {
 
     func keyTarget() -> ProcessIdentity? {
         if let bound = boundTarget() { return bound }
-        return targetApp.flatMap { Apps.find($0)?.processIdentifier }.flatMap { ProcessIdentity.of($0) }
+        return targetApp.flatMap { Apps.pid(of: Apps.find($0)) }.flatMap { ProcessIdentity.of($0) }
     }
 
     struct TargetLeftFront: Error {}
@@ -356,7 +356,7 @@ public final class Executor {
 
     public func targetPID(at point: CGPoint?) -> pid_t? {
         if let name = targetApp {
-            return Apps.find(name)?.processIdentifier
+            return Apps.pid(of: Apps.find(name))
         }
         if let p = point, let pid = Apps.pidAt(p, excluding: [ownPID]) { return pid }
         if let path = launchingPath {
@@ -813,7 +813,8 @@ public final class Executor {
     /// in tests.
     public lazy var openMenuItemAt: (CGPoint) -> AXNode? = { [unowned self] p in
         var hits: [AXNode] = []
-        let target = self.targetApp.flatMap { Apps.find($0)?.processIdentifier }
+        let target = self.targetApp.flatMap { Apps.pid(of: Apps.find($0)) }
+        if self.targetApp != nil && target == nil { return nil }
         if let pid = Self.menuHitPID(target: target, under: Apps.pidAt(p, excluding: [self.ownPID]), own: self.ownPID) {
             let app = AXNode.application(pid: pid)
             AXUIElementSetMessagingTimeout(app.element, 0.1)
@@ -862,7 +863,7 @@ public final class Executor {
     /// With a shared app, only its own menus are pressed.
     func menuItemInTarget(_ item: AXNode) -> Bool {
         guard let name = targetApp else { return true }
-        return Apps.find(name)?.processIdentifier == item.pid
+        return Apps.pid(of: Apps.find(name)) == item.pid
     }
 
     /// The app element with a short messaging timeout, so a busy browser
@@ -1353,27 +1354,16 @@ public final class Executor {
             launchingPath = nil
             switch target {
             case .app(let path):
-                // NSWorkspace's list of running apps catches up on the main
-                // run loop, after the launch completes: an app that was not
-                // running can be missing from it here. Keys then went to the
-                // app in front ("open calculator and add 2 and 2" typed into
-                // Finder, public benchmark). Its keys wait for it instead.
-                if let pid = runningPID(path) {
-                    lastPID = pid
-                } else {
-                    lastPID = nil
-                    launchingPath = path
-                }
+                trackLaunch(path)
             case .link(let url, let browser):
-                // A following key must not go to the app used before the link.
-                lastPID = (browser ?? defaultHandler(url)).flatMap { runningPID($0.path) }
+                trackLaunch((browser ?? defaultHandler(url))?.path)
             case .folder: break
             }
         }
         var observed = ["open": kind]
         // Brought forward (Drive, or a Background `activate`): name the app,
         // so the brain can check it is in front under a translated name.
-        if forward, case .app(let path) = target, let pid = runningPID(path),
+        if forward, case .app(let path) = target, let pid = validRunningPID(path),
            let app = NSRunningApplication(processIdentifier: pid), app.bundleURL?.path == path {
             observed["opened_app"] = app.localizedName
         }
@@ -1411,7 +1401,20 @@ public final class Executor {
     /// The running process for an app bundle path. Replaceable in tests.
     public var runningPID: (String) -> pid_t? = { path in
         let url = URL(fileURLWithPath: path).standardizedFileURL
-        return NSWorkspace.shared.runningApplications.first { $0.bundleURL?.standardizedFileURL == url }?.processIdentifier
+        let app = NSWorkspace.shared.runningApplications.first { $0.bundleURL?.standardizedFileURL == url }
+        return Apps.pid(of: app)
+    }
+
+    private func validRunningPID(_ path: String) -> pid_t? {
+        guard let pid = runningPID(path), pid > 0 else { return nil }
+        return pid
+    }
+
+    // NSWorkspace may report the app before it has a usable PID. Keep the
+    // path pending so keys cannot fall through to the app in front.
+    private func trackLaunch(_ path: String?) {
+        lastPID = path.flatMap(validRunningPID)
+        launchingPath = lastPID == nil ? path : nil
     }
 
     /// The app a Background `open` launched that was not in the running list
@@ -1424,7 +1427,7 @@ public final class Executor {
     func waitRunning(_ path: String) -> pid_t? {
         let deadline = Date().addingTimeInterval(launchWait)
         while true {
-            if let pid = runningPID(path) { return pid }
+            if let pid = validRunningPID(path) { return pid }
             if Date() >= deadline { return nil }
             usleep(50_000)
         }
@@ -1448,7 +1451,13 @@ public final class Executor {
     /// went to while it runs, else the app in front; in Drive and Guide the
     /// app in front. Never Freefall, so with Freefall in front there is none.
     public func elementApp() -> pid_t? {
-        if let name = targetApp { return Apps.find(name)?.processIdentifier }
+        if let name = targetApp { return Apps.pid(of: Apps.find(name)) }
+        // A table read must not fall through to the front app while a Background
+        // launch is pending. Check once without blocking the UI for launchWait.
+        if mode == .background, let path = launchingPath {
+            guard let pid = validRunningPID(path), pid != ownPID else { return nil }
+            return pid
+        }
         if mode == .background || mode == .dryRun, let last = lastPID, last != ownPID, isRunning(last) { return last }
         guard let f = frontmostPID(), f != ownPID else { return nil }
         return f
@@ -1617,8 +1626,7 @@ public final class Executor {
     public lazy var typesIntoSecureField: () -> Bool = { [unowned self] in self.focusIsSecure() }
 
     func focusIsSecure() -> Bool {
-        let pid: pid_t? = mode == .drive ? (targetApp.flatMap { Apps.find($0)?.processIdentifier } ?? frontmostPID())
-                                         : targetPID(at: nil)
+        let pid = mode == .drive && targetApp == nil ? frontmostPID() : targetPID(at: nil)
         let lastSecure = pid.map { p in lastFocused.map { $0.pid == p && $0.isSecure } ?? false } ?? false
         return Self.secureOrUnread(pid: pid, lastSecure: lastSecure, read: { p in
             SecureFieldMask.enableManualAccessibility(pid: p)  // Electron apps list their fields only then

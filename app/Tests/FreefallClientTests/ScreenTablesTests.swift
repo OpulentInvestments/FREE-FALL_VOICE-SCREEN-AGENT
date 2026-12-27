@@ -14,6 +14,7 @@ private final class FixtureApp: NSRunningApplication {
     static let name = "Fixture App 7f3c"
     override var localizedName: String? { Self.name }
     override var processIdentifier: pid_t { 4242 }
+    override var isTerminated: Bool { false }
     override var bundleIdentifier: String? { "ai.freefall.fixture-7f3c" }
     override var bundleURL: URL? { nil }
 }
@@ -75,6 +76,15 @@ private final class FixtureApp: NSRunningApplication {
         #expect(!ClientSession(config: cfg).screenTables)  // the target app's table, as before
         cfg.captureMode = .app
         #expect(!ClientSession(config: cfg).screenTables)  // Private mode: never another app
+    }
+
+    @Test func anUnverifiedWindowOwnerHidesTheTable() {
+        var cfg = SessionConfig()
+        cfg.captureEnabled = false
+        let s = ClientSession(config: cfg)
+        s.screenTableApp = { FixtureApp() }
+        s.tableSourceShowing = { _ in nil }
+        #expect(s.screenTableSource() == nil)
     }
 
     @Test func aWholeScreenReadUsesTheExecutorsApp() async {

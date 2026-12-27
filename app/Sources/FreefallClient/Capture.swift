@@ -151,7 +151,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             let deadline = Date().addingTimeInterval(options.targetWait)
             while true {
                 running = Self.targetProcess(target)
-                if let pid = running?.processIdentifier { targetApp = Self.capturableApp(pid: pid, in: content) }
+                if let pid = Apps.pid(of: running) { targetApp = Self.capturableApp(pid: pid, in: content) }
                 if targetApp != nil || !(Date() < deadline) { break }  // `<` only: see #1167
                 try await Task.sleep(nanoseconds: 250_000_000)
                 content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
@@ -740,7 +740,7 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             fields = f + hiddenWindows()
             shown = appWindows(b.pid)
         } else {
-            guard let f = maskFields(.screen(front: Apps.frontmost?.processIdentifier)) else { return }
+            guard let f = maskFields(.screen(front: Apps.pid(of: Apps.frontmost))) else { return }
             id = nil
             fields = f + hiddenWindows()
             shown = nil

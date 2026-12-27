@@ -188,7 +188,7 @@ public final class ClientSession {
     /// The app an AX read looks at, and a target's process by name. Tests
     /// swap them to see which process would have been read.
     var appForAX: (String?, ProcessIdentity?) -> NSRunningApplication? = { AXSearch.app(target: $0, bound: $1) }
-    var processByName: (String) -> pid_t? = { ScreenCapturer.targetProcess($0)?.processIdentifier }
+    var processByName: (String) -> pid_t? = { Apps.pid(of: ScreenCapturer.targetProcess($0)) }
     /// Private mode with no process bound yet (capture not started) or any
     /// more (it stopped): AX answers and state reports read no process at
     /// all, never the first one with the target's name (public #3209).
@@ -859,8 +859,8 @@ public final class ClientSession {
 
     func targetFrontmost() -> Bool {
         if let check = targetFrontmostCheck { return check() }
-        guard let t = config.targetApp, let pid = Apps.find(t)?.processIdentifier else { return false }
-        return Apps.frontmost?.processIdentifier == pid
+        guard let t = config.targetApp, let pid = Apps.pid(of: Apps.find(t)) else { return false }
+        return Apps.pid(of: Apps.frontmost) == pid
     }
 
     /// Private mode: Insert types only into the shared app. Background mode
@@ -1013,8 +1013,9 @@ public final class ClientSession {
     var sourceHidden: (NSRunningApplication) -> Bool {
         let hidePM = config.capture.hidePasswordManagers, showing = tableSourceShowing, bundle = tableSourceBundle
         return { app in
-            PasswordManagers.hidesTable(bundleID: bundle(app), appName: app.localizedName,
-                                        hidePasswordManagers: hidePM, showing: showing(app))
+            guard let state = showing(app) else { return true }
+            return PasswordManagers.hidesTable(bundleID: bundle(app), appName: app.localizedName,
+                                               hidePasswordManagers: hidePM, showing: state)
         }
     }
 
@@ -1023,10 +1024,11 @@ public final class ClientSession {
 
     /// What the source app shows now (window titles, its windows' top-level
     /// identifiers, Secure Input, in front). Replaceable in tests.
-    var tableSourceShowing: (NSRunningApplication) -> PasswordManagers.Showing = { app in ClientSession.liveShowing(app) }
+    var tableSourceShowing: (NSRunningApplication) -> PasswordManagers.Showing? = { app in ClientSession.liveShowing(app) }
 
-    static func liveShowing(_ app: NSRunningApplication) -> PasswordManagers.Showing {
-        let pid = app.processIdentifier
+    static func liveShowing(_ app: NSRunningApplication) -> PasswordManagers.Showing? {
+        // Without a verified owner we cannot check the window titles for sensitive content.
+        guard let pid = Apps.pid(of: app) else { return nil }
         let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
         let titles = info.filter { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid }
@@ -1044,7 +1046,7 @@ public final class ClientSession {
             }
         }
         return PasswordManagers.Showing(windowTitles: titles, identifiers: ids, secureInput: IsSecureEventInputEnabled(),
-                                        front: NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+                                        front: Apps.frontmost == app)
     }
 
     // MARK: the task's target app (whole-screen tables)
@@ -1126,10 +1128,12 @@ public final class ClientSession {
             let app = target == nil ? screenApp.flatMap { hides($0) ? nil : $0 } : AXSearch.app(target: target, bound: bound)
             var keep: ((ElementSnapshot, AXElementInfo) -> Bool)?
             var isCovered: ((ElementSnapshot, AXElementInfo) -> Bool)?
-            if target == nil, let pid = app?.processIdentifier {
+            if target == nil, let app {
+                let pid = Apps.pid(of: app)
                 let list = windows()
-                let covered = { (snap: ElementSnapshot, info: AXElementInfo) in
-                    !ScreenTableFilter.uncovered(snap, layer: info.layer, pid: pid, windows: list)
+                let covered = { (snap: ElementSnapshot, info: AXElementInfo) -> Bool in
+                    guard let pid else { return true }
+                    return !ScreenTableFilter.uncovered(snap, layer: info.layer, pid: pid, windows: list)
                 }
                 if taskTarget { isCovered = covered } else { keep = { !covered($0, $1) } }
             }
@@ -1293,7 +1297,8 @@ public final class ClientSession {
         let unbound = privateUnbound
         let byName = processByName
         let targetPID = unbound ? nil : config.targetApp.flatMap { t in capturer?.bound?.pid ?? byName(t) }
-        let frontName = Self.reportedFrontmost(name: front?.localizedName, pid: front?.processIdentifier,
+        let frontPID = Apps.pid(of: front)
+        let frontName = Self.reportedFrontmost(name: front?.localizedName, pid: frontPID,
                                                hasTarget: config.isPrivate, targetPID: targetPID)
         // What Space or Return would press, for the brain's safety gate: read
         // only from the app AX may read (the target, else the frontmost app),
@@ -1338,9 +1343,9 @@ public final class ClientSession {
         // of editor apps it names.
         let keysPID = executor.targetPID(at: nil)
         s.frontmost_bundle = Self.reportedBundle(
-            Self.reportedFrontmost(name: front?.bundleIdentifier, pid: front?.processIdentifier,
+            Self.reportedFrontmost(name: front?.bundleIdentifier, pid: frontPID,
                                    hasTarget: config.isPrivate, targetPID: targetPID),
-            frontPID: front?.processIdentifier, keysPID: keysPID)
+            frontPID: frontPID, keysPID: keysPID)
         s.keys_bundle = Self.keysBundle(keysPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier })
         s.frames_held = framesHeld?.why.rawValue
         s.frames_held_since = framesHeld?.since
@@ -1644,7 +1649,7 @@ public final class ClientSession {
             // The window it sits on (it follows that window), and that app's
             // password fields: frames only, never values, never sent.
             guard let self else { return }
-            let pid = target.flatMap { Apps.find($0)?.processIdentifier } ?? element?.node.pid
+            let pid = target.flatMap { Apps.pid(of: Apps.find($0)) } ?? element?.node.pid
             let found = free ? (window: nil, fields: []) : self.drawLookup(center, pid, element == nil)
             let win = found.window
             let covers = SecureFields.covers(place, shape: spec.shape, fields: found.fields)
@@ -1867,7 +1872,7 @@ public final class ClientSession {
     /// than Freefall that became active (set by the app). Nil: none known.
     public var appToGiveBack: () -> pid_t? = { nil }
     var ownPID: pid_t = ProcessInfo.processInfo.processIdentifier
-    var frontPID: () -> pid_t? = { Apps.frontmost?.processIdentifier }
+    var frontPID: () -> pid_t? = { Apps.pid(of: Apps.frontmost) }
     var activateApp: (pid_t) -> Bool = { NSRunningApplication(processIdentifier: $0)?.activate() ?? false }
     var giveBackWait: TimeInterval = 1.0
     var giveBackPoll: TimeInterval = 0.02

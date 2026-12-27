@@ -79,8 +79,8 @@ public enum AXSearch {
     /// The walk behind `elements` and the element table (`ElementReader`):
     /// each listed element with its AX handle.
     static func collect(of a: NSRunningApplication?, mapping: Mapping?, limit: Int, maxNodes: Int) -> (String?, [(AXNode, AXElementInfo)]) {
-        guard let a, let m = mapping else { return (nil, []) }
-        let root = AXNode.application(pid: a.processIdentifier)
+        guard let a, let pid = Apps.pid(of: a), let m = mapping else { return (nil, []) }
+        let root = AXNode.application(pid: pid)
         var out: [(AXNode, AXElementInfo)] = []
         let windows = root.allWindows
         // Open menus, popovers, sheets and dialogs are walked first, so the
@@ -202,8 +202,8 @@ public enum AXSearch {
     /// nearest named ancestor) and the dialog around it. Never a value.
     /// Call it off the main thread: an app that hangs answers late.
     public static func focus(of a: NSRunningApplication?) -> (role: String, title: String, context: String)? {
-        guard let a else { return nil }
-        let root = AXNode.application(pid: a.processIdentifier)
+        guard let pid = Apps.pid(of: a) else { return nil }
+        let root = AXNode.application(pid: pid)
         AXUIElementSetMessagingTimeout(root.element, 0.1)
         guard let f = keyboardFocus(root) else { return nil }
         let role = isSecure(role: f.role, subrole: f.subrole) ? "AXSecureTextField" : reportedRole(role: f.role, subrole: f.subrole)
@@ -229,8 +229,8 @@ public enum AXSearch {
     /// of the app AX may read (`FocusGuard`): what Return or Space would land
     /// in. Off the main thread, like `focus(of:)`.
     public static func focusContainer(of a: NSRunningApplication?) -> AXContainer? {
-        guard let a else { return nil }
-        let root = AXNode.application(pid: a.processIdentifier)
+        guard let pid = Apps.pid(of: a) else { return nil }
+        let root = AXNode.application(pid: pid)
         AXUIElementSetMessagingTimeout(root.element, 0.1)
         guard let f = timed(keyboardFocus(root)) else { return nil }
         return container(of: f).map { AXContainer($0.element) }
@@ -241,8 +241,8 @@ public enum AXSearch {
     /// `FocusGuard.allows(opener:)`. nil otherwise, and for an app-level
     /// menu (a context menu), which no read of the window could have shown.
     public static func focusOpener(of a: NSRunningApplication?) -> AXContainer? {
-        guard let a else { return nil }
-        let root = AXNode.application(pid: a.processIdentifier)
+        guard let pid = Apps.pid(of: a) else { return nil }
+        let root = AXNode.application(pid: pid)
         AXUIElementSetMessagingTimeout(root.element, 0.1)
         guard let button = keyboardTarget(root)?.opener.flatMap({ timed($0) }) else { return nil }
         return container(of: button).map { AXContainer($0.element) }
@@ -284,8 +284,8 @@ public enum AXSearch {
     /// read with the focus: what a click at a point on a frame would have
     /// pressed. nil when no menu is open. At most `maxItems` items.
     public static func menuSnapshot(of a: NSRunningApplication?, maxItems: Int = 40) -> MenuSnapshot? {
-        guard let a else { return nil }
-        let root = AXNode.application(pid: a.processIdentifier)
+        guard let pid = Apps.pid(of: a) else { return nil }
+        let root = AXNode.application(pid: pid)
         AXUIElementSetMessagingTimeout(root.element, 0.1)
         guard let menu = openMenus(root, focused: root.focused).menus.first.flatMap({ timed($0) }) else { return nil }
         let items: [MenuSnapshot.Item] = menu.children.prefix(maxItems).compactMap { c in
@@ -383,8 +383,8 @@ public enum AXSearch {
     /// rectangles the capture mask keeps), so the brain can check that a
     /// frame shows nothing outside them.
     public static func windowRects(of a: NSRunningApplication?, mapping: Mapping?) -> [[Int]] {
-        guard let a, let m = mapping else { return [] }
-        return CaptureSource.maskRects(windows: ScreenCapturer.windowBounds(pid: a.processIdentifier), mapping: m)
+        guard let a, let pid = Apps.pid(of: a), let m = mapping else { return [] }
+        return CaptureSource.maskRects(windows: ScreenCapturer.windowBounds(pid: pid), mapping: m)
     }
 
     /// Every visible window that can put something in front of the app
@@ -409,8 +409,8 @@ public enum AXSearch {
     /// in front of the app: its windows on every layer, alerts and system
     /// prompts (not the menu bar, the clock, the Dock or notifications).
     public static func coverRects(of a: NSRunningApplication?, mapping: Mapping?) -> [[Int]] {
-        guard let a, let m = mapping else { return [] }
-        return CaptureSource.maskRects(windows: coverBounds(pid: a.processIdentifier), mapping: m)
+        guard let pid = Apps.pid(of: a), let m = mapping else { return [] }
+        return CaptureSource.maskRects(windows: coverBounds(pid: pid), mapping: m)
     }
 }
 
