@@ -1117,9 +1117,12 @@ impl Desk {
         };
         let kind = step.what.kind.clone();
         let order = std::mem::take(&mut step.order); // it may hold a code: forgotten once sent
-        match self.start_step(&kind, "", order) {
-            Ok(()) => self.plan.host = true,
-            Err(why) => self.local_over(id, &json!({"status": "failed", "summary": why})),
+        let before = self.tasks.results;
+        if self.start_step(&kind, "", order) {
+            self.plan.host = true;
+        } else {
+            let why = self.why_not(before);
+            self.local_over(id, &json!({"status": "failed", "summary": why}));
         }
     }
 
@@ -1507,15 +1510,15 @@ impl Desk {
         }
     }
 
-    /// End a task that only watches, because something else is to be done.
-    fn let_go(&mut self) {
-        let Some((id, free)) = self.plan.active().map(|one| (one.id, one.free.clone())) else {
-            return;
+    /// End a task that only watches, because something else is to be done. Whether there was one.
+    pub(crate) fn let_go(&mut self) -> bool {
+        let watches = self.plan.active().filter(|one| !one.free.is_empty());
+        let Some((id, free)) = watches.map(|one| (one.id, one.free.clone())) else {
+            return false;
         };
-        if !free.is_empty() {
-            self.end_step(id, State::Done, &free);
-            self.stop_by_voice();
-        }
+        self.end_step(id, State::Done, &free);
+        self.stop_by_voice();
+        true
     }
 
     /// The running task asks what to do with what is on the screen.
@@ -1603,17 +1606,12 @@ impl Desk {
         } else {
             Way::Plain
         };
-        match self.start_task(said, way) {
-            Ok(()) => self.plan.host = true,
-            Err(why) if self.plan.active == Some(id) => {
-                let why = if why.is_empty() {
-                    "I could not start that."
-                } else {
-                    &why
-                };
-                self.fail_step(id, why, true);
-            }
-            Err(_) => {}
+        let before = self.tasks.results;
+        if self.start_task(said, way) {
+            self.plan.host = true;
+        } else if self.plan.active == Some(id) {
+            let why = self.why_not(before);
+            self.fail_step(id, &why, true);
         }
     }
 
@@ -1661,14 +1659,14 @@ impl Desk {
         if !outcome["chess"].is_null() {
             self.plan.chess = outcome["chess"].clone();
         }
-        for one in texts("sighted") {
+        let mut sighted = std::mem::take(&mut self.plan.sighted);
+        sighted.extend(texts("sighted").into_iter().map(|one| (one, self.now)));
+        for (one, when) in sighted.split_off(sighted.len().saturating_sub(24)) {
             match self.plan.sighted.iter_mut().find(|other| other.0 == one) {
-                Some(other) => other.1 = self.now,
-                None => self.plan.sighted.push((one, self.now)),
+                Some(other) => other.1 = when,
+                None => self.plan.sighted.push((one, when)),
             }
         }
-        let many = self.plan.sighted.len();
-        self.plan.sighted.drain(..many.saturating_sub(24));
         let mut status = match text(&outcome, "status") {
             "" => "unverified",
             status => status,
@@ -1744,7 +1742,8 @@ impl Desk {
             "done" => {
                 // An answer is said aloud: a page's text, a question's, or numbers that the user did not say
                 let mine = numbers(&format!("{arg} {said}"));
-                let new = numbers(&summary).iter().any(|one| !mine.contains(one));
+                let new = ["do", "run"].contains(&&*kind)
+                    && numbers(&summary).iter().any(|one| !mine.contains(one));
                 if yes(&outcome["say"]) || read_only(&arg) || new {
                     self.answer_with(&summary, 420);
                 }
@@ -1827,17 +1826,12 @@ impl Desk {
             .plan
             .step(id)
             .map_or(String::new(), |step| step.what.arg.clone());
-        match self.start_step("press", &arg, Map::new()) {
-            Ok(()) => self.plan.host = true,
-            Err(why) if self.plan.active == Some(id) => {
-                let why = if why.is_empty() {
-                    "I could not start that."
-                } else {
-                    &why
-                };
-                self.fail_step(id, why, true);
-            }
-            Err(_) => {}
+        let before = self.tasks.results;
+        if self.start_step("press", &arg, Map::new()) {
+            self.plan.host = true;
+        } else if self.plan.active == Some(id) {
+            let why = self.why_not(before);
+            self.fail_step(id, &why, true);
         }
     }
 

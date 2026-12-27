@@ -276,6 +276,8 @@ impl World for Invented {
     }
 
     fn speak(&mut self, text: &str) -> bool {
+        let events = self.0.borrow().events.clone();
+        events.borrow_mut().push(json!(["voice", text]));
         self.0.borrow_mut().spoken.push(text.to_owned());
         true
     }
@@ -424,19 +426,22 @@ impl Life {
     pub fn wait(&mut self, seconds: f64) {
         let end = self.desk.now + seconds;
         loop {
-            self.answer();
+            // What was asked beside the desk comes back in its turn
+            let works = std::mem::take(&mut self.world.0.borrow_mut().works);
+            for work in works {
+                self.desk.after(0.0, move |desk| work()(desk));
+            }
             let next = self.desk.tick();
-            let waits = self.world.0.borrow().works.is_empty();
-            if waits && next > end + 1e-9 {
+            if !self.world.0.borrow().works.is_empty() {
+                continue;
+            }
+            if next > end + 1e-6 {
                 break;
             }
-            self.desk.now = next.clamp(self.desk.now, end);
-            if waits && self.desk.now >= end {
-                self.desk.tick();
-                break;
-            }
+            // No clock wakes anybody too early
+            self.desk.now = self.desk.now.max(next + 1e-7);
         }
-        self.desk.now = end;
+        self.desk.now = self.desk.now.max(end);
     }
 
     /// Everything that runs beside the desk comes to its end.

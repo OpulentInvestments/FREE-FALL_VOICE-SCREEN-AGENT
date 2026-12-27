@@ -92,6 +92,8 @@ pub struct Tasks {
     /// What came of the last thing: a title, and the text. And whether that was shown already.
     result: Option<(String, String)>,
     shown: bool,
+    /// Counts them, so that a new one can be told from an old one.
+    pub(crate) results: u64,
 }
 
 /// Nobody to tell anything, and nothing that stops it.
@@ -206,6 +208,9 @@ impl Desk {
         let Some(job) = &mut self.tasks.job else {
             return self.calm("task");
         };
+        if job.worker.as_ref().is_none_or(|one| !one.is_alive()) {
+            return self.calm("task");
+        }
         if asks {
             job.alive = now; // a question to the user may stand for a while
         }
@@ -263,10 +268,12 @@ impl Desk {
         String::new()
     }
 
-    /// It cannot be begun: say why.
-    fn cannot(&mut self, why: &str) -> String {
-        self.note(why, "warn", true);
-        why.to_owned()
+    /// Why something was not begun, as it was told since `before`.
+    pub(crate) fn why_not(&self, before: u64) -> String {
+        match &self.tasks.result {
+            Some((_, told)) if self.tasks.results != before => told.clone(),
+            _ => "I could not start that.".into(),
+        }
     }
 
     pub(crate) fn can_run(&mut self) -> bool {
@@ -301,34 +308,46 @@ impl Desk {
         self.continuation(said).is_some()
     }
 
-    /// Who thinks, and whether they can be asked. `plain`: it may go without a key.
-    fn who_thinks(&mut self, plain: bool) -> Result<(String, String, String), String> {
+    /// Who thinks, and whether they can be asked: the provider, the model, the address. `plain`: it may go without a key. None: that is told.
+    fn who_thinks(&mut self, plain: bool) -> Option<(String, String, String)> {
         let provider = self.s.text("cloud_provider").to_owned();
         let model = self.s.of("cloud_models", &provider).to_owned();
         if xenode_cloud::provider(&provider).is_none() || !xenode_cloud::valid_model(&model) {
-            return Err(self.cannot("Choose a model first, in my settings under “AI model”."));
+            self.note(
+                "Choose a model first, in my settings under “AI model”.",
+                "warn",
+                true,
+            );
+            return None;
         }
         let base = match plans::address(&self.s, &provider) {
             Ok(base) => base,
-            Err(trouble) => return Err(self.cannot(&trouble.text)),
+            Err(trouble) => {
+                self.note(&trouble.text, "warn", true);
+                return None;
+            }
         };
         if !plans::keyed(&self.s, &provider) && !plain {
-            return Err(self.cannot(
+            self.note(
                 "The key for the AI is missing. Somebody has to paste it once, in my settings under “AI model”. Opening, scrolling and typing work without it.",
-            ));
+                "warn",
+                true,
+            );
+            return None;
         }
-        Ok((provider, model, base))
+        Some((provider, model, base))
     }
 
-    /// Remember the window in front. When there is none, for example just after one was closed: the next one that is open, or else the desktop.
-    fn note_front(&mut self) {
+    /// Remember the window in front. `works`: something is done there. When there is none, for example just after one was closed: the next one that
+    /// is open, or else the desktop.
+    fn note_front(&mut self, works: bool) {
         self.float.watch(self.now);
         let body = self.body();
         let screen = &body.world;
         if self.float.front != 0 && !screen.state(self.float.front).exists {
             self.float.front = 0;
         }
-        if self.float.front == 0 {
+        if self.float.front == 0 && works {
             let may = |w: &&Window| {
                 !screen.state(w.hwnd).minimised && screen.protected(Some(w)).is_none()
             };
@@ -337,8 +356,8 @@ impl Desk {
         }
     }
 
-    /// Give a request to a task process. The error is told already.
-    pub(crate) fn start_task(&mut self, said: &str, way: Way) -> Result<(), String> {
+    /// Give a request to a task process. False: it was not begun, and why is told already.
+    pub(crate) fn start_task(&mut self, said: &str, way: Way) -> bool {
         let sees = matches!(way, Way::Sees(_));
         let mut said = said.to_owned();
         if !sees {
@@ -347,23 +366,33 @@ impl Desk {
             }
             let why = withheld(&said, "");
             if !why.is_empty() {
-                return Err(self.cannot(why));
+                self.note(why, "warn", true);
+                return false;
             }
         }
-        self.note_front();
+        self.note_front(true);
         let screen = self.world.screen();
         if !sees || screen.shut_out() {
             // The AI that sees the screen gets the words as they are, and finds the way out of a closed window itself
             let why = self.untouchable(&said);
             if !why.is_empty() {
-                return Err(self.cannot(&why));
+                self.note(&why, "warn", true);
+                return false;
             }
         }
         let plain = local(&said, &screen.apps(true));
-        let (provider, model, _) = self.who_thinks(plain)?;
-        if !self.can_run() {
-            return Err(String::new());
+        let Some((provider, model, _)) = self.who_thinks(plain) else {
+            return false;
+        };
+        if !self.allowed() {
+            // The user has taken it back since then
+            self.agree(move |desk| _ = desk.start_task(&said, way));
+            return false;
         }
+        if !self.can_run() {
+            return false;
+        }
+        self.pending = None;
         self.anew(&said);
         let memo = match way {
             Way::Sees(memo) => memo,
@@ -385,19 +414,18 @@ impl Desk {
         self.give_or_tell(&order, limits, "I could not start the task.")
     }
 
-    fn give_or_tell(&mut self, order: &Order, limits: (f64, f64), no: &str) -> Result<(), String> {
-        let given = self.give(order, limits);
-        self.controls();
-        given.map_err(|_| {
+    fn give_or_tell(&mut self, order: &Order, limits: (f64, f64), no: &str) -> bool {
+        let given = self.give(order, limits).is_ok();
+        if !given {
             self.note(no, "err", true);
-            no.to_owned()
-        })
+        }
+        self.controls();
+        given
     }
 
     /// Something new begins: what an older task tells from here on does not count.
     fn anew(&mut self, last: &str) {
         self.tasks.generation += 1;
-        self.pending = None;
         last.clone_into(&mut self.tasks.last);
         self.float.clear();
         self.no_result();
@@ -418,25 +446,22 @@ impl Desk {
         }
     }
 
-    /// One step that Windows does: no AI, no picture, nothing leaves the PC. The error is told already.
-    pub(crate) fn start_step(
-        &mut self,
-        kind: &str,
-        arg: &str,
-        more: Map<String, Value>,
-    ) -> Result<(), String> {
+    /// One step that Windows does: no AI, no picture, nothing leaves the PC. False: it was not begun, and why is told already.
+    pub(crate) fn start_step(&mut self, kind: &str, arg: &str, more: Map<String, Value>) -> bool {
         self.float.watch(self.now);
         let why = self.untouchable("");
         if !why.is_empty() {
-            return Err(self.cannot(&why));
+            self.note(&why, "warn", true);
+            return false;
         }
         if !self.can_run() {
-            return Err(String::new());
+            return false;
         }
-        let waits = self.pending.clone().filter(|_| is_local(kind)); // else the task that asked still waits
         let title = self.plan.title.clone();
         self.anew(&title);
-        self.pending = waits;
+        if !is_local(kind) {
+            self.pending = None; // else the task that asked still waits
+        }
         let order = Order {
             step: Some(Step {
                 kind: kind.into(),
@@ -455,17 +480,18 @@ impl Desk {
         if !why.is_empty() {
             return self.note(why, "warn", true);
         }
-        self.note_front();
+        self.note_front(false);
         let why = self.untouchable("");
         if !why.is_empty() {
             return self.note(&why, "warn", true);
         }
-        let Ok((provider, model, base)) = self.who_thinks(false) else {
+        let Some((provider, model, base)) = self.who_thinks(false) else {
             return;
         };
         if !self.can_run() {
             return;
         }
+        self.pending = None;
         self.anew(said);
         self.tasks.count += 1;
         let (number, generation, now) = (self.tasks.count, self.tasks.generation, self.now);
@@ -695,6 +721,7 @@ impl Desk {
 
     pub(crate) fn set_result(&mut self, title: &str, told: &str) {
         self.tasks.result = Some((title.to_owned(), told.to_owned()));
+        self.tasks.results += 1;
         self.tasks.shown = false;
     }
 
@@ -837,7 +864,6 @@ impl Desk {
             self.after(0.0, move |desk| {
                 desk.question_over(number, Err("Stopped.".into()))
             });
-            self.after(STOPS, |desk| desk.world.let_go());
         } else {
             self.after(STOPS, move |desk| desk.kill(number));
         }

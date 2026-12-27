@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import traceback
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -82,25 +83,30 @@ class Timer:
         one.start()
 
 
+LATE = 1e-7  # no clock wakes anybody too early
+
+
 def wait(seconds):
     end = clock.now + seconds
     while True:
-        due = [one for one in clock.timers if one.at <= end + 1e-9]
+        due = [one for one in clock.timers if one.at <= end + 1e-6]
         if not due:
             break
         one = min(due, key=lambda one: (one.at, one.n))
-        clock.now = max(clock.now, one.at)
+        clock.now = max(clock.now, one.at + (LATE if one.ms else 0))
         at = one.at
         one.stop()
         if not one.once:
             one.start()
             one.at = at + one.ms / 1000
         one.timeout.emit()
-    clock.now = end
+    clock.now = max(clock.now, end)
 
 
 # ---- the desk, with everything outside of it invented
 
+from PySide6.QtCore import QEvent, Qt  # noqa: E402
+from PySide6.QtGui import QFocusEvent, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 
 app = QApplication([])
@@ -144,7 +150,8 @@ def control(action):
     if action == "what":
         known = [one for one in now.playing if one["title"] and one["state"] in ("Playing", "Paused")]
         one = next((one for one in known if one["state"] == "Playing"), known[0] if known else None)
-        return f"{one['title']} is {one['state'].lower()}." if one else "Nothing is playing."
+        by = f" by {one['artist']}" if one and one["artist"] else ""
+        return f"{one['title']}{by} is {one['state'].lower()}." if one else "Nothing is playing."
     now.events.append(["player", action])
     if not now.playing:
         raise OSError("Nothing is playing.")
@@ -166,43 +173,45 @@ def startup(on):
     raise AssertionError("nothing is changed in the Windows of the user")
 
 
-media.control, steps.volume, steps.loud = control, volume, lambda: False
+media.control, steps.volume = control, volume
+steps.loud = lambda: any(one["state"] == "Playing" for one in now.playing)
 settings.startup = startup
 runtime.release_input = lambda: now.events.append(["let go"])
 
 
-class Voice:
-    busy, ended, rest = False, 0.0, ""
+class Voice(spoken.Spoken):
+    """The real one, with a loudspeaker that nobody hears."""
 
-    def __init__(self):
-        self.said, self.last = [], ""
+    def start(self):
+        if self.on and not self.voice:
+            self.voice = 1
 
-    def say(self, text, limit=160):
-        self.last = text
+    def stop(self):
+        self.hush()
+        self.voice = None
 
-    def hush(self):
-        pass
-
-    start = stop = hush
-
-    def echo(self):
-        return ""
+    def _call(self, place, types, *values):
+        if place == spoken.SPEAK and values[0]:
+            now.events.append(["voice", values[0]])
+        return 0
 
 
 class Overlay:
     """What is drawn was compared elsewhere."""
 
-    def __init__(self):
-        self.drawn = []
+    def __init__(self, d):
+        self.d, self.drawn = d, []
 
     def told(self):
-        return [dict(name=name) for name in self.drawn]
+        lent = self.d.handsfree.panel.lend(only_look=True)
+        return [dict(name=name) for name in self.drawn] + ([dict(name="answer")] if lent else [])
 
     def home_(self):
         return [0, 0]
 
     def wipe(self):
         self.drawn.clear()
+        self.d.handsfree.panel.clear()
 
     def ink(self, e):
         self.drawn.append(e.get("name"))
@@ -268,7 +277,7 @@ def begin(talk):
     t.reduce = True
     d = desk.Desk(t, QSystemTrayIcon(), True)
     d.save = d.track_foreground = lambda: None
-    d.overlay = Overlay()
+    d.overlay = Overlay(d)
     d.s.update(talk.get("set", {}))
     d._wire()
     d.preview, d.prev_fg, d.closing = False, 42, False
@@ -276,9 +285,10 @@ def begin(talk):
     p, v = d.plan, d.listener
     p.agent.warm = p.agent.over = lambda *a: None
     p.model.warm = lambda *a, **k: None
-    v.voice, v.active = speaker(d) if talk.get("speaks") else Voice(), talk.get("voice", False)
+    v.voice, v.active = speaker(d) if talk.get("speaks") else Voice(d), talk.get("voice", False)
     v.wanted, v.again = v.active, lambda: None  # no ear is started
-    d.keep_spare, d.spare = False, Host() if talk.get("spare") else None
+    d.setup.wear()
+    d.keep_spare, d.spare = bool(talk.get("spare")), Host() if talk.get("spare") else None
     d.journal.live = True
     d.journal.write = lambda kind, text="", about="", d=d: now.events.append(["log", f"{kind:<7} {about}{journal.safe(text)}"]) if d.journal.on else None
 
@@ -340,12 +350,30 @@ def begin(talk):
 
     def run_cloud(job, generation):
         now.events.append(["question", dict(model=job["model"], text=job["text"])])
-        proc = NS(poll=lambda: None, terminate=lambda: Timer.singleShot(0, lambda: d.finish_cloud(proc, generation, job, dict(error="Stopped."))), stdin=None, kill=lambda: None)
+
+        def end():
+            if proc.over is None:
+                proc.over = 1
+                Timer.singleShot(0, lambda: d.finish_cloud(proc, generation, job, dict(error="Stopped.")))
+
+        proc = NS(over=None, poll=lambda: proc.over, terminate=end, stdin=None, kill=end)
         d.task, d.task_kind, d.question = proc, "cloud", (proc, generation, job)
         d.pill.say("Thinking", "working")
         d.controls()
 
     d.run_cloud_job = run_cloud
+    now.typing, field = False, d.pill.field
+
+    def opens(hint="", real=field.open):
+        real(hint)
+        now.typing = True
+
+    def takes(shape, real=field.take):
+        now.typing = now.typing and shape == "open"
+        real(shape)
+
+    field.open, field.take = opens, takes
+    field.isActiveWindow = field.entry.hasFocus = lambda: now.typing
     d.pill.arrange()
     now.events.clear()
     return d
@@ -360,6 +388,24 @@ def do(d, step):
     elif what == "type":
         d.entry.setText(args[0])
         d.run(args[0])
+    elif what == "field":  # through the black field, letter by letter
+        field = d.pill.field
+        if not (field.shape == "open" and now.typing):
+            d.type_something()
+        field.entry.setText(args[0])
+        field.send()
+    elif what == "escape":  # while they type
+        d.pill.field.eventFilter(d.pill.field.entry, QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+    elif what == "elsewhere":  # they click somewhere else
+        now.typing = False
+        d.pill.field.eventFilter(d.pill.field.entry, QFocusEvent(QEvent.FocusOut))
+    elif what == "esc":  # the key, wherever they are. As in the overlay
+        if not d.task:
+            d.overlay.wipe()
+        if d.confirmation:
+            d.cancel_confirm()
+    elif what == "shortcut":
+        d.on_hotkey(args[0])
     elif what == "tell":
         host = d.task
         host.reported |= args[0]["ev"] == "result"
@@ -385,11 +431,12 @@ def do(d, step):
             then((args[0], dict(input=10, output=2)), None)
     elif what == "answered":
         proc, generation, job = d.question
+        proc.over = 0
         d.finish_cloud(proc, generation, job, args[0])
     elif what == "wait":
         wait(args[0])
     elif what == "button":
-        dict(yes=lambda: d.answer_with(True), no=lambda: d.answer_with(False), stop=d.stop_task, emergency=d.emergency_stop, escape=d.cancel_confirm)[args[0]]()
+        dict(yes=lambda: d.answer_with(True), no=lambda: d.answer_with(False), stop=d.stop_task, emergency=d.emergency_stop, escape=d.cancel_confirm, pill=d.pill.stopped)[args[0]]()
     elif what == "talks":
         v.talking_since = clock.now if args[0] else 0.0
         v.quiet_since = 0.0
@@ -442,22 +489,74 @@ def more(talk, d):
     return out
 
 
+def watch():
+    """Which lines of the desk are reached, for whoever looks for what no conversation touches: `XENODE_LINES` is the file for that."""
+    seen, kept, tool = {}, {}, sys.monitoring.PROFILER_ID
+    for module in (plan, desk, runtime, own):
+        name = Path(module.__file__).name
+
+        def codes(code):
+            yield code
+            for one in code.co_consts:
+                if hasattr(one, "co_consts"):
+                    yield from codes(one)
+
+        whole = compile(Path(module.__file__).read_text("utf-8"), module.__file__, "exec")
+        kept[name] = sorted({line for code in codes(whole) if code.co_name != "<module>" for _, _, line in code.co_lines() if line and line != code.co_firstlineno})
+        seen[name] = set()
+    files = {str(Path(module.__file__)): Path(module.__file__).name for module in (plan, desk, runtime, own)}
+
+    def line(code, number):
+        name = files.get(str(Path(code.co_filename)))
+        if name:
+            seen[name].add(number)
+        return sys.monitoring.DISABLE if not name else None
+
+    sys.monitoring.use_tool_id(tool, "talks")
+    sys.monitoring.register_callback(tool, sys.monitoring.events.LINE, line)
+    sys.monitoring.set_events(tool, sys.monitoring.events.LINE)
+    return kept, seen
+
+
 def main():
-    out = []
-    importlib.import_module("talking." + NAME).talks()
-    for talk in talking.OUT:
+    many = 0
+    print("[", end="", file=paper)
+    lines = watch() if os.environ.get("XENODE_LINES") else None
+    before, fresh = {}, []
+    module = importlib.import_module("talking." + NAME)
+    walks = module.walks(clock) if hasattr(module, "walks") else ((talk, None) for talk in module.talks() or talking.OUT)
+    for talk, choose in walks:
         d = begin(talk)
-        log = []
-        for step in talk["steps"]:
+        steps, log = iter(talk["steps"]), []
+        # `choose` makes the next step up out of what can happen at this moment
+        while step := choose(d, now) if choose else next(steps, None):
+            if choose:
+                talk["steps"].append(step)
             now.events, now.said = [], []
-            do(d, step)
+            try:
+                do(d, step)
+            except Exception:
+                if not choose:
+                    raise
+                print("CRASH", talk["title"], json.dumps(talk["steps"][-6:]), traceback.format_exc()[-900:], file=sys.stderr)
+                talk["steps"].pop()  # the talk ends before that
+                break
             log.append(dict(events=now.events, state=state(d) | more(talk, d)))
-        out.append(dict(talk=talk, log=log))
+        if not log:
+            continue
+        print("," * bool(many) + "\n" + json.dumps(dict(talk=talk, log=log), ensure_ascii=False), end="", file=paper)
+        many += 1
+        if lines:  # what only this talk has reached so far
+            new = {name: sorted(all - before.get(name, set())) for name, all in lines[1].items()}
+            before = {name: set(all) for name, all in lines[1].items()}
+            fresh.append((talk["title"], sum(map(len, new.values()))))
         last = log[-1]["state"]
         print(talk["title"], "->", json.dumps([last["steps"], last["told"], last["shows"], last["pill"]], ensure_ascii=False)[:230], file=sys.stderr)
         d.closing = True
-    text = json.dumps(out, ensure_ascii=False)
-    print(re.sub(r'(\{"talk": )', r"\n\1", text), file=paper)
+    if lines:
+        missing = {name: [line for line in all if line not in lines[1][name]] for name, all in lines[0].items()}
+        Path(os.environ["XENODE_LINES"]).write_text(json.dumps(dict(missing=missing, fresh=[one for one in fresh if one[1]])), "utf-8")
+    print("]", file=paper)
 
 
 main()

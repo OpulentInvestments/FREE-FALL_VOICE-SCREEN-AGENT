@@ -1,13 +1,14 @@
 //! Whole conversations: what is said and typed, what a task process tells, and what the desk does and shows after each step. The Python app has had
-//! the same ones. See migration/talks.py and migration/talking.py.
+//! the same ones. See migration/talks.py and migration/talking. `XENODE_TALKS`: a file with others, instead of those that lie here.
 #![cfg(windows)]
 
 mod common;
 
 use common::Life;
 use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use xenode_desk::{Desk, plan::Step};
-use xenode_float::{Act, field::Shape};
+use xenode_float::{Act, Input, entry::Key, field::Shape, stage::Piece};
 use xenode_glass::look::Mood;
 use xenode_mind::mind::State;
 use xenode_py::Str;
@@ -89,10 +90,30 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool) {
                 desk.hear(text(step, 1), true);
             }
         }
-        "type" => {
-            *reported = false;
-            desk.run(text(step, 1));
+        "type" => desk.run(text(step, 1)),
+        "field" => {
+            if !(desk.float.field.shape == Shape::Open && desk.float.field.focused) {
+                desk.type_something();
+            }
+            desk.float.field.entry.clear();
+            desk.input(Piece::Field, Input::Text(text(step, 1).into()));
+            press(desk, Key::Enter);
         }
+        "escape" => {
+            if desk.float.field.shape == Shape::Open {
+                press(desk, Key::Escape);
+            }
+        }
+        "elsewhere" => life.stage.0.borrow_mut().focus = None,
+        "esc" => {
+            if desk.tasks.job.is_none() {
+                desk.float.wipe(now);
+            }
+            if desk.tasks.confirmation.is_some() {
+                desk.act(Act::Refuse);
+            }
+        }
+        "shortcut" => desk.shortcut(step[1].as_u64().unwrap_or(0) as usize),
         "tell" => {
             *reported |= step[1]["ev"] == "result";
             desk.task_told(number, Told::Event(step[1].clone()));
@@ -113,10 +134,10 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool) {
                 .pop_front()
                 .expect("a question");
             let answer = if step[1].is_object() {
-                Err(xenode_cloud::Trouble::new(
-                    step[1]["error"].as_str().unwrap_or(""),
-                    "network",
-                ))
+                let known = ["network", "timeout", "overloaded", "rate_limit"];
+                let code = known.into_iter().find(|code| step[1]["code"] == *code);
+                let why = step[1]["error"].as_str().unwrap_or("");
+                Err(xenode_cloud::Trouble::new(why, code.unwrap_or("")))
             } else {
                 let used = json!({"input": 10, "output": 2});
                 Ok((
@@ -147,6 +168,7 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool) {
             "no" => desk.act(Act::Answer(false)),
             "stop" => desk.stop_task(),
             "emergency" => desk.emergency_stop(),
+            "pill" => desk.act(Act::Stopped),
             _ => desk.act(Act::Refuse),
         },
         "talks" => {
@@ -182,6 +204,27 @@ fn act(life: &mut Life, step: &Value, reported: &mut bool) {
         }
         other => panic!("nobody knows {other}"),
     }
+    // Windows tells the field whether it has the keyboard
+    let field = &life.desk.float.field;
+    let has = life.stage.0.borrow().focus == Some(Piece::Field) && field.shape == Shape::Open;
+    if has != field.focused {
+        life.desk.input(Piece::Field, Input::Focus(has));
+    }
+}
+
+/// What the floating pieces leave to the desk, at once and without letting any time go by.
+fn acts(desk: &mut Desk) {
+    while !desk.float.acts.is_empty() {
+        for act in std::mem::take(&mut desk.float.acts) {
+            desk.act(act);
+        }
+    }
+}
+
+fn press(desk: &mut Desk, key: Key) {
+    let (shift, ctrl) = (false, false);
+    desk.input(Piece::Field, Input::Key { key, shift, ctrl });
+    acts(desk);
 }
 
 fn state(desk: &Desk) -> Value {
@@ -270,19 +313,22 @@ fn plain(event: &Value) -> Value {
 
 #[test]
 fn a_conversation_goes_like_in_python() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
+    let files: Vec<PathBuf> = match std::env::var("XENODE_TALKS") {
+        Ok(file) => vec![file.into()],
+        Err(_) => std::fs::read_dir(folder)
+            .expect("the fixtures")
+            .map(|file| file.expect("a fixture").path())
+            .filter(|file| {
+                let name = file.file_name().unwrap_or_default();
+                name.to_string_lossy().starts_with("talks-")
+            })
+            .collect(),
+    };
     let mut all: Vec<Value> = vec![];
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migration/fixtures");
-    for file in std::fs::read_dir(folder).expect("the fixtures") {
-        let file = file.expect("a fixture").path();
-        let name = file
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        if name.starts_with("talks-") {
-            let text = std::fs::read_to_string(file).expect("talks");
-            all.extend(serde_json::from_str::<Vec<Value>>(&text).expect("talks"));
-        }
+    for file in files {
+        let text = std::fs::read_to_string(file).expect("talks");
+        all.extend(serde_json::from_str::<Vec<Value>>(&text).expect("talks"));
     }
     assert!(!all.is_empty());
     let only = std::env::var("XENODE_ONLY").unwrap_or_default();
@@ -343,7 +389,11 @@ fn a_conversation_goes_like_in_python() {
                     ));
                 }
             }
+            let nobody = then["state"]["question"].is_null() && then["state"]["confirms"].is_null();
             for (name, value) in then["state"].as_object().expect("a state") {
+                if name == "field" && value == "ask" && nobody {
+                    continue; // in Python the two buttons go within half a second
+                }
                 if now[name] != *value {
                     differ.push(format!("    {name}: Python {value}, Rust {}", now[name]));
                 }

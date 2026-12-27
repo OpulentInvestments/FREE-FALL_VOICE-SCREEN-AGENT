@@ -398,7 +398,7 @@ impl Desk {
             active: self.listener.active,
             asks: confirms || self.own.question.is_some(),
             confirmation: confirms,
-            open_question: self.pending.is_some(),
+            open_question: self.pending.is_some() || self.asked(),
             buddy: true,
             drawing: self.s.on_or("drawing", true),
         };

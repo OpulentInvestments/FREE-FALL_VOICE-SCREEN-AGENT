@@ -206,6 +206,7 @@ impl Desk {
         }
         let shown = match &value {
             Value::String(text) => text.head(40).to_owned(),
+            Value::Bool(on) => if *on { "True" } else { "False" }.to_owned(),
             other => other.to_string(),
         };
         self.write_log("SET", "", &format!("{key} = {shown}"));

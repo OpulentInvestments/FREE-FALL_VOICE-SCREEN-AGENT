@@ -156,7 +156,10 @@ pub fn called(text: &str) -> Option<String> {
         "i"
     )
     .search(text)?;
-    Some(text[name.end()..].bare().to_owned())
+    // “Freefall's mail” is about it, and calls nobody
+    let called = name[0].low().replace(' ', "");
+    let rest = || text[name.end()..].bare().to_owned();
+    called.strip(",.!? ").ends_with("freefall").then(rest)
 }
 
 /// Like `bare`, with the name left in: “close” and “close Freefall” are not the same.
@@ -233,7 +236,10 @@ impl Desk {
             State::Todo => "still to come",
             State::Waiting => "waiting for you",
         };
-        let steps = &self.plan.steps;
+        let steps = self.plan.steps.iter();
+        let steps: Vec<_> = steps
+            .filter(|one| !["say", "ask"].contains(&one.kind()))
+            .collect();
         let told: Vec<String> = steps[steps.len().saturating_sub(5)..]
             .iter()
             .map(|one| format!("{}: {}.", one.what.label(), how(one.state())))
@@ -393,6 +399,7 @@ mod tests {
             Some("open my mail".into())
         );
         assert_eq!(called("open my mail"), None);
+        assert_eq!(called("Freefall's mail"), None);
         let ada = Called::new("Ada");
         let wish = |text| wish(text, &ada);
         assert_eq!(wish("Please close Freefall."), Some(Wish::Close));

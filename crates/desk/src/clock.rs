@@ -104,9 +104,12 @@ impl Desk {
             match alarm.then {
                 Then::Once(then) => then(self),
                 Then::Always(then, seconds) => {
+                    // It keeps its beat, however late it was called. After the PC has slept nothing is made up for
+                    let next = alarm.at + seconds;
+                    let next = if next > now { next } else { now + seconds };
                     // Before it is done: so it can stop itself
                     self.clock
-                        .add(now + seconds, alarm.name, Then::Always(then, seconds));
+                        .add(next, alarm.name, Then::Always(then, seconds));
                     then(self);
                 }
             }
