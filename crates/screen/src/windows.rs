@@ -665,6 +665,10 @@ pub const DESKTOP: &[&str] = &[
 /// A window of the Explorer that somebody works in: a folder, or one of its dialogs, such as “Replace or skip files” or “Extract all”. Not the
 /// desktop or the taskbar.
 pub fn folder(w: Option<&Window>) -> bool {
+    is_folder(w, &|w| !bare_frame(w))
+}
+
+fn is_folder(w: Option<&Window>, has_title_bar: &dyn Fn(&Window) -> bool) -> bool {
     w.is_some_and(|w| {
         w.exe == "explorer.exe"
             && !DESKTOP.contains(&&*w.cls)
@@ -675,7 +679,7 @@ pub fn folder(w: Option<&Window>) -> bool {
                 "OperationStatusWindow",
             ]
             .contains(&&*w.cls)
-                || !w.title.is_empty() && !bare_frame(w))
+                || !w.title.is_empty() && has_title_bar(w))
     })
 }
 
@@ -811,4 +815,36 @@ pub fn answers(hwnd: isize) -> bool {
 pub fn hangs(hwnd: isize) -> bool {
     // SAFETY: a plain question.
     unsafe { IsHungAppWindow(handle(hwnd)) }.as_bool()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_window_of_the_explorer_with_a_title_bar_is_a_folder() {
+        let window = |cls: &str, title: &str, exe: &str| Window {
+            hwnd: 5,
+            cls: cls.into(),
+            title: title.into(),
+            exe: exe.into(),
+            ..Window::default()
+        };
+        let framed = |w: &Window| is_folder(Some(w), &|_| true);
+        let dialog = "Extract Archive";
+        assert!(framed(&window("NativeHWNDHost", dialog, "explorer.exe")));
+        assert!(framed(&window("CabinetWClass", "", "explorer.exe")));
+        for no in [
+            window("Progman", "Program Manager", "explorer.exe"),
+            window("Shell_TrayWnd", "", "explorer.exe"),
+            window("XamlExplorerHostIslandWindow", "Task View", "explorer.exe"),
+            window("NativeHWNDHost", "", "explorer.exe"),
+            window("NativeHWNDHost", dialog, "other.exe"),
+        ] {
+            assert!(!framed(&no), "{no:?}");
+        }
+        assert!(!is_folder(None, &|_| true));
+        let bare = window("SomethingWithoutAFrame", dialog, "explorer.exe");
+        assert!(!is_folder(Some(&bare), &|_| false));
+    }
 }

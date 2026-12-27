@@ -1157,3 +1157,17 @@ pub fn press_again(
     }
     Ok(outcome)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Windows itself would wait twenty seconds for an app that does not answer.
+    #[test]
+    fn nobody_waits_twenty_seconds_for_an_app() {
+        let engine = engine().expect("UI Automation is a part of Windows");
+        // SAFETY: plain calls for this thread.
+        let (one, all) = unsafe { (engine.ConnectionTimeout(), engine.TransactionTimeout()) };
+        assert!(one.expect("a number") <= 3000 && all.expect("a number") <= 3000);
+    }
+}

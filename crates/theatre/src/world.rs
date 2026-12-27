@@ -579,6 +579,12 @@ impl World for Theatre {
     // ---- what is in a window
 
     fn rows(&self, win: &Window, states: bool) -> Seen<Vec<Row>> {
+        if let Some(one) = self.stage().win_mut(win.hwnd)
+            && one.told.stumbles > 0
+        {
+            one.told.stumbles -= 1;
+            return Err(Unseen::new("no answer"));
+        }
         self.with(win, |_, one| {
             let mut rows = if one.browser() { bars(one) } else { vec![] };
             rows.extend(one.page.rows.iter().cloned());
@@ -637,6 +643,11 @@ impl World for Theatre {
 
     fn at(&self, win: &Window, x: i32, y: i32) -> Seen<Option<Row>> {
         self.with(win, |_, one| {
+            match &*one.told.vague {
+                "none" => return Ok(None),
+                "error" => return Err(Unseen::new("no answer")),
+                _ => {}
+            }
             let holds = |r: Rect| r[0] <= x && x < r[0] + r[2] && r[1] <= y && y < r[1] + r[3];
             let mut rows = if one.browser() { bars(one) } else { vec![] };
             rows.extend(one.page.rows.iter().cloned());

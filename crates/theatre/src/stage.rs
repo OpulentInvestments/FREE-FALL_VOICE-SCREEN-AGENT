@@ -58,6 +58,10 @@ pub struct WindowTold {
     pub inner: Option<Window>,
     /// The tabs of a browser. The page and the title of the one in front are those of the window.
     pub tabs: Vec<TabTold>,
+    /// So many times in a row it cannot be read, as when a menu is just closing.
+    pub stumbles: u32,
+    /// It does not tell what lies at a place: "none", or "error" when the question itself fails.
+    pub vague: String,
     /// It does not tell which website a tab shows.
     pub nameless: bool,
     /// Seconds in which the address line still shows the tab before.

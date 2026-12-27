@@ -61,6 +61,12 @@ fn a_site_that_is_open_comes_to_the_front_as_in_python() {
     same("tabs");
 }
 
+/// Frames, arrows and words of the AI around what is in the list, and windows that answer only the second time. See migration/plays/marks.py.
+#[test]
+fn marks_fit_to_what_is_in_the_list_as_in_python() {
+    same("marks");
+}
+
 #[test]
 fn whole_tasks_are_the_same_as_in_python() {
     same("eyes");
