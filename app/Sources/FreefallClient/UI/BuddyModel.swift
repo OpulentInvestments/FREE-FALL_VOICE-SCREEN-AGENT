@@ -115,6 +115,8 @@ public final class BuddyModel: ObservableObject {
         if let last = log.last, last.text == trimmed { return }
         log.append(LogEntry(text: trimmed, style: style, at: Self.now))
         if log.count > 40 { log.removeFirst(log.count - 40) }
+        let keep = log.suffix(7).map { ["t": $0.text, "s": $0.style == .say ? "say" : "tr"] }
+        UserDefaults.standard.set(keep, forKey: "conversationLogEntries")
     }
     @Published public var confirm: Confirm?
     @Published public var micLevel: Double = 0
@@ -143,6 +145,13 @@ public final class BuddyModel: ObservableObject {
     public init() {
         let p = Displays.pointer
         pose.tip = CGPoint(x: p.x + Theme.Buddy.restOffset.width, y: p.y + Theme.Buddy.restOffset.height)
+        // Keep the conversation across restarts: the screen must not go
+        // blank just because the app relaunched.
+        let saved = (UserDefaults.standard.array(forKey: "conversationLogEntries") as? [[String: String]] ?? [])
+        log = saved.compactMap { d in
+            guard let t = d["t"], !t.isEmpty else { return nil }
+            return LogEntry(text: t, style: d["s"] == "say" ? .say : .transcript, at: 0)
+        }
     }
 
     public static var now: Double { CACurrentMediaTime() }
