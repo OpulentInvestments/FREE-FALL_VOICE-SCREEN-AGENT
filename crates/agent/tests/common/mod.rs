@@ -1,0 +1,275 @@
+//! The other end of the line in a piece: the user who speaks, and the AI with answers that were written beforehand. The same as
+//! migration/plays/desk.py.
+
+use serde_json::{Map, Value, json};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+use xenode_agent::{Desk, Question, Secret, Silence, desk::Early};
+use xenode_hands::{Halt, Line, world::World};
+use xenode_py::Str;
+use xenode_theatre::{Theatre, play::written};
+
+/// A folder for the memory of these tests, and nothing of the user's.
+pub fn own_folder() -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("xenode-agent-{}", std::process::id()));
+    // SAFETY: it is set before anything else runs in this test.
+    unsafe { std::env::set_var("XENODE_HOME", &folder) };
+    folder
+}
+
+/// CRC-32, as in Python's zlib.
+pub fn crc(data: &[u8]) -> u32 {
+    let step = |mut n: u32| {
+        for _ in 0..8 {
+            n = if n & 1 == 1 {
+                0xEDB8_8320 ^ (n >> 1)
+            } else {
+                n >> 1
+            };
+        }
+        n
+    };
+    let table: Vec<u32> = (0..256).map(step).collect();
+    !data.iter().fold(!0, |crc: u32, byte| {
+        table[((crc ^ u32::from(*byte)) & 0xFF) as usize] ^ (crc >> 8)
+    })
+}
+
+#[derive(Default)]
+struct Said {
+    stopped: bool,
+    talking: bool,
+    speaking: bool,
+    words: Vec<String>,
+    secrets: Vec<Secret>,
+    heard: usize,
+    asked: usize,
+    answers: HashMap<String, Vec<String>>,
+    yes: Vec<bool>,
+    late: Option<(f64, String)>,
+}
+
+pub struct Pretend {
+    stage: Arc<Theatre>,
+    said: Arc<Mutex<Said>>,
+    thinks: f64,
+    pace: f64,
+    first: f64,
+}
+
+fn otherwise(kind: &str) -> &'static str {
+    match kind {
+        "see" => "stuck: nothing more",
+        "check" => "no: nothing of it is there",
+        "proof" => "ok",
+        "page" => "nothing",
+        "explain" => "It did not work.",
+        _ => "no",
+    }
+}
+
+fn hears(said: &mut Said, words: &str) {
+    let (what, _, text) = words.partition(" ");
+    match what {
+        "stop" => said.stopped = true,
+        "hold" | "speaks" => {
+            said.speaking = what == "speaks" || said.speaking && said.talking;
+            said.talking = true;
+        }
+        "go" => (said.talking, said.speaking) = (false, false),
+        "said" => {
+            said.words.push(text.into());
+            (said.talking, said.speaking) = (false, false);
+        }
+        "secret" => {
+            let (what, _, text) = text.partition(" ");
+            said.secrets.push(Secret {
+                what: what.into(),
+                text: text.into(),
+                blind: true,
+                ..Secret::default()
+            });
+            (said.talking, said.speaking) = (false, false);
+        }
+        _ => {}
+    }
+}
+
+impl Pretend {
+    pub fn new(stage: &Arc<Theatre>, args: &Value) -> Arc<Pretend> {
+        let lines =
+            |all: &Value| -> Vec<String> { serde_json::from_value(all.clone()).expect("answers") };
+        let answers = match &args["answers"] {
+            Value::Null => HashMap::new(),
+            Value::Object(all) => all.iter().map(|(k, v)| (k.clone(), lines(v))).collect(),
+            all => HashMap::from([("see".to_owned(), lines(all))]),
+        };
+        let yes = serde_json::from_value(args["yes"].clone()).unwrap_or_default();
+        let said = Arc::new(Mutex::new(Said {
+            answers,
+            yes,
+            ..Said::default()
+        }));
+        let ear = said.clone();
+        stage.listen(Box::new(move |words| {
+            hears(
+                &mut ear.lock().unwrap_or_else(PoisonError::into_inner),
+                words,
+            );
+        }));
+        let number = |name: &str, usual: f64| args[name].as_f64().unwrap_or(usual);
+        Arc::new(Pretend {
+            stage: stage.clone(),
+            said,
+            thinks: number("thinks", 0.8),
+            pace: number("pace", 0.0),
+            first: number("first", 0.3),
+        })
+    }
+
+    fn now(&self) -> MutexGuard<'_, Said> {
+        self.said.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Line for Pretend {
+    fn emit(&self, event: &str, more: Map<String, Value>) {
+        let more = written(Value::Object(more));
+        self.stage.write(json!(["emit", event, more]));
+    }
+
+    fn stopped(&self) -> bool {
+        self.now().stopped
+    }
+
+    fn permit(&self, what: &str, why: &str) -> bool {
+        self.stage.write(json!(["confirm", what, why]));
+        self.stage.sleep(1.0);
+        let mut now = self.now();
+        let yes = !now.yes.is_empty() && now.yes.remove(0);
+        yes && !now.stopped
+    }
+}
+
+impl Desk for Pretend {
+    fn talking(&self) -> bool {
+        self.now().talking
+    }
+
+    fn speaking(&self) -> bool {
+        self.now().speaking
+    }
+
+    fn hush(&self) {
+        self.now().talking = false;
+    }
+
+    fn has_words(&self) -> bool {
+        !self.now().words.is_empty()
+    }
+
+    fn has_secrets(&self) -> bool {
+        !self.now().secrets.is_empty()
+    }
+
+    fn wait(&self, seconds: f64) {
+        self.stage.sleep(seconds);
+    }
+
+    fn taken(&self) -> Vec<String> {
+        let mut now = self.now();
+        let words = std::mem::take(&mut now.words);
+        now.heard += words.len();
+        words
+    }
+
+    fn handed(&self) -> Vec<Secret> {
+        std::mem::take(&mut self.now().secrets)
+    }
+
+    fn heard(&self) -> usize {
+        self.now().heard
+    }
+
+    fn ask(&self, question: &Question, mut early: Option<Early>) -> Result<String, Silence> {
+        let count = {
+            let mut now = self.now();
+            now.asked += 1;
+            now.asked
+        };
+        let mut told =
+            json!({"use": question.kind, "effort": question.effort, "text": question.text});
+        if let Some(photo) = question.photo {
+            assert!(photo.jpeg.starts_with(&[0xFF, 0xD8]), "no JPEG");
+            told["picture"] = json!([photo.size.0, photo.size.1, crc(&photo.grey.dots)]);
+        }
+        if let Some(parts) = &question.parts {
+            told["parts"] = json!(parts);
+        }
+        self.stage.write(json!(["ask", told]));
+        self.stage.stage().told(&format!("ask {count}"), 0);
+        let reply = {
+            let mut now = self.now();
+            match now.answers.get_mut(question.kind) {
+                Some(left) if !left.is_empty() => left.remove(0),
+                _ => otherwise(question.kind).to_owned(),
+            }
+        };
+        let (began, mut shown) = (self.stage.now(), 0);
+        loop {
+            let gone = self.stage.now() - began;
+            if gone >= self.thinks {
+                break;
+            }
+            if self.stopped() {
+                return Err(Halt::Stopped.into());
+            }
+            if question.kind == "see" && (self.has_words() || self.has_secrets()) {
+                self.now().late = Some((began + self.thinks, reply));
+                return Err(Silence::Spoken("token".into()));
+            }
+            let size = if self.pace > 0.0 {
+                (((gone - self.first) * self.pace) as i64).clamp(0, reply.size() as i64) as usize
+            } else {
+                0
+            };
+            if size > shown
+                && let Some(early) = &mut early
+            {
+                shown = size;
+                early(reply.head(size as isize))?;
+            }
+            self.stage.sleep(0.05);
+        }
+        if self.stopped() {
+            return Err(Halt::Stopped.into());
+        }
+        if let Some(why) = reply.strip_prefix("error:") {
+            return Err(Halt::Unexpected {
+                why: why.trim().into(),
+                sign_in: false,
+            }
+            .into());
+        }
+        Ok(reply)
+    }
+
+    fn later(&self, _token: &str) -> String {
+        let until = self.stage.now() + 6.0;
+        let (there, reply) = self.now().late.take().expect("a question");
+        while self.stage.now() < there.min(until) {
+            if self.stopped() || self.has_words() {
+                return String::new();
+            }
+            self.stage.sleep(0.05);
+        }
+        if self.stage.now() >= there {
+            reply
+        } else {
+            String::new()
+        }
+    }
+}

@@ -47,6 +47,12 @@ def hands(p, now, focus=0, **more):
     return one
 
 
+def do_play(p, now, text):
+    from ffdrive import onpage
+
+    return onpage.play(onpage.wish(text), now.emit, now.stop, ui_pid=now.own, flight=p.flight(now))
+
+
 def do_step(p, now, kind, text, focus=0, **more):
     return hands(p, now, focus).run(kind, text, **more)
 
@@ -466,6 +472,9 @@ def all():
     yield "something else comes up", mail(rule("open explorer.exe", dict(later=[0.5, [dict(add=win(65, "Welcome", "setup.exe"))]])), apps=apps), "run", dict(text="open photos")
     yield "open a folder", mail(rule("open explorer.exe", dict(later=[0.4, [dict(add=folder)]]))), "run", dict(text="open file explorer")
 
+    # ---- a song or a film on the page
+    yield from music()
+
     # ---- which window
     claude = [win(n, title, "claude.exe", product="Claude", pid=700) for n, title in ((71, "Port the app - Claude"), (72, "Holiday plans in Spain - Claude"))]
     many = [
@@ -504,3 +513,97 @@ def all():
     ] + [["cats", "browser", False], ["gmail", "browser", False], ["", "browser", False]]
     yield "which window: resolve", stage, "which", dict(how="resolve", phrases=asked)
     yield "which window: resolve, with Claude in front", dict(stage, front=72), "which", dict(how="resolve", phrases=asked)
+
+
+VIDEO = "https://www.youtube.com/watch?v="
+
+
+def song(n, title, who, y=None, address=None, **more):
+    """A line of a list: the button that shows under the pointer, the name, and who sings it."""
+    y = 200 + 70 * n if y is None else y
+    return [
+        row(title, LINK, 200, y, 300, 30, value=address or f"https://music.youtube.com/watch?v=song{n}&list=PL7", **more),
+        row(f"Play {title}", BUTTON, 40, y - 5, 40, 40, **more),
+        row(who, LINK, 520, y, 160, 30, value=f"https://music.youtube.com/channel/{who.replace(' ', '')}", **more),
+    ]
+
+
+def playing(title, artist="", state="Playing", source="Edge"):
+    return dict(plays=[dict(source=source, state=state, title=title, artist=artist)])
+
+
+def music():
+    """Everything is invented, the songs as well."""
+    page = row("Evening songs - YouTube Music", DOC, 0, 100, 1000, 600, value="https://music.youtube.com/playlist?list=PL7")
+    songs = [*song(0, "Silver Lines", "The Band"), *song(1, "Parsley", "Ada Finch"), *song(2, "Blue Door", "Omar Vale")]
+    list_ = dict(list=dict(rows=[page, *songs]))
+    film = row("A long way home - YouTube", DOC, 0, 100, 1000, 600, value=VIDEO + "home1")
+    player = row("Play (k)", BUTTON, 100, 500, 60, 40)
+    watch = dict(watch=dict(rows=[film, player, row("Next", BUTTON, 180, 500, 60, 40)]))
+    cookies = [row("We use cookies and other data", TEXT, 200, 300, 500, 40), row("Reject all", BUTTON, 200, 380, 150, 40), row("Accept all", BUTTON, 400, 380, 150, 40), row("Manage cookies", LINK, 600, 380, 150, 40, value="https://x.example/")]
+
+    def on(page, *rules, title="Evening songs", url="https://music.youtube.com/playlist?list=PL7", **more):
+        pages = more.pop("pages", {**list_, **watch})
+        return piece([browser(21, (title, url, page))], pages=pages, rules=list(rules), **more)
+
+    def start(what, after=0.8):
+        return rule("click *", dict(later=[after, [what]]))
+
+    first = "Play number 1 on this page"
+    clip = "Play the video on this page"
+    yield "play the first song", on("list", rule("click Play Silver Lines", dict(later=[0.8, [playing("Silver Lines", "The Band")]]))), "play", dict(text=first)
+    yield "play the third song", on("list", rule("click Play Blue Door", dict(later=[0.8, [playing("Blue Door")]]))), "play", dict(text="Play number 3 on this page")
+    yield "play a song that is not there", on("list"), "play", dict(text="Play number 9 on this page")
+    yield "play this playlist", on("list", rule("click *", dict(later=[0.5, [playing("Parsley", "Ada Finch")]]))), "play", dict(text="Play this playlist")
+    yield "the song plays already", on("list", playing=playing("Silver Lines", "The Band")["plays"]), "play", dict(text=first)
+    yield "something else plays, and is paused first", on("list", start(playing("Silver Lines", "The Band")), playing=playing("Old Film", source="Player")["plays"]), "play", dict(text=first)
+    yield "it does not begin", on("list", rule("click *")), "play", dict(text=first)
+    yield "something else goes on", on("list", start(playing("Rain", "Nobody"))), "play", dict(text=first)
+    yield "it is loaded, but paused", on("list", rule("click Play Silver Lines", playing("Silver Lines", state="Paused"))), "play", dict(text=first)
+    yield "play the video", on("watch", start(playing("A long way home")), title="A long way home - YouTube", url=VIDEO + "home1"), "play", dict(text=clip)
+    yield "play the video, and nothing begins", on("watch", rule("click *"), title="A long way home - YouTube", url=VIDEO + "home1"), "play", dict(text=clip)
+    yield "play the video, and another title is told", on("watch", start(playing("home, the film")), title="A long way home - YouTube", url=VIDEO + "home1"), "play", dict(text=clip)
+    yield "no player and no video", on("none", pages=dict(none=dict(rows=[film, row("Hello", TEXT, 100, 200)]))), "play", dict(text=clip)
+    yield "nobody is in front", piece([win(12, "Notes", "notes.exe", minimised=True)], front=0), "play", dict(text=clip)
+    yield "a window that may not be used", piece([win(12, "Passwords", "keepass.exe")]), "play", dict(text=clip)
+    yield "stop while it plays", on("list", rule("click *"), later=[[3.0, [dict(voice="stop")]]]), "play", dict(text=first)
+    yield "stop before it is pressed", on("list", later=[[0.05, [dict(voice="stop")]]]), "play", dict(text=first)
+
+    # an advertisement comes first
+    ad = dict(ad=dict(rows=[film, row("Sponsored", TEXT, 100, 420), player]), adskip=dict(rows=[film, row("Ad 1 of 2", TEXT, 100, 420), row("Skip ad", BUTTON, 700, 480, 120, 40)]))
+    clips = {**list_, **ad, "clips": dict(rows=[row("Clips", DOC, 0, 100, 1000, 600, value="https://www.youtube.com/@band/videos"), row("Silver Lines", LINK, 100, 200, 300, 40, value=VIDEO + "s1"), row("Blue Door", LINK, 100, 300, 300, 40, value=VIDEO + "s2")])}
+    where = dict(title="Clips", url="https://www.youtube.com/@band/videos", pages=clips)
+    begins = [dict(page=[21, "ad"]), playing("Buy more shoes")]
+    ends = dict(later=[6.0, [dict(drop=[21, "Sponsored"]), playing("Silver Lines", "The Band")]])
+    yield "an advertisement first", on("clips", rule("click Silver Lines", *begins, ends), **where), "play", dict(text=first)
+    there = [dict(visit=VIDEO + "s1"), dict(page=[21, "ad"]), playing("Buy more shoes")]
+    yield "an advertisement on the page of the song", on("clips", rule("click Silver Lines", *there, ends), sites=[dict(url=VIDEO + "s1", title="Silver Lines - YouTube", page="ad")], **where), "play", dict(text=first)
+    yield "an advertisement that never ends", on("clips", rule("click Silver Lines", *begins), **where), "play", dict(text=first)
+    skip = [rule("click Silver Lines", dict(page=[21, "adskip"]), playing("Buy more shoes")), rule("click Skip ad", dict(page=[21, "watch"]), playing("Silver Lines", "The Band"))]
+    yield "an advertisement that can be skipped", on("clips", *skip, title="Clips", url="https://www.youtube.com/@band/videos", pages={**clips, **watch}), "play", dict(text=first)
+
+    # the page wants an account, or shows the song first
+    wall = dict(wall=dict(rows=[film, row("Sign up free to listen", TEXT, 200, 300, 400, 60), row("Sign up", BUTTON, 200, 400)]))
+    yield "the page wants an account", on("clips", rule("click Silver Lines", dict(page=[21, "wall"])), title="Clips", url="https://www.youtube.com/@band/videos", pages={**clips, **wall}), "play", dict(text=first)
+    inside = dict(inside=dict(rows=[row("Silver Lines - Songs", DOC, 0, 100, 1000, 600, value="https://songs.example/track/7"), row("Play Silver Lines", BUTTON, 300, 300, 200, 40)]))
+    yield "a link that opens the page of the song", on("clips", rule("click Silver Lines", dict(page=[21, "inside"])), rule("click Play Silver Lines", dict(later=[0.6, [playing("Silver Lines")]])), title="Clips", url="https://www.youtube.com/@band/videos", pages={**clips, **inside}), "play", dict(text=first)
+    yield "the page of the song does not play either", on("clips", rule("click Silver Lines", dict(page=[21, "inside"])), rule("click Play Silver Lines"), title="Clips", url="https://www.youtube.com/@band/videos", pages={**clips, **inside}), "play", dict(text=first)
+
+    # what lies over it
+    gone = [dict(drop=[21, one["title"]]) for one in cookies]
+    asks = dict(asks=dict(rows=[page, *cookies]))
+    comes = [dict(row=[21, one]) for one in songs]
+    yield "a question about cookies comes first", on("asks", rule("click Reject all", *gone, *comes), start(playing("Silver Lines")), pages=asks), "play", dict(text=first)
+    yield "a question about cookies that stays", on("asks", rule("click Reject all"), pages=asks), "play", dict(text=first)
+    over = dict(over=dict(rows=[page, *songs, row("We use cookies", TEXT, 55, 180, 20, 60), *[dict(one, rect=[one["rect"][0], one["rect"][1] + 200, *one["rect"][2:]]) for one in cookies]]))
+    yield "a question about cookies lies over the song", on("over", rule("click Reject all", *gone, dict(drop=[21, "We use cookies"])), start(playing("Silver Lines")), pages=over), "play", dict(text=first)
+    cover = dict(cover=dict(rows=[page, *songs, row("Try it for free for three months", CELL, 55, 180, 20, 60)]))
+    yield "something lies over the song", on("cover", pages=cover), "play", dict(text=first)
+    yield "something lies over the song, and goes away when it scrolls", on("cover", rule("scroll", dict(drop=[21, "Try it for free for three months"])), start(playing("Silver Lines")), pages=cover), "play", dict(text=first)
+    for at in (0.27, 0.31, 0.35, 0.39, 0.43):
+        yield f"the song moves, {at}", on("list", start(playing("Silver Lines")), later=[[at, [dict(shift=[21, "Play Silver Lines", 0, 140]), dict(shift=[21, "Silver Lines", 0, 140]), dict(shift=[21, "The Band", 0, 140])]]]), "play", dict(text=first)
+        yield f"the song is gone, {at}", on("list", later=[[at, [dict(drop=[21, "Play Silver Lines"]), dict(drop=[21, "Silver Lines"])]]]), "play", dict(text=first)
+        yield f"another window comes before it is pressed, {at}", on("list", later=[[at, [dict(add=win(33, "Update", "update.exe", rect=(100, 100, 900, 600)))]]]), "play", dict(text=first)
+    twins = dict(twins=dict(rows=[page, *song(0, "Silver Lines", "The Band"), *song(1, "Silver Lines", "Ada Finch"), *song(2, "Blue Door", "Omar Vale")]))
+    yield "two films", on("two", pages=dict(two=dict(rows=[row("Films", DOC, 0, 100, 1000, 600, value="https://www.youtube.com/@films/videos"), row("Short film", LINK, 100, 200, 300, 40, value=VIDEO + "f1"), row("Long film", LINK, 100, 300, 300, 40, value=VIDEO + "f2")])), title="Films", url="https://www.youtube.com/@films/videos"), "play", dict(text=clip)
+    yield "two songs with one name", on("twins", pages=twins), "play", dict(text="Play this song on this page")

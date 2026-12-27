@@ -5,6 +5,7 @@ use std::sync::Arc;
 use xenode_mind::{
     launcher::Apps,
     rows::{Rect, Row},
+    veil::Veil,
     window::{Area, Window},
 };
 pub use xenode_screen::browser::Tab;
@@ -191,6 +192,10 @@ pub trait World: Send + Sync {
 
     /// A part of the screen with everything private in black. `own`: the process whose windows are left out by Windows.
     fn shot(&self, part: Box4, own: u32, sign_in: bool) -> Seen<Shot>;
+    /// A part of the screen as it is, only to compare. It never leaves this PC, and is forgotten at once.
+    fn bare(&self, part: Box4) -> Seen<Picture>;
+    /// From now on, all that this knows is black in every `shot`.
+    fn veil(&self, _veil: &Veil) {}
     /// A small grey picture, only to compare.
     fn glance(&self, part: Box4) -> Option<Grey>;
 

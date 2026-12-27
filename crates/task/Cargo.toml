@@ -1,0 +1,27 @@
+[package]
+name = "xenode-task"
+description = "The process that does one task: it gets its orders from the desk over a line, and can be stopped or killed at any time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+xenode-agent = { path = "../agent" }
+xenode-hands = { path = "../hands" }
+xenode-home = { path = "../home" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+
+[target.'cfg(windows)'.dev-dependencies]
+xenode-theatre = { path = "../theatre" }
+
+[[test]]
+name = "process"
+harness = false

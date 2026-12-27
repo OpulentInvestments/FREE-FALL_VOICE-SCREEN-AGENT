@@ -2,7 +2,7 @@
 //! afterwards: whether the window is gone, which tab is in front, how far the page is. No picture leaves the PC, and no model is asked.
 
 use crate::{
-    Body, Halt, Outcome,
+    Body, Halt, Outcome, fault,
     input::{self, ALT, CTRL, LEFT, PAGE_DOWN, PAGE_UP, Pace, RIGHT, SHIFT},
     named::{self, Wish},
     windows::{Desktop, Meant, is_browser},
@@ -302,16 +302,16 @@ impl Runner {
         route: &dyn Fn(&Plan) -> crate::Done<Outcome>,
     ) -> Outcome {
         let began = self.body.now();
-        let out = self.chain(items, instead, route).unwrap_or_else(|trouble| {
-            if trouble == Trouble::Halt(Halt::Stopped) {
-                self.body.let_go();
-                return Outcome::new("stopped", "stopped by you");
-            }
-            match trouble {
-                Trouble::Halt(halt) => Outcome::broken(halt),
+        let out = fault::caught(|| self.chain(items, instead, route))
+            .unwrap_or_else(|place| Err(Trouble::Halt(Halt::Fault(place))))
+            .unwrap_or_else(|trouble| match trouble {
+                Trouble::Halt(Halt::Stopped) => {
+                    self.body.let_go();
+                    Outcome::new("stopped", "stopped by you")
+                }
+                Trouble::Halt(halt) => self.body.broken(halt),
                 other => Outcome::failed(other.told()),
-            }
-        });
+            });
         let took = ((self.body.now() - began) * 1000.0).round_ties_even() as i64;
         out.with("ms", took)
     }

@@ -1,7 +1,7 @@
 //! The moves themselves: the pointer, the buttons, the keys, and a window that comes to the front.
 
 use crate::{
-    Done, Halt, Line, Outcome,
+    Done, Halt, Line, Outcome, fault,
     input::{self, ALT, ESCAPE, Event, How, Pace, Which},
     said, unexpected,
     world::{Show, State, World},
@@ -57,7 +57,7 @@ impl Body {
 
     /// Nothing is done any more after a stop. Only keys and buttons are still let go then.
     pub fn send(&self, events: &[Event]) -> Done<bool> {
-        if self.line.stopped() && !events.iter().all(|one| one.lets_go()) {
+        if !events.iter().all(|one| one.lets_go()) && self.line.stopped() {
             return Err(Halt::Stopped);
         }
         Ok(self.world.send(events))
@@ -98,15 +98,23 @@ impl Body {
         self.glide(x as f64, y as f64, pace)
     }
 
-    fn button(&self, which: Which, up: bool) -> Done<bool> {
-        self.send(&[input::button(which, up)])
+    /// Press keys or a button, and keep them down until the result is dropped or told to go `up`.
+    pub fn hold(&self, down: &[Event]) -> Done<Held<'_>> {
+        let mut held = Held {
+            body: self,
+            up: down.iter().rev().filter_map(|one| one.up()).collect(),
+            broken: vec![],
+            taken: false,
+        };
+        held.taken = self.send(down)?;
+        Ok(held)
     }
 
     /// Press a button where the pointer is.
     pub fn tap_button(&self, which: Which) -> Done<bool> {
-        let down = self.button(which, false)?;
+        let held = self.hold(&[input::button(which, false)])?;
         self.sleep(0.04);
-        Ok(self.button(which, true)? && down)
+        Ok(held.up())
     }
 
     pub fn tap(&self, how: How) -> Done<()> {
@@ -126,12 +134,12 @@ impl Body {
 
     /// Do something with the left button down. It is let go whatever happens.
     fn holding<T>(&self, rest: f64, act: impl FnOnce() -> Done<T>) -> Done<T> {
-        self.button(Which::Left, false)?;
+        let held = self.hold(&[input::button(Which::Left, false)])?;
         let out = act();
         if rest > 0.0 {
             self.sleep(rest);
         }
-        self.button(Which::Left, true)?;
+        held.up();
         out
     }
 
@@ -277,10 +285,25 @@ impl Body {
         crate::windows::display_name(&*self.world, w)
     }
 
+    /// Do something, and outlive a fault in the code.
+    pub fn safely<T>(&self, act: impl FnOnce() -> Done<T>) -> Done<T> {
+        fault::caught(act).unwrap_or_else(|place| Err(Halt::Fault(place)))
+    }
+
+    /// Something was broken off: let go of everything, and tell what came of it.
+    pub fn broken(&self, halt: Halt) -> Outcome {
+        self.let_go();
+        if let Halt::Fault(why) = &halt {
+            self.emit("failure", [("failure", why.as_str().into())]);
+        }
+        Outcome::broken(halt)
+    }
+
     /// Carry out a step, and tell what came of it. Whatever happens, no key stays down.
     pub fn run(&self, step: impl FnOnce() -> Done<Outcome>) -> Outcome {
         let began = self.now();
-        let out = self.check().and_then(|()| {
+        let out = self.safely(|| {
+            self.check()?;
             if self.world.shut_out() {
                 return Ok(Outcome::failed("The desktop is protected."));
             }
@@ -288,12 +311,47 @@ impl Body {
             self.check()?;
             Ok(out)
         });
-        let out = out.unwrap_or_else(|halt| {
-            self.let_go();
-            Outcome::broken(halt)
-        });
+        let out = out.unwrap_or_else(|halt| self.broken(halt));
         let took = ((self.now() - began) * 1000.0).round_ties_even() as i64;
         out.with("ms", took)
+    }
+}
+
+/// Keys or a button that are down for a while. They are let go when this ends, whatever ends it: a stop, an error, or a fault in the code.
+pub struct Held<'a> {
+    body: &'a Body,
+    /// What lets them go.
+    up: Vec<Event>,
+    /// Goes out before that when it is broken off.
+    broken: Vec<Event>,
+    /// Windows took it when they were pressed.
+    taken: bool,
+}
+
+impl Held<'_> {
+    /// Press this first when it is broken off.
+    pub fn or(mut self, first: &[Event]) -> Self {
+        self.broken = first.to_vec();
+        self
+    }
+
+    /// Let go now. Nobody is asked before that. False when Windows did not take all of it.
+    pub fn up(mut self) -> bool {
+        let good = self.body.world.send(&self.up);
+        self.up.clear();
+        good && self.taken
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        if !self.up.is_empty() {
+            for events in [&self.broken, &self.up] {
+                if !events.is_empty() {
+                    self.body.world.send(events);
+                }
+            }
+        }
     }
 }
 

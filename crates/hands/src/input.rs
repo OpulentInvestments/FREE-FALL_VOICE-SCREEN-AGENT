@@ -50,6 +50,20 @@ impl Event {
                 | Event::Button { up: true, .. }
         )
     }
+
+    /// What lets it go again. None for what does not stay down.
+    pub fn up(self) -> Option<Event> {
+        match self {
+            Event::Key { code, far, .. } => Some(Event::Key {
+                code,
+                up: true,
+                far,
+            }),
+            Event::Letter { unit, .. } => Some(Event::Letter { unit, up: true }),
+            Event::Button { which, .. } => Some(Event::Button { which, up: true }),
+            Event::Move { .. } | Event::Wheel { .. } => None,
+        }
+    }
 }
 
 /// Keys of the block between the letters and the numbers, and those that are there twice: the arrows, home, end, insert, delete, the Windows

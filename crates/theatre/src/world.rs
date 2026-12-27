@@ -12,12 +12,13 @@ use std::{
     time::{Duration, Instant},
 };
 use xenode_hands::{
-    input::Event,
+    input::{Event, Which},
     world::{Guard, Playing, Shot, Show, State, Tab, World},
 };
 use xenode_mind::{
     launcher::Apps,
     rows::{BUTTON, CELL, COMBO, DOC, EDIT, Rect, Row, SPIN, TAB, role},
+    veil::Veil,
     window::{Area, Window},
 };
 use xenode_py::Str;
@@ -25,7 +26,7 @@ use xenode_screen::{
     Seen, Unseen,
     capture::meet,
     glance::SMALL,
-    picture::{Box4, Filter, Grey},
+    picture::{Box4, Filter, Grey, Picture},
     windows::{PROTECTED, SHELLS, asks_to_sign_in},
 };
 
@@ -39,7 +40,11 @@ pub struct Theatre {
     hears: Mutex<Option<Hears>>,
     apps: Mutex<Arc<Apps>>,
     permitted: Mutex<BTreeSet<String>>,
+    veil: Mutex<Veil>,
 }
+
+/// Seconds that a picture of the screen takes.
+const TAKES: f64 = 0.02;
 
 fn silent<T>() -> Seen<T> {
     Err(Unseen::new("no answer"))
@@ -135,6 +140,7 @@ impl Theatre {
             stage: Mutex::new(Stage::new(piece)),
             hears: Mutex::default(),
             permitted: Mutex::default(),
+            veil: Mutex::default(),
         }
     }
 
@@ -177,6 +183,36 @@ impl Theatre {
 
     fn some<T: Default>(&self, hwnd: isize, ask: impl FnOnce(&Win) -> T) -> T {
         self.stage().win(hwnd).map(ask).unwrap_or_default()
+    }
+
+    /// The picture without the time that it takes.
+    pub fn pictured(&self, part: Box4, own: u32, sign_in: bool) -> Seen<Shot> {
+        let stage = self.stage();
+        if stage.shut {
+            return Err(Unseen::new("Secure desktop"));
+        }
+        let mut picture = paint::seen(&stage, part);
+        let mut covered: Vec<Rect> = vec![];
+        let veil = self.veil.lock().unwrap_or_else(PoisonError::into_inner);
+        for win in stage.wins.iter().filter(|w| w.seen()) {
+            let [l, t, r, b] = win.told.rect;
+            if !meet(part, win.told.rect) || own != 0 && win.told.pid == own {
+                continue;
+            }
+            if asks_to_sign_in(&win.told.title) && !sign_in {
+                covered.push([l, t, r - l, b - t]);
+            } else {
+                let tells =
+                    |row: &&Row| row.sealed || veil.covers(&row.title) || veil.covers(row.value());
+                let secret = win.page.rows.iter().filter(tells);
+                covered.extend(secret.map(|row| row.rect));
+            }
+        }
+        let [l, t, ..] = part;
+        for [x, y, w, h] in &covered {
+            picture.fill([x - l - 4, y - t - 4, x - l + w + 4, y - t + h + 4], [0; 3]);
+        }
+        Ok(Shot { picture, covered })
     }
 
     pub fn shrunk(&self, part: Box4, wide: usize, high: usize) -> xenode_screen::picture::Picture {
@@ -459,7 +495,7 @@ impl World for Theatre {
     fn place(&self, hwnd: isize, x: i32, y: i32, size: Option<(i32, i32)>) -> bool {
         let mut stage = self.stage();
         stage.write(json!(["place", hwnd, x, y, size]));
-        let Some(win) = stage.win_mut(hwnd) else {
+        let Some(win) = stage.win_mut(hwnd).filter(|w| !w.told.stubborn) else {
             return false;
         };
         let [l, t, r, b] = win.told.rect;
@@ -818,29 +854,21 @@ impl World for Theatre {
     // ---- pictures
 
     fn shot(&self, part: Box4, own: u32, sign_in: bool) -> Seen<Shot> {
-        let stage = self.stage();
-        if stage.shut {
-            return Err(Unseen::new("Secure desktop"));
-        }
-        let mut picture = paint::seen(&stage, part);
-        let mut covered: Vec<Rect> = vec![];
-        for win in stage.wins.iter().filter(|w| w.seen()) {
-            let [l, t, r, b] = win.told.rect;
-            if !meet(part, win.told.rect) || own != 0 && win.told.pid == own {
-                continue;
-            }
-            if asks_to_sign_in(&win.told.title) && !sign_in {
-                covered.push([l, t, r - l, b - t]);
-            } else {
-                let secret = win.page.rows.iter().filter(|row| row.sealed);
-                covered.extend(secret.map(|row| row.rect));
-            }
-        }
-        let [l, t, ..] = part;
-        for [x, y, w, h] in &covered {
-            picture.fill([x - l - 4, y - t - 4, x - l + w + 4, y - t + h + 4], [0; 3]);
-        }
-        Ok(Shot { picture, covered })
+        self.stage().wait(TAKES);
+        self.pictured(part, own, sign_in)
+    }
+
+    fn bare(&self, part: Box4) -> Seen<Picture> {
+        // A monitor shows sixty pictures in a second, and Windows gives out each of them once
+        self.sleep(1.0 / 60.0);
+        Ok(paint::seen(&self.stage(), part))
+    }
+
+    fn veil(&self, veil: &Veil) {
+        self.veil
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone_from(veil);
     }
 
     fn glance(&self, part: Box4) -> Option<Grey> {
@@ -873,7 +901,17 @@ impl World for Theatre {
     }
 
     fn held(&self, code: u16) -> bool {
-        self.stage().held.contains(&code)
+        let stage = self.stage();
+        let button = match code {
+            0x01 => Some(Which::Left),
+            0x02 => Some(Which::Right),
+            0x04 => Some(Which::Middle),
+            _ => None,
+        };
+        match button {
+            Some(which) => stage.down.is_some_and(|(down, _)| down == which),
+            None => stage.held.contains(&code),
+        }
     }
 
     fn key_of(&self, letter: char, _hwnd: isize) -> Option<(u8, u8)> {

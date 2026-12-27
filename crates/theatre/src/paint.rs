@@ -58,7 +58,7 @@ impl Sheet {
         }
         for film in &win.page.films {
             let [x, y, w, h] = *film;
-            let step = (clock * 20.0) as i32;
+            let step = (clock * 100.0) as i32;
             self.fill(*film, [grey(step); 3]);
             self.fill([x + step.rem_euclid(w.max(1)), y, 9, h], [0; 3]);
         }

@@ -2,7 +2,11 @@
 //! reason that the Python app has.
 #![cfg(windows)]
 
-use xenode_mind::{rows::Rect, window::Window};
+use xenode_mind::{
+    rows::{EDIT, Rect, Row, TEXT},
+    veil::Veil,
+    window::Window,
+};
 use xenode_screen::{
     Seen, Unseen,
     capture::{Capture, Scene},
@@ -19,6 +23,8 @@ struct Invented {
     /// Each window, and where its passwords stand. None: it does not say.
     windows: Vec<(Window, Option<Vec<Rect>>)>,
     guards: Vec<&'static str>,
+    /// What the windows tell. None: nothing at all.
+    rows: Option<Vec<Row>>,
 }
 
 impl Scene for Invented {
@@ -46,6 +52,9 @@ impl Scene for Invented {
         let one = self.windows.iter().find(|one| one.0.hwnd == win.hwnd);
         one.and_then(|one| one.1.clone())
             .ok_or_else(|| Unseen::new("Secure field bounds unavailable"))
+    }
+    fn rows(&self, _: &Window) -> Seen<Vec<Row>> {
+        self.rows.clone().ok_or_else(|| Unseen::new("no answer"))
     }
 }
 
@@ -181,6 +190,42 @@ fn a_field_of_a_window_below_is_covered_as_well() {
         &taken(&scene, &mut Capture::new(0)),
         [240, 200, 300, 220]
     ));
+}
+
+#[test]
+fn a_password_that_was_said_is_black_also_where_everybody_can_read_it() {
+    let row = |title: &str, value: &str, kind, rect| Row {
+        title: title.into(),
+        value: Some(value.into()),
+        kind,
+        rect,
+        ..Row::default()
+    };
+    let mut scene = Invented {
+        windows: vec![(window(1, "Shop", "a.exe", LARGE), Some(vec![]))],
+        rows: Some(vec![
+            row("Name", "Mira", EDIT, [200, 150, 120, 30]),
+            row("Message", "marigold-77", EDIT, [200, 200, 120, 30]),
+            row(
+                "Your password is Marigold-77",
+                "",
+                TEXT,
+                [200, 300, 120, 30],
+            ),
+        ]),
+        ..Invented::default()
+    };
+    let mut camera = Capture::new(0);
+    assert_eq!(count(&taken(&scene, &mut camera)), 0);
+    let mut veil = Veil::default();
+    veil.hide("marigold-77");
+    camera.veil = veil;
+    let picture = taken(&scene, &mut camera);
+    assert!(black(&picture, [196, 196, 325, 235]) && black(&picture, [196, 296, 325, 335]));
+    assert_eq!(count(&picture), 2 * 129 * 39);
+    // A window that does not tell its texts now could show it
+    scene.rows = None;
+    assert_eq!(count(&taken(&scene, &mut camera)), 400 * 300);
 }
 
 #[test]

@@ -5,6 +5,7 @@
 
 pub mod browser_actions;
 pub mod called;
+pub mod consent;
 pub mod intent;
 pub mod launcher;
 pub mod likeness;
@@ -23,6 +24,7 @@ pub mod spoken;
 pub mod styles;
 pub mod tamil;
 pub mod tongues;
+pub mod veil;
 pub mod window;
 pub mod window_actions;
 pub mod withheld;

@@ -5,10 +5,12 @@
 #![cfg(windows)]
 
 pub mod body;
+pub mod fault;
 pub mod ground;
 pub mod input;
 pub mod launching;
 pub mod named;
+pub mod playing;
 pub mod pointer;
 pub mod real;
 pub mod runner;
@@ -21,7 +23,7 @@ pub mod watch;
 pub mod windows;
 pub mod world;
 
-pub use body::Body;
+pub use body::{Body, Held};
 
 use serde_json::{Map, Value};
 use xenode_screen::Unseen;

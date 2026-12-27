@@ -128,9 +128,15 @@ pub enum Effect {
     Shut(bool),
     /// Somebody holds a key down, or lets it go.
     Hold(u16, bool),
+    /// Somebody moves the mouse.
+    Pointer(i32, i32),
+    /// No window has the keyboard.
+    Nobody(bool),
+    /// From now on this is what plays.
+    Plays(Vec<Playing2>),
 }
 
-/// `when`: "click New event", "double …", "right …", "drag A > B", "press ctrl+s", "open notepad.exe", "close 11", "ask 3", "scroll", "hover …"
+/// `when`: "click New event", "click *" (whatever it is), "double …", "right …", "drag A > B", "press ctrl+s", "open notepad.exe", "close 11", "ask 3", "scroll", "hover …"
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Rule {
@@ -516,14 +522,27 @@ impl Stage {
                     self.held.remove(&code);
                 }
             }
+            Effect::Pointer(x, y) => self.cursor = (x, y),
+            Effect::Nobody(gone) => {
+                if gone {
+                    self.front = 0;
+                } else {
+                    self.fall_back();
+                }
+            }
+            Effect::Plays(all) => self.playing = all.iter().map(Playing2::real).collect(),
         }
     }
 
     /// Whether the piece says what happens then.
     pub fn told(&mut self, when: &str, hwnd: isize) -> bool {
         let found = self.piece.rules.iter().enumerate().position(|(n, rule)| {
-            rule.when.casefold() == when.casefold()
-                && (rule.at == 0 || rule.at == hwnd)
+            let (rule_, when) = (rule.when.casefold(), when.casefold());
+            let fits = match rule_.strip_suffix('*') {
+                Some(begin) => when.starts_with(begin),
+                None => when == rule_,
+            };
+            fits && (rule.at == 0 || rule.at == hwnd)
                 && (rule.times == 0 || self.used[n] < rule.times)
         });
         let Some(n) = found else { return false };

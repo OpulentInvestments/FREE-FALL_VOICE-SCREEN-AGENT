@@ -241,7 +241,8 @@ impl Body {
 
     /// The same, and what stops it is told as well.
     pub fn run_open(&self, app: &str) -> Done<Outcome> {
-        let tried = self.check().and_then(|()| {
+        let tried = self.safely(|| {
+            self.check()?;
             if self.world.shut_out() {
                 return Ok(Outcome::failed("The desktop is protected."));
             }
@@ -254,6 +255,10 @@ impl Body {
             Err(Halt::Stopped) => {
                 self.let_go();
                 Ok(Outcome::new("stopped", "stopped by you"))
+            }
+            Err(halt) => {
+                self.let_go();
+                Err(halt)
             }
             out => out,
         }

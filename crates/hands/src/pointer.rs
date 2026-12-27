@@ -192,7 +192,10 @@ impl Pointer<'_> {
         self.go(a)?;
         let win = self.reach(start)?;
         body.step("drag");
-        body.send(&[input::button(Which::Left, false)])?;
+        // When it is broken off, Escape comes first, or it would be dropped wherever the pointer is now
+        let held = body
+            .hold(&[input::button(Which::Left, false)])?
+            .or(&input::chord(&[input::ESCAPE]));
         let moved = (|| {
             body.sleep(0.12);
             let near = crate::body::nudge(a, b);
@@ -205,11 +208,11 @@ impl Pointer<'_> {
             body.check()?;
             Ok::<_, Halt>(good)
         })();
-        if moved != Ok(true) {
-            // Escape first, or it would be dropped wherever the pointer is now. After a stop nothing but this goes through
-            body.world.send(&input::chord(&[input::ESCAPE]));
+        if moved == Ok(true) {
+            held.up();
+        } else {
+            drop(held);
         }
-        body.send(&[input::button(Which::Left, true)])?;
         if !moved? {
             return unexpected("the pointer did not get there, so I dropped nothing");
         }

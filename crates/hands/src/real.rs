@@ -5,7 +5,11 @@ use crate::{
     sound, startmenu,
     world::{Guard, Playing, Shot, Show, State, Tab, World},
 };
-use std::{sync::Arc, thread, time::Duration, time::Instant};
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, WPARAM},
@@ -20,14 +24,15 @@ use windows::{
 use xenode_mind::{
     launcher::Apps,
     rows::{Rect, Row},
+    veil::Veil,
     window::{Area, Window},
 };
 use xenode_py::Str;
 use xenode_screen::{
     Seen, browser,
-    capture::Capture,
+    capture::{self, Capture},
     glance,
-    picture::{Box4, Grey},
+    picture::{Box4, Grey, Picture},
     roll, tree,
     windows::{self as wins, handle},
 };
@@ -106,6 +111,8 @@ pub struct Real {
     began: Instant,
     /// Only look: nothing is pressed, moved, opened or closed. For tries that must not disturb anybody.
     harmless: bool,
+    /// What is black in every picture.
+    hidden: Mutex<Veil>,
 }
 
 impl Real {
@@ -114,7 +121,12 @@ impl Real {
         Real {
             began: Instant::now(),
             harmless: std::env::var_os("XENODE_HARMLESS").is_some(),
+            hidden: Mutex::default(),
         }
+    }
+
+    fn hidden(&self) -> MutexGuard<'_, Veil> {
+        self.hidden.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -515,6 +527,7 @@ impl World for Real {
     fn shot(&self, part: Box4, own: u32, sign_in: bool) -> Seen<Shot> {
         let mut camera = Capture {
             sign_in,
+            veil: self.hidden().clone(),
             ..Capture::new(own)
         };
         let picture = camera.image(part)?;
@@ -522,6 +535,14 @@ impl World for Real {
             picture,
             covered: camera.covered,
         })
+    }
+
+    fn bare(&self, part: Box4) -> Seen<Picture> {
+        capture::bare(part)
+    }
+
+    fn veil(&self, veil: &Veil) {
+        self.hidden().clone_from(veil);
     }
 
     fn glance(&self, part: Box4) -> Option<Grey> {

@@ -9,8 +9,11 @@ tests play the same pieces on the same stage and have to do the same.
 import ctypes
 import importlib
 import json
+import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +21,7 @@ from types import SimpleNamespace
 ROOT, DLL, NAME = sys.argv[1:4]
 sys.path[:0] = [ROOT, str(Path(__file__).resolve().parent)]
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+paper = sys.stdout  # the task process of the Python app takes the usual one for itself
 
 door = ctypes.CDLL(str(Path(DLL).resolve()))
 door.theatre_ask.argtypes, door.theatre_ask.restype = [ctypes.c_char_p], ctypes.c_void_p
@@ -143,6 +147,8 @@ wu.user32 = SimpleNamespace(
     FindWindowW=Function(lambda kind, _: hwnd_of(stage("shell", kind))),
     FindWindowExW=Function(lambda hwnd, *_: hwnd_of(stage("inner", hwnd))),
     GetDesktopWindow=Function(lambda: 0),
+    WindowFromPoint=Function(lambda point: hwnd_of(stage("window_at", point.x, point.y))),
+    LockWorkStation=Function(lambda: stage("lock")),
     GetSystemMetrics=Function(lambda n: stage("room")[2 + n]),
 )
 
@@ -284,6 +290,7 @@ def scan(win, timeout=0):
 def image(self, region):
     if stage("shut_out"):
         raise OSError("Secure desktop")
+    stage("takes", 0.02)
     size = region[2] - region[0], region[3] - region[1]
     self.fields = [tuple(one) for one in stage("covered", region, self.ui_pid, self.sign_in)]
     return Image.frombuffer("RGB", size, dots(region, size, 2 if self.sign_in else 1, self.ui_pid), "raw", "BGRX", 0, 1).copy()
@@ -328,10 +335,47 @@ window_actions.Runner.select_tab, window_actions._uia_scroll = select_tab, scrol
 nowplaying.sessions, nowplaying.control = lambda: stage("playing"), lambda action, seconds=0: stage("player", action)
 steps.volume, steps.loud, steps.insert = lambda change: stage("volume", change), lambda: stage("loud"), insert
 
-from ffdrive import bench, eyes, ground, names  # noqa: E402
+from ffdrive import agent, bench, eyes, ground, habits, memory, names, reflex  # noqa: E402
 
 bench.load = lambda: None
 window_actions._grab = eyes.glance
+ctypes.windll.user32.LockWorkStation = lambda: stage("lock")
+habits.load, habits.save = lambda: [], lambda kept: None  # nothing is known by heart, and nothing is learned
+
+# With the setting “ask first” the live app breaks off here: `words` has two meanings there. This is what was meant
+last_words = eyes.Eyes.words
+eyes.Eyes.words = lambda self, *asked: agent.Agent.words(self, *asked) if asked else last_words(self)
+
+
+class Lens:
+    """The window as it is now. A monitor shows sixty pictures in a second, and Windows gives out each of them once."""
+
+    def __init__(self, rect):
+        self.rect, self.wide, self.high = rect, rect[2] - rect[0], rect[3] - rect[1]
+
+    def grab(self, keep=()):
+        import numpy as np
+
+        sleep(1 / 60)
+        return np.frombuffer(dots(self.rect, (self.wide, self.high), 0), np.uint8).reshape(self.high, self.wide, 4)
+
+    def close(self):
+        pass
+
+
+reflex.Screen, reflex.able = Lens, lambda: True
+
+# ---- the last picture for the model, before it is packed
+packed = Image.Image.save
+
+
+def save(self, target, format=None, **more):
+    if format == "JPEG":
+        voice.picture = self.copy()
+    return packed(self, target, format=format, **more)
+
+
+Image.Image.save = save
 
 
 class Now:
@@ -377,7 +421,10 @@ def begin(piece):
         if words == "stop":
             now.stopped = True
 
-    voice.heard = heard
+    voice.heard, voice.picture = heard, None
+    folder = Path(tempfile.gettempdir()) / "xenode-plays"
+    shutil.rmtree(folder, ignore_errors=True)
+    memory.FOLDER, memory.FILE, memory.WORDS = folder, folder / "memory.json", folder / "words.txt"
 
     def emit(ev, **more):
         if ev in ("phase", "operation"):
@@ -400,7 +447,42 @@ def flight(now):
     return shown
 
 
+class Reached:
+    """Which lines of some modules the pieces never reach: with PLAY_LINES="eyes agent" that is told at the end."""
+
+    def __init__(self, names):
+        self.files = {str(Path(ROOT) / f"ffdrive/{name}.py").replace("/", "\\").casefold(): name for name in names.split()}
+        self.seen = {name: set() for name in self.files.values()}
+        if self.files:
+            watch = sys.monitoring
+            watch.use_tool_id(watch.COVERAGE_ID, "plays")
+            watch.register_callback(watch.COVERAGE_ID, watch.events.LINE, self.line)
+            watch.set_events(watch.COVERAGE_ID, watch.events.LINE)
+
+    def named(self, code):
+        return self.files.get(str(Path(code.co_filename)).casefold())
+
+    def line(self, code, number):
+        if name := self.named(code):
+            self.seen[name].add(number)
+        return sys.monitoring.DISABLE
+
+    def told(self):
+        for path, name in self.files.items():
+            source = Path(path).read_text("utf-8")
+            all_, codes = set(), [compile(source, path, "exec")]
+            while codes:
+                code = codes.pop()
+                all_ |= {line for _, _, line in code.co_lines() if line}
+                codes += [one for one in code.co_consts if hasattr(one, "co_lines")]
+            left = sorted(all_ - self.seen[name])
+            print(f"## {name}: {len(all_) - len(left)} of {len(all_)} lines", file=sys.stderr)
+            for number in left:
+                print(f"{name}:{number}: {source.splitlines()[number - 1].strip()[:120]}", file=sys.stderr)
+
+
 if __name__ == "__main__":
+    reached = Reached(os.environ.get("PLAY_LINES", ""))
     plays = importlib.import_module("plays." + NAME)
     out = []
     for title, piece, act, args in plays.all():
@@ -416,4 +498,5 @@ if __name__ == "__main__":
             dict(title=title, piece=piece, act=act, args=args, log=stage("log"), result=written(result), problem=problem)
         )
         print(title, "->", json.dumps(written(result), ensure_ascii=False)[:150], problem or "", file=sys.stderr)
-    print("[\n" + ",\n".join(json.dumps(one, ensure_ascii=False) for one in out) + "\n]")
+    print("[\n" + ",\n".join(json.dumps(one, ensure_ascii=False) for one in out) + "\n]", file=paper)
+    reached.told()

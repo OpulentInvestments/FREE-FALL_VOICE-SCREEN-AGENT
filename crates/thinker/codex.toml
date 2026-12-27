@@ -1,0 +1,38 @@
+# Written at each start. What you change here is lost.
+model = "{bridge}"
+model_provider = "{bridge}"
+model_reasoning_effort = "none"
+model_context_window = 400000
+model_auto_compact_token_limit = 380000
+approval_policy = "never"
+sandbox_mode = "read-only"
+web_search = "disabled"
+check_for_update_on_startup = false
+project_doc_max_bytes = 0
+include_permissions_instructions = false
+include_environment_context = false
+include_apps_instructions = false
+
+[analytics]
+enabled = false
+
+[history]
+persistence = "none"
+
+[skills]
+include_instructions = false
+
+[skills.bundled]
+enabled = false
+
+[features]
+{off}
+
+[model_providers.{bridge}]
+name = "{bridge}"
+base_url = "http://127.0.0.1:9/v1"
+wire_api = "responses"
+env_key = "{word}"
+request_max_retries = 0
+stream_max_retries = 0
+stream_idle_timeout_ms = 120000

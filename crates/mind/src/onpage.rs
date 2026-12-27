@@ -674,6 +674,23 @@ fn spot(address: &str) -> Vec<String> {
     out
 }
 
+/// Whether the player holds what was pressed, also while it still shows an advertisement: the address of the page tells. `before` and `now`: that
+/// address before the press, and after it.
+pub fn loaded(one: &Piece, before: &str, now: &str) -> bool {
+    if one.title.is_empty() {
+        return true; // it is the player of this very page
+    }
+    let list = |address: &str| {
+        let query = query_of(&Url::split(address).unwrap_or_default());
+        asked(&query, "list").cloned()
+    };
+    let leads = !one.address.is_empty();
+    let wanted = list(if leads { &one.address } else { before });
+    now != before
+        && (leads && spot(now) == spot(&one.address)
+            || (many(&one.kind) || !leads) && wanted.is_some() && list(now) == wanted)
+}
+
 /// (name, who, kind) as the name of a link or a button tells it.
 pub fn told(text: &str) -> (String, String, String) {
     let text = AGE.sub("", text).squash();
@@ -737,7 +754,8 @@ struct One {
     piece: Piece,
 }
 
-fn many(kind: &str) -> bool {
+/// A list of many, and no single one.
+pub fn many(kind: &str) -> bool {
     MANY.contains(&kind)
 }
 
@@ -1065,7 +1083,7 @@ fn heard(said: &[String], name: &[String]) -> bool {
 }
 
 /// How well a name fits, from 0 to 4. From 3 on it is clear without any pointing.
-fn level(said: &str, title: &str, here: bool) -> f64 {
+pub fn level(said: &str, title: &str, here: bool) -> f64 {
     let want = plain(said);
     let mut best: f64 = 0.0;
     if want.is_empty() {
@@ -1177,7 +1195,7 @@ fn of<'a>(found: &[&'a Piece], kind: &str) -> Vec<&'a Piece> {
 }
 
 /// The list that is the page itself: the title of the page names it, or it alone has a button and no address to go to.
-fn own<'a>(found: &'a [Piece], page: &str) -> Option<&'a Piece> {
+pub fn own<'a>(found: &'a [Piece], page: &str) -> Option<&'a Piece> {
     let heads: Vec<Vec<String>> = if page.is_empty() {
         vec![]
     } else {

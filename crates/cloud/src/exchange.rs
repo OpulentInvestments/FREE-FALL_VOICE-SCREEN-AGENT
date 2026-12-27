@@ -341,6 +341,16 @@ impl Kept {
         self.opening.load(Ordering::SeqCst) > 0
     }
 
+    /// It has a line for texts beside the normal one.
+    pub fn has_words(&self) -> bool {
+        self.words
+    }
+
+    /// Nobody waits for an answer on it. One that is just being opened, or looked at, is free as well.
+    pub fn is_free(&self) -> bool {
+        !self.taken.load(Ordering::SeqCst) && (self.is_opening() || self.lines.try_lock().is_ok())
+    }
+
     /// Whether a question could go at once.
     pub fn is_open(&self) -> bool {
         self.lines

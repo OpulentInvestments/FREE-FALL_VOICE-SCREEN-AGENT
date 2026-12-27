@@ -115,6 +115,9 @@ pub struct Row {
     /// It lies in a small window that floats over the one in front.
     #[serde(skip_serializing_if = "no")]
     pub small: bool,
+    /// That window.
+    #[serde(skip)]
+    pub holder: isize,
     /// So many rows are not in the list.
     #[serde(skip_serializing_if = "none")]
     pub left: usize,

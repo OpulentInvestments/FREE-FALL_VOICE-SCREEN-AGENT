@@ -1,0 +1,22 @@
+[package]
+name = "xenode-agent"
+description = "Looks at the screen, asks the AI, and does what the user has said"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+xenode-cloud = { path = "../cloud" }
+xenode-hands = { path = "../hands" }
+xenode-lines = { path = "../lines" }
+xenode-memory = { path = "../memory" }
+xenode-mind = { path = "../mind" }
+xenode-py = { path = "../py" }
+xenode-screen = { path = "../screen" }
+
+[dev-dependencies]
+xenode-theatre = { path = "../theatre" }

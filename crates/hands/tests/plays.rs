@@ -9,6 +9,7 @@ use xenode_hands::{
     ground::{self, Aim},
     input::{How, Pace},
     named::{self, Wish},
+    playing,
     pointer::{Place, Pointer},
     runner::Runner,
     steps::{Hands, Note},
@@ -17,7 +18,7 @@ use xenode_hands::{
     windows::Desktop,
 };
 use xenode_mind::{
-    router,
+    onpage, router,
     window_actions::{Item, continuation, plan},
 };
 use xenode_theatre::play::{self, Play, told};
@@ -60,6 +61,11 @@ fn run(body: &Body, args: &Value) -> Done<Value> {
     };
     let mut runner = Runner::new(body, number(args, "focus"));
     Ok(told(runner.run(&chain, &instead, &route)))
+}
+
+fn play_it(body: &Body, args: &Value) -> Done<Value> {
+    let wish = onpage::wish(text(args, "text")).expect("something to play");
+    Ok(playing::play(body, &wish, &HashSet::new())?.map_or(Value::Null, told))
 }
 
 fn step(body: &Body, args: &Value) -> Done<Value> {
@@ -271,6 +277,7 @@ fn the_hands_do_what_the_python_app_does() {
         let done = match &*play.act {
             "click" => click(&body, args),
             "run" => run(&body, args),
+            "play" => play_it(&body, args),
             "step" => step(&body, args),
             "put" => put(&body, args),
             "point" => point(&body, args),

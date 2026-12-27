@@ -88,6 +88,11 @@ fn asked(name: &str, a: &Value) -> Value {
             stage.stage().wait(a[0].as_f64().unwrap_or(0.0));
             Value::Null
         }
+        "takes" => {
+            // The user is heard only when Python waits the next time
+            stage.stage().wait(a[0].as_f64().unwrap_or(0.0));
+            Value::Null
+        }
         "log" => json!(stage.log()),
         "write" => {
             stage.write(a[0].clone());
@@ -245,7 +250,7 @@ fn asked(name: &str, a: &Value) -> Value {
         }
         "address" => json!(stage.address(&window(&a[0]), a[1].as_bool().unwrap_or(false))),
         "covered" => told(
-            stage.shot(rect(0), number(1) as u32, a[2].as_bool().unwrap_or(false)),
+            stage.pictured(rect(0), number(1) as u32, a[2].as_bool().unwrap_or(false)),
             |one| json!(one.covered),
         ),
         "room" => json!(stage.room()),
@@ -327,7 +332,7 @@ pub unsafe extern "C" fn theatre_dots(
             return Some(stage.shrunk(part, wide as usize, high as usize));
         }
         stage
-            .shot(part, own as u32, kind == 2)
+            .pictured(part, own as u32, kind == 2)
             .ok()
             .map(|one| one.picture)
     });

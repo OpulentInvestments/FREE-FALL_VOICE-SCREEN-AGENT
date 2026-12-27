@@ -8,7 +8,11 @@ use crate::{
     windows::{self as wins, height, width},
 };
 use windows::Win32::Graphics::Gdi::*;
-use xenode_mind::{rows::Rect, window::Window};
+use xenode_mind::{
+    rows::{Rect, Row},
+    veil::Veil,
+    window::Window,
+};
 
 /// A copy of a part of the screen, in another size when that is wanted. `quick`: Windows leaves dots out instead of mixing them.
 fn copied(part: Box4, (to_wide, to_high): (i32, i32), quick: bool) -> Seen<Vec<u8>> {
@@ -146,6 +150,8 @@ pub struct Capture {
     pub own: u32,
     /// A page for signing in may be in it. Its password fields are black as everywhere.
     pub sign_in: bool,
+    /// What the user has read out for a field. It is black as well, also where everybody can read it.
+    pub veil: Veil,
     pub covered: Vec<Rect>,
 }
 
@@ -160,6 +166,8 @@ pub trait Scene {
     fn guarded(&self, win: &Window) -> bool;
     /// Where its password fields are.
     fn masks(&self, win: &Window) -> Seen<Vec<Rect>>;
+    /// Everything that it tells.
+    fn rows(&self, win: &Window) -> Seen<Vec<Row>>;
 }
 
 /// The screen of this PC.
@@ -191,6 +199,10 @@ impl Scene for Real {
 
     fn masks(&self, win: &Window) -> Seen<Vec<Rect>> {
         tree::masks(win)
+    }
+
+    fn rows(&self, win: &Window) -> Seen<Vec<Row>> {
+        tree::on_screen(win, true)
     }
 }
 
@@ -237,7 +249,7 @@ impl Capture {
                 fields.extend(visible_parts(one.rect, &over));
                 continue;
             }
-            match scene.masks(&one) {
+            match self.private(scene, &one) {
                 Ok(some) => {
                     fields.extend(some);
                     // Our own windows are mostly clear, and what lies under them is in the picture
@@ -250,6 +262,17 @@ impl Capture {
             }
         }
         fields
+    }
+
+    /// The password fields of a window, and all that shows what was read out for one.
+    fn private(&self, scene: &dyn Scene, win: &Window) -> Seen<Vec<Rect>> {
+        let mut fields = scene.masks(win)?;
+        if !self.veil.is_empty() {
+            let tells = |row: &Row| self.veil.covers(&row.title) || self.veil.covers(row.value());
+            let rows = scene.rows(win)?;
+            fields.extend(rows.iter().filter(|row| tells(row)).map(|row| row.rect));
+        }
+        Ok(fields)
     }
 
     /// Nothing there was black in the last picture.
