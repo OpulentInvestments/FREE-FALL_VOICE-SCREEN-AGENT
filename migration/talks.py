@@ -114,7 +114,7 @@ from PySide6.QtGui import QFocusEvent, QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: E402
 
 app = QApplication([])
-from ffdesk import account, caption, codex, common, continuous, desk, dictation, field, journal, overlay, own, plan, private, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
+from ffdesk import account, caption, codex, common, continuous, desk, dictation, field, journal, overlay, own, plan, private, reach, runtime, settings, setup, signin, spoken, status  # noqa: E402, F401
 from ffdesk import theme as themes  # noqa: E402
 from ffdrive import called, dictate, indic_ear, launcher, media, memory, names, nowplaying, steps, switching, uia, vault, winutil  # noqa: E402
 import talking  # noqa: E402
@@ -136,6 +136,52 @@ switching.clear = switching.away = lambda *a: None
 now = NS(events=[], playing=[], rows=[], volume=40, spoken="", window=None, elevated=False, locks=False, talk={}, order=None, words=[], told=[], editor=None)
 winutil.foreground = winutil.info = lambda *a: now.window
 winutil.is_elevated = lambda pid: now.elevated
+
+
+# ---- windows with something in them, for conversations with `desk`
+
+
+def windows():
+    return (now.talk.get("desk") or {}).get("windows")
+
+
+def real_window(one):
+    return one and winutil.Window(one["hwnd"], one["title"], one["cls"], one["pid"], one["exe"], tuple(one["rect"]))
+
+
+def known(hwnd):
+    return next((one for one in windows() if one["hwnd"] == hwnd), None)
+
+
+def at(x, y):
+    return real_window(next((one for one in windows() if one["rect"][0] <= x < one["rect"][2] and one["rect"][1] <= y < one["rect"][3]), None))
+
+
+def in_talk(place, name, invented):
+    """This function of the app asks the invented windows when a conversation has some."""
+    real = getattr(place, name)
+    setattr(place, name, lambda *args, **more: real(*args, **more) if windows() is None else invented(*args, **more))
+
+
+for name, invented in dict(
+    foreground=lambda: real_window(known(now.front)), info=lambda hwnd=0: real_window(known(hwnd)), window_at=at, virtual_screen=lambda: (0, 0, 1920, 1080), cursor=lambda: (960, 540),
+    popups=lambda win: [real_window(one) for one in windows() if one.get("owner") == win.hwnd and one["pid"] == win.pid], is_elevated=lambda pid: any(one["pid"] == pid and one.get("elevated") for one in windows()),
+    window_rect=lambda hwnd: tuple(known(hwnd)["rect"]) if known(hwnd) else None,
+).items():  # fmt: skip
+    in_talk(winutil, name, invented)
+in_talk(uia, "on_screen", lambda win: [dict(row, rect=tuple(row["rect"])) for row in known(win.hwnd)["rows"]])
+in_talk(reach, "monitors", lambda: [((0, 0, 1920, 1080), 1.0, app.primaryScreen())])
+in_talk(reach, "taskbar", lambda: real_window(next((one for one in windows() if one["cls"] == "Shell_TrayWnd"), None)))
+in_talk(reach, "on_view", lambda hwnd: known(hwnd) is not None)
+reach.time = NS(monotonic=time.monotonic, sleep=lambda seconds: None)
+
+
+def reached(r):
+    """What lies over the screen, and what it is for."""
+    boards = [dict(area=list(b.area), field=list(b.field) if b.field else None, small=bool(b.field and b.small), mark=list(b.mark) if b.mark else None, tags=[[tag.text, list(tag.rect)] for tag in b.tags]) for b in r.boards]
+    return dict(on=r.on, boards=boards, held=list(r.held), looks=r.looking)
+
+
 real32 = runtime.user32
 runtime.user32 = NS(
     IsWindow=lambda h: 1, IsIconic=lambda h: 0, GetForegroundWindow=lambda: 42, SetForegroundWindow=lambda h: 1, GetWindowThreadProcessId=lambda *a: 1, RegisterHotKey=lambda *a: 1,
@@ -143,13 +189,16 @@ runtime.user32 = NS(
 )  # fmt: skip
 desk.user32 = runtime.user32
 runtime.record_lost_result = lambda *a, **k: None
-plan.front_window = lambda own: now.window
+real_front = plan.front_window
+plan.front_window = lambda own: now.window if windows() is None else next((real_window(one) for one in windows() if not one.get("popup")), None)
 plan.zone, plan.country = lambda: "Z", lambda: "IN"
 plan.reading.able = lambda: True
 real_strftime = time.strftime
 plan.time = NS(monotonic=time.monotonic, sleep=lambda s: None, strftime=lambda form, *a: "Time: Friday 25 December 2026, 10:00" if form.startswith("Time:") else real_strftime(form, *a), localtime=time.localtime)
-names.usable = lambda *a: True
-names.visible = lambda win: now.rows
+real_usable = names.usable
+names.usable = lambda *args, **more: (lambda *a: True)(*args, **more) if windows() is None else real_usable(*args, **more)
+real_visible = names.visible
+names.visible = lambda win: now.rows if windows() is None else real_visible(win)
 nowplaying.sessions = lambda: now.playing
 
 
@@ -571,6 +620,10 @@ def kept(d):
 def begin(talk):
     clock.now, clock.timers, clock.count = 1000.0, [], 0
     remember(talk.get("memory"))
+    now.talk, now.front = talk, (talk.get("desk") or {}).get("front", 42)
+    if "desk" in talk:
+        talk = dict(talk, desk=json.loads(json.dumps(talk["desk"])))  # a window may move, and the notes tell how it was
+        now.talk = talk
     called.use("Ada")
     front = dict(title="Notes", cls="Notes", exe=talk.get("exe", "notes.exe"), elevated=False) | talk.get("front", {})
     now.window = winutil.Window(42, front["title"], front["cls"], 420, front["exe"], (0, 0, 1000, 700))
@@ -728,7 +781,7 @@ def do(d, step):
             d.cancel_confirm()
     elif what == "shortcut":
         d.on_hotkey(args[0])
-    elif what in ("tell", "end") and not isinstance(d.task, Host) and now.talk.get("guard"):
+    elif what in ("tell", "end") and not isinstance(d.task, Host) and (now.talk.get("guard") or "desk" in now.talk):
         pass  # no task process was started
     elif what == "tell":
         host = d.task
@@ -770,6 +823,12 @@ def do(d, step):
         v.asleep = args[0]
     elif what == "heed":
         p.heed(*args)
+    elif what == "rect":
+        known(args[0])["rect"] = args[1]
+    elif what == "front":
+        now.front = args[0]
+    elif what == "gone":
+        windows().remove(known(args[0]))
     elif what == "set":
         d.s[args[0]] = args[1]
         d.mode_changed()
@@ -850,6 +909,8 @@ def more(talk, d):
         out["set"] = {name: d.s.get(name) for name in talk["watch"]}
     if "speaks" in talk:
         out["said"] = now.said
+    if "desk" in talk:
+        out["reach"] = reached(d.reach)
     if "logins" in talk:
         p, folder = d.private, private.DOCUMENTS
         out["secret"] = [p.on, p.talk, p.hidden, p.prompt, p.about_to()]

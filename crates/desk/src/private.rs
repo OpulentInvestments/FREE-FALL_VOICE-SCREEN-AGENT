@@ -43,7 +43,7 @@ const SPELLS: f64 = 10.0;
 const MAIL: f64 = 600.0;
 /// These work in a window.
 const WORKING: [&str; 4] = ["login", "code", "make", "change"];
-const VIEW: &str = "I only answer questions now. Say “drive mode” first.";
+pub(crate) const VIEW: &str = "I only answer questions now. Say “drive mode” first.";
 
 type Hears = Box<dyn FnOnce(&mut Desk, &str) + Send>;
 

@@ -54,7 +54,27 @@ fn begin(talk: &Value) -> Life {
     for (name, value) in talk["front"].as_object().into_iter().flatten() {
         front[name] = value.clone();
     }
-    let piece = json!({"windows": [front], "pages": {"all": {"rows": rows}}, "playing": playing});
+    let mut piece =
+        json!({"windows": [front], "pages": {"all": {"rows": rows}}, "playing": playing});
+    if let Some(windows) = talk["desk"]["windows"].as_array() {
+        // Windows with something in them, each with a page of its own
+        piece["pages"] = json!({});
+        let mut all = windows.clone();
+        for one in &mut all {
+            let page = one["hwnd"].to_string();
+            piece["pages"][&page] = json!({"rows": one["rows"]});
+            one["page"] = page.into();
+            one.as_object_mut().expect("a window").remove("rows");
+        }
+        piece["windows"] = all.into();
+        piece["front"] = match talk["desk"]["front"].as_i64() {
+            Some(front) => front.into(),
+            None if windows.is_empty() => 0.into(),
+            None => 42.into(),
+        };
+        piece["screen"] = json!([0, 0, 1920, 1080]);
+        piece["cursor"] = json!([960, 540]);
+    }
     let hears = talk["ear"] == true;
     let mut life = Life::with(settings(talk), 1920, 1080, 1.0, |world| {
         (world.hears, world.model) = (hears, talk["model"] == true);
@@ -181,6 +201,39 @@ fn kept(life: &Life) -> Value {
     serde_json::from_str(&xenode_secrets::written(&all)).expect("logins")
 }
 
+/// What the windows do. False: it is something else.
+fn desk(life: &mut Life, step: &Value) -> bool {
+    let world = life.world.0.borrow();
+    let mut stage = world.screen.stage();
+    let hwnd = step[1].as_i64().unwrap_or(0) as isize;
+    match text(step, 0) {
+        "rect" => {
+            if let Some(win) = stage.win_mut(hwnd) {
+                win.told.rect = serde_json::from_value(step[2].clone()).expect("a place");
+            }
+        }
+        "front" => stage.front = hwnd,
+        "gone" => stage.wins.retain(|win| win.told.hwnd != hwnd),
+        _ => return false,
+    }
+    true
+}
+
+/// What lies over the screen, and what it is for.
+fn reached(desk: &Desk) -> Value {
+    let boards = desk.float.boards().iter().map(|board| {
+        let tags: Vec<Value> = board
+            .tags
+            .iter()
+            .map(|tag| json!([tag.text, tag.rect]))
+            .collect();
+        json!({
+            "area": board.area, "field": board.field, "small": board.field.is_some() && board.small, "mark": board.mark, "tags": tags,
+        })
+    });
+    json!({"on": desk.reach_on(), "boards": boards.collect::<Vec<_>>(), "held": desk.reach.held, "looks": desk.reach.looking})
+}
+
 /// What the ear and the microphone do. False: it is something else.
 fn ear(life: &mut Life, step: &Value) -> bool {
     let number = life.world.0.borrow().ear;
@@ -258,7 +311,7 @@ fn text(step: &Value, n: usize) -> &str {
 
 /// `told`: what the task process of the Python app has told in a step in which it was to work.
 fn act(life: &mut Life, step: &Value, reported: &mut bool, told: &Value) {
-    if life.world.0.borrow().hears && ear(life, step) || page(life, step) {
+    if life.world.0.borrow().hears && ear(life, step) || desk(life, step) || page(life, step) {
         return;
     }
     let now = life.desk.now;
@@ -500,6 +553,9 @@ fn more(life: &Life, now: &mut Value, then: &Value) {
         .map(|one| one.0)
     {
         now["set"][name] = life.desk.s.get(name).clone();
+    }
+    if then["reach"].is_object() {
+        now["reach"] = reached(&life.desk);
     }
     if then["secret"].is_array() {
         let p = &life.desk.private;

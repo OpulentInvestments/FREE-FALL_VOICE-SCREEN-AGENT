@@ -20,7 +20,7 @@ pub fn encode(name: &str) -> Option<String> {
 }
 
 fn part(text: &str) -> Option<String> {
-    let whole = |text: String| (0 < text.len() && text.len() < 64).then_some(text);
+    let whole = |text: String| (!text.is_empty() && text.len() < 64).then_some(text);
     if text.is_ascii() {
         return whole(text.to_owned());
     }

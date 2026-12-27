@@ -1590,6 +1590,10 @@ impl Desk {
 
     /// Hand an ordinary request to the task process.
     fn launch(&mut self, id: u64, said: &str) {
+        if self.mode() != "drive" {
+            // A task that was paused, and then the mode was changed. Python asks the AI about it and says that it could not start it
+            return self.fail_step(id, crate::private::VIEW, true);
+        }
         let Some(step) = self.plan.step(id) else {
             return;
         };
