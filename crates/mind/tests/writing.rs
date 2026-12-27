@@ -34,7 +34,18 @@ fn the_same_as_python() {
         "dictate.key",
         "dictate.find",
         "dictate._ends",
+        "dictate.tested",
     ]);
+    all.check("dictate.tested", |c| {
+        // The examples of the Python tests
+        let names = ["Meier".to_owned()];
+        json!(writing::written(
+            c.text(1),
+            c.text(0),
+            &names,
+            c.args()[2] == true
+        ))
+    });
     all.check("dictate.written", |c| {
         let before = c.arg(1, "before").as_str().unwrap_or("");
         let (names, typed) = (names(c.arg(2, "names")), c.arg(3, "typed") == true);

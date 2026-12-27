@@ -22,8 +22,8 @@ def field(p):
     return [text if len(text) < 2000 else [len(text), text[-40:]], before if before is None else len(before), now["chosen"][:2000], now["after"], now["lines"], now["name"]]
 
 
-def do_hands(p, now, steps, names=(), focus=0):
-    """Several steps, one after the other. `mark`: the step is about the phrase that was written last."""
+def wire(p, names):
+    """The eyes of dictate.py look at the stage. `names`: the user's own words."""
     from ffdrive import dictate
 
     def place(win, size=400, whole=False):
@@ -33,6 +33,12 @@ def do_hands(p, now, steps, names=(), focus=0):
     dictate.place = place
     dictate.choose = lambda win, first, last: p.stage("choose_words", win, first, last)
     dictate.own_words = lambda: list(names)
+    return dictate
+
+
+def do_hands(p, now, steps, names=(), focus=0):
+    """Several steps, one after the other. `mark`: the step is about the phrase that was written last."""
+    dictate = wire(p, names)
     newest, stops = [], p.voice.heard
 
     def heard(words):
@@ -95,6 +101,19 @@ def write(*text, **more):
 
 def edit(act, *words, **more):
     return "edit", dict(act=act, **dict(zip("ab", words)), **more)
+
+
+def tested():
+    """What the tests of the Python app write, and into what."""
+    import sys
+    from pathlib import Path
+
+    from ffdrive import dictate
+
+    sys.path.insert(0, str(Path(dictate.__file__).resolve().parents[1] / "tests/benchmark"))
+    import test_dictation
+
+    return [(before, heard, how) for how, all_ in (("heard", test_dictation.WRITTEN), ("typed", test_dictation.TYPED)) for before, heard, _ in all_]
 
 
 def said(*told, pace=0.3, first=0.05):
@@ -196,6 +215,9 @@ def all():
     yield one("a field with little room", word("Hello", most=12), write("my friend and neighbour"))
     yield one("a field with almost enough room", word("Hello", most=26), write("my friend and neighbour"))
     yield one("the app corrects a word", word("", fixes=[["teh ", "the "], ["hte ", "the "]]), write("I saw teh cat and hte dog in the garden"))
+    for words in ("teh cat", "teh old cat", "teh", "I saw teh cat", "I saw teh cat and teh dog", "come to teh garden with all of us today", "a teh b teh c teh d"):
+        yield one(f"the app corrects behind something: {words}", word("Hello.", fixes=[["teh", "the"]]), write(words), edit("scratch", mark=True))
+        yield one(f"the app corrects a lot behind something: {words}", word("Hello.", fixes=[["teh", "them"]]), write(words), edit("scratch", mark=True))
     yield one("the app corrects very much", word("", fixes=[["a", "zzzz"]]), write("banana and ananas"))
     yield one("other quotation marks", word("", fixes=[['"', "”"], ["'", "’"]]), write("open quote it's fine close quote he said"), edit("select", "it's fine"))
     yield one("a list goes on by itself", word("- tea", fixes=[["\n", "\n- "]]), write("new line milk"), write("new line bread"))
@@ -271,6 +293,9 @@ def all():
         yield one(f"a field that takes away whole letters: {name}", word("", whole=True, later=said(*told)), LIVE, edit("scratch", mark=True))
         yield one(f"typed while they are said: {name}", web("", lines=False, later=said(*told)), ("dictate", dict(text=[], live=True, how="typed", look=True)))
         yield one(f"the app corrects while they are said: {name}", word("", fixes=[["cat", "Cat"], ["tomorrow", "Tomorrow"], ["a", "A"]], later=said(*told)), LIVE)
+    for n, (before, heard, how) in enumerate(tested()):
+        parts = heard.split()
+        yield one(f"word by word {n}", word(before, later=said(*(" ".join(parts[:k]) for k in range(1, len(parts) + 1)), heard, pace=0.1)), ("dictate", dict(text=[], live=True, how=how)), names=["Meier"])
     yield one("an ear that falls silent", word("", later=said("good morning to.", "good morning to all of.", "x")[:2]), LIVE)
     yield one("an ear that says nothing at all", word("Hello"), LIVE)
     yield one("stop while they are said", word("Hello", later=[*said("my dear friend and.|", "my dear friend and you"), [0.2, [dict(voice="stop")]]]), LIVE)

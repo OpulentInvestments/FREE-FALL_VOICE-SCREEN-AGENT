@@ -97,6 +97,17 @@ pub fn open(piece: &Piece, words: Vec<String>) -> (Arc<Theatre>, Body) {
 
 /// The same on this stage, and the switch that the user has for a stop.
 pub fn on(stage: Theatre, own: u32, words: Vec<String>) -> (Arc<Theatre>, Body, Arc<AtomicBool>) {
+    let (stage, line, over) = line(stage, words);
+    let body = Body {
+        world: stage.clone(),
+        line: Arc::new(line),
+        own,
+    };
+    (stage, body, over)
+}
+
+/// The line to the desk on this stage. `words`: what the user says to a step while it runs.
+pub fn line(stage: Theatre, words: Vec<String>) -> (Arc<Theatre>, Told, Arc<AtomicBool>) {
     let stage = Arc::new(stage);
     let over = Arc::new(AtomicBool::new(false));
     let stops = over.clone();
@@ -115,12 +126,7 @@ pub fn on(stage: Theatre, own: u32, words: Vec<String>) -> (Arc<Theatre>, Body, 
         words: words.into(),
         message,
     };
-    let body = Body {
-        world: stage.clone(),
-        line: Arc::new(line),
-        own,
-    };
-    (stage, body, over)
+    (stage, line, over)
 }
 
 /// What a step gives, as it is written down.

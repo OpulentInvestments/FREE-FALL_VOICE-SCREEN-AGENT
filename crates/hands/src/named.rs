@@ -187,7 +187,7 @@ pub fn click(body: &Body, wish: &Wish) -> Done<Option<Outcome>> {
     let label = label.strip(" ,;:").head(60).to_owned();
     let (before, picture) = (sign(&win, &entries, &label), grey(world, screen)?);
     let still = |now: &Window| {
-        visible(world, now, &[]).is_ok_and(|rows| {
+        visible(world, now, wish.more).is_ok_and(|rows| {
             now.hwnd == win.hwnd
                 && rows.iter().any(|one| {
                     one.title == row.title && one.kind == row.kind && near(one.rect, row.rect)

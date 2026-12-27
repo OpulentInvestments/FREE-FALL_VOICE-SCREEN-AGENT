@@ -31,6 +31,10 @@ def more(notes):
 
     import test_dictation
 
+    for how, table in ((False, test_dictation.WRITTEN), (True, test_dictation.TYPED)):
+        for before, heard, want in table:
+            assert dictate.written(heard, before, names=("Meier",), typed=how) == want
+            notes.add("dictate.tested", [before, heard, how], want)
     dice = random.Random(17)
     before = [one for one in BEFORE.strip("\n").split("|")] + [one.replace("\\n", "\n").replace("\\t", "\t") for one in BEFORE.strip("\n").split("|")]
     before = list(dict.fromkeys([*before, *(one[0] for one in test_dictation.WRITTEN)]))

@@ -8,10 +8,11 @@ use xenode_hands::{
     dictate, input,
     world::{Caret, World},
 };
+use xenode_mind::writing::written;
 use xenode_py::Str;
 use xenode_theatre::{
     Theatre,
-    play::{self, told},
+    play::{self, Play, told},
 };
 
 /// What stands in the field with the cursor, and where the cursor is.
@@ -42,36 +43,86 @@ fn field(stage: &Theatre) -> Value {
     ])
 }
 
+/// Python finds the page of a program as “my document”, and then does not click into it: right before the click it looks for it among the usual
+/// controls, and a page is none of them. Here the click is made.
+const MEANT: &str = "a document";
+
 #[test]
 fn the_same_as_python() {
     play::all("dictate", |play| {
-        let (stage, body) = play::open(&play.piece, vec![]);
-        let names: Vec<String> =
-            serde_json::from_value(play.args["names"].clone()).unwrap_or_default();
-        let focus = play.args["focus"].as_i64().unwrap_or(0) as isize;
-        let (mut out, mut mark) = (vec![], json!({}));
-        for step in play.args["steps"].as_array().expect("steps") {
-            let (kind, mut order) = (step[0].as_str().expect("a kind"), step[1].clone());
-            let all = order.as_object_mut().expect("an order");
-            if let Some(wait) = all.remove("wait") {
-                body.world.sleep(wait.as_f64().expect("seconds"));
-            }
-            if kind == "press" {
-                let codes: Vec<u16> = serde_json::from_value(order["codes"].clone()).expect("keys");
-                stage.send(&input::shortcut(&codes));
-                continue;
-            }
-            if all.remove("mark") == Some(json!(true)) {
-                all.extend(mark.as_object().expect("a mark").clone());
-            }
-            let result = dictate::run(&body, focus, names.clone(), kind, &order);
-            if let Some(sum) = result.more.get("sum") {
-                mark = json!({"n": result.more["n"], "sum": sum});
-            }
-            out.push(json!([told(result), field(&stage)]));
+        let (log, result) = act(play);
+        if play.title == MEANT {
+            assert_eq!(result[0][0]["status"], "done");
+            assert_eq!(result[0][1][0], "Tea and milk");
+            assert_eq!(play.result[0][0]["reason"], "no_field");
+            return (play.log.clone(), play.result.clone());
         }
-        (stage.log(), Value::Array(out))
+        (log, result)
     });
+}
+
+fn act(play: &Play) -> (Vec<Value>, Value) {
+    let (stage, body) = play::open(&play.piece, vec![]);
+    let names: Vec<String> = serde_json::from_value(play.args["names"].clone()).unwrap_or_default();
+    let focus = play.args["focus"].as_i64().unwrap_or(0) as isize;
+    let (mut out, mut mark) = (vec![], json!({}));
+    for step in play.args["steps"].as_array().expect("steps") {
+        let (kind, mut order) = (step[0].as_str().expect("a kind"), step[1].clone());
+        let all = order.as_object_mut().expect("an order");
+        if let Some(wait) = all.remove("wait") {
+            body.world.sleep(wait.as_f64().expect("seconds"));
+        }
+        if kind == "press" {
+            let codes: Vec<u16> = serde_json::from_value(order["codes"].clone()).expect("keys");
+            stage.send(&input::shortcut(&codes));
+            continue;
+        }
+        if all.remove("mark") == Some(json!(true)) {
+            all.extend(mark.as_object().expect("a mark").clone());
+        }
+        let result = dictate::run(&body, focus, names.clone(), kind, &order);
+        if let Some(sum) = result.more.get("sum") {
+            mark = json!({"n": result.more["n"], "sum": sum});
+        }
+        out.push(json!([told(result), field(&stage)]));
+    }
+    (stage.log(), Value::Array(out))
+}
+
+/// Said word by word, in the end the same stands there as if it had been written at once.
+#[test]
+fn the_end_is_the_same_as_written_at_once() {
+    let mut many = 0;
+    for play in play::load("dictate") {
+        if !play.title.starts_with("word by word ") {
+            continue;
+        }
+        let order = &play.args["steps"][0][1];
+        let last = play.piece.later.iter().max_by(|a, b| a.0.total_cmp(&b.0));
+        let words = serde_json::to_value(&last.expect("words").1[0]).expect("JSON");
+        let words = words["voice"]
+            .as_str()
+            .and_then(|one| one.strip_prefix("words "));
+        let words: Value = serde_json::from_str(words.expect("words")).expect("JSON");
+        assert_eq!(words["final"], true);
+        let before = play.piece.pages["home"].rows[0].value().to_owned();
+        let names = ["Meier".to_owned()];
+        let want = written(
+            words["text"].as_str().expect("words"),
+            &before,
+            &names,
+            order["how"] == "typed",
+        );
+        let (_, result) = act(&play);
+        assert_eq!(
+            result[0][1][0],
+            json!(format!("{before}{want}")),
+            "{}",
+            play.title
+        );
+        many += 1;
+    }
+    assert!(many >= 66, "{many}");
 }
 
 #[test]
