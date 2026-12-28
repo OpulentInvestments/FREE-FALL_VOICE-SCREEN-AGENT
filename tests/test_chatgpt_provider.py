@@ -1283,6 +1283,300 @@ def test_stopping_mid_turn_interrupts_codex():
     assert any(m.get("method") == "turn/interrupt" for m in t.sent)
 
 
+def test_stopping_during_turn_start_interrupts_when_late_turn_id_arrives():
+    """Issue #3259: cancelling while turn/start is in flight must not block
+    cancellation, and must send a single turn/interrupt once the late turn_id
+    arrives."""
+    loop_errors: list[dict] = []
+
+    async def go():
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+        t = MemoryTransport()
+        turn_start_seen = asyncio.Event()
+        release_turn_start = asyncio.Event()
+        interrupt_seen = asyncio.Event()
+
+        async def peer_loop():
+            while True:
+                msg = await t.to_codex.get()
+                m, rid = msg.get("method"), msg.get("id")
+                if m == "initialize":
+                    await t.from_codex.put({"id": rid, "result": {}})
+                elif m == "account/read":
+                    await t.from_codex.put({"id": rid, "result": {"account": {"type": "chatgpt", "planType": "plus"}}})
+                elif m == "mcpServerStatus/list":
+                    await t.from_codex.put({"id": rid, "result": {"data": [], "nextCursor": None}})
+                elif m == "thread/start":
+                    await t.from_codex.put({"id": rid, "result": {"thread": {"id": "T"}}})
+                elif m == "turn/start":
+                    turn_start_seen.set()
+                    await release_turn_start.wait()
+                    await t.from_codex.put(
+                        {"id": rid, "result": {"turn": {"id": "U-late", "status": "inProgress", "items": []}}}
+                    )
+                elif m == "turn/interrupt":
+                    interrupt_seen.set()
+                    await t.from_codex.put({"id": rid, "result": {}})
+
+        peer = asyncio.create_task(peer_loop())
+        p = chatgpt.ChatGPTProvider("", argv=["codex", "app-server"], transport_factory=lambda argv, cwd: t)
+        try:
+
+            async def consume():
+                async for _ in p.stream(MSGS, images=[FRAME]):
+                    pass
+
+            task = asyncio.create_task(consume())
+            await asyncio.wait_for(turn_start_seen.wait(), timeout=2)
+            # Cancel while turn/start is still waiting: must not block on release_turn_start.
+            assert task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=0.5)
+            assert not any(m.get("method") == "turn/interrupt" for m in t.sent)
+
+            # Now the late turn/start reply arrives: must send exactly one turn/interrupt.
+            release_turn_start.set()
+            await asyncio.wait_for(interrupt_seen.wait(), timeout=2)
+            await asyncio.sleep(0.05)
+        finally:
+            peer.cancel()
+            await asyncio.gather(peer, return_exceptions=True)
+            await chatgpt.close_all()
+        return t
+
+    t = asyncio.run(go())
+    interrupts = [m for m in t.sent if m.get("method") == "turn/interrupt"]
+    assert len(interrupts) == 1
+    assert interrupts[0]["params"] == {"threadId": "T", "turnId": "U-late"}
+    assert loop_errors == []
+
+
+def test_stopping_during_turn_start_same_tick_as_reply_interrupts_once():
+    """Issue #3259: if cancel lands in the same loop tick as the turn/start
+    reply, stream() still cancels without blocking and sends one turn/interrupt."""
+    loop_errors: list[dict] = []
+
+    async def go():
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+        t = MemoryTransport()
+        turn_start_rid: list[int] = []
+        turn_start_seen = asyncio.Event()
+        interrupt_seen = asyncio.Event()
+
+        async def peer_loop():
+            while True:
+                msg = await t.to_codex.get()
+                m, rid = msg.get("method"), msg.get("id")
+                if m == "initialize":
+                    await t.from_codex.put({"id": rid, "result": {}})
+                elif m == "account/read":
+                    await t.from_codex.put({"id": rid, "result": {"account": {"type": "chatgpt", "planType": "plus"}}})
+                elif m == "mcpServerStatus/list":
+                    await t.from_codex.put({"id": rid, "result": {"data": [], "nextCursor": None}})
+                elif m == "thread/start":
+                    await t.from_codex.put({"id": rid, "result": {"thread": {"id": "T"}}})
+                elif m == "turn/start":
+                    turn_start_rid.append(rid)
+                    turn_start_seen.set()
+                elif m == "turn/interrupt":
+                    interrupt_seen.set()
+                    await t.from_codex.put({"id": rid, "result": {}})
+
+        peer = asyncio.create_task(peer_loop())
+        p = chatgpt.ChatGPTProvider("", argv=["codex", "app-server"], transport_factory=lambda argv, cwd: t)
+        try:
+
+            async def consume():
+                async for _ in p.stream(MSGS, images=[FRAME]):
+                    pass
+
+            task = asyncio.create_task(consume())
+            await asyncio.wait_for(turn_start_seen.wait(), timeout=2)
+            client = next(iter(chatgpt._CLIENTS.values()))
+            rid = turn_start_rid[0]
+            # Resolve turn/start future directly and cancel in the same loop tick.
+            client._pending.pop(rid).set_result(
+                {"id": rid, "result": {"turn": {"id": "U-same-tick", "status": "inProgress", "items": []}}}
+            )
+            assert task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=0.5)
+            await asyncio.wait_for(interrupt_seen.wait(), timeout=2)
+            await asyncio.sleep(0.05)
+        finally:
+            peer.cancel()
+            await asyncio.gather(peer, return_exceptions=True)
+            await chatgpt.close_all()
+        return t
+
+    t = asyncio.run(go())
+    interrupts = [m for m in t.sent if m.get("method") == "turn/interrupt"]
+    assert len(interrupts) == 1
+    assert interrupts[0]["params"] == {"threadId": "T", "turnId": "U-same-tick"}
+    assert loop_errors == []
+
+
+def test_stopping_during_turn_start_same_tick_wire_reply_before_cancel_interrupts_once():
+    """Issue #3259 Order 2: wire reply queued via from_codex.put_nowait() wakes
+    _read_loop before task.cancel() in the same tick; _read_loop runs first,
+    sees the cancelled future, and must still dispatch one turn/interrupt with
+    no leaked _late entry or loop errors."""
+    loop_errors: list[dict] = []
+
+    async def go():
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+        t = MemoryTransport()
+        turn_start_rid: list[int] = []
+        turn_start_seen = asyncio.Event()
+        interrupt_seen = asyncio.Event()
+
+        async def peer_loop():
+            while True:
+                msg = await t.to_codex.get()
+                m, rid = msg.get("method"), msg.get("id")
+                if m == "initialize":
+                    await t.from_codex.put({"id": rid, "result": {}})
+                elif m == "account/read":
+                    await t.from_codex.put({"id": rid, "result": {"account": {"type": "chatgpt", "planType": "plus"}}})
+                elif m == "mcpServerStatus/list":
+                    await t.from_codex.put({"id": rid, "result": {"data": [], "nextCursor": None}})
+                elif m == "thread/start":
+                    await t.from_codex.put({"id": rid, "result": {"thread": {"id": "T"}}})
+                elif m == "turn/start":
+                    turn_start_rid.append(rid)
+                    turn_start_seen.set()
+                elif m == "turn/interrupt":
+                    interrupt_seen.set()
+                    await t.from_codex.put({"id": rid, "result": {}})
+
+        peer = asyncio.create_task(peer_loop())
+        p = chatgpt.ChatGPTProvider("", argv=["codex", "app-server"], transport_factory=lambda argv, cwd: t)
+        try:
+
+            async def consume():
+                async for _ in p.stream(MSGS, images=[FRAME]):
+                    pass
+
+            task = asyncio.create_task(consume())
+            await asyncio.wait_for(turn_start_seen.wait(), timeout=2)
+            client = next(iter(chatgpt._CLIENTS.values()))
+            rid = turn_start_rid[0]
+            # Order 2 on the real wire path: queue reply first (scheduling _read_loop),
+            # then cancel task in the same tick so _read_loop runs before task.__step.
+            t.from_codex.put_nowait(
+                {"id": rid, "result": {"turn": {"id": "U-wire-order2", "status": "inProgress", "items": []}}}
+            )
+            assert task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=0.5)
+            await asyncio.wait_for(interrupt_seen.wait(), timeout=2)
+            await asyncio.sleep(0.05)
+            assert rid not in client._late
+        finally:
+            peer.cancel()
+            await asyncio.gather(peer, return_exceptions=True)
+            await chatgpt.close_all()
+        return t
+
+    t = asyncio.run(go())
+    interrupts = [m for m in t.sent if m.get("method") == "turn/interrupt"]
+    assert len(interrupts) == 1
+    assert interrupts[0]["params"] == {"threadId": "T", "turnId": "U-wire-order2"}
+    assert loop_errors == []
+
+
+def test_normal_completion_does_not_send_turn_interrupt():
+    """Normal turn/start -> turn/completed must never emit turn/interrupt."""
+    loop_errors: list[dict] = []
+
+    async def go():
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+        t = MemoryTransport()
+
+        async def turn(transport):
+            await transport.from_codex.put(
+                {
+                    "id": 7,
+                    **note("item/tool/call", callId="c", tool="freefall_commands", arguments={"lines": ['done "ok"']}),
+                }
+            )
+            await transport.from_codex.put(note("turn/completed", turn={"id": "U", "status": "completed"}))
+
+        peer = asyncio.create_task(fake_codex(t, turn))
+        p = chatgpt.ChatGPTProvider("", argv=["codex", "app-server"], transport_factory=lambda argv, cwd: t)
+        try:
+            chunks = [c async for c in p.stream(MSGS, images=[FRAME])]
+            await asyncio.sleep(0.05)
+        finally:
+            peer.cancel()
+            await asyncio.gather(peer, return_exceptions=True)
+            await chatgpt.close_all()
+        return chunks, t
+
+    chunks, t = asyncio.run(go())
+    assert chunks == ['done "ok"\n']
+    assert not any(m.get("method") == "turn/interrupt" for m in t.sent)
+    assert loop_errors == []
+
+
+def test_stopping_during_turn_start_does_not_interrupt_when_client_closed():
+    """If the client closes before the late turn/start reply arrives, no
+    turn/interrupt is sent and no pending task warning is emitted."""
+    loop_errors: list[dict] = []
+
+    async def go():
+        asyncio.get_running_loop().set_exception_handler(lambda _loop, ctx: loop_errors.append(ctx))
+        t = MemoryTransport()
+        turn_start_seen = asyncio.Event()
+        turn_start_rid: list[int] = []
+
+        async def peer_loop():
+            while True:
+                msg = await t.to_codex.get()
+                m, rid = msg.get("method"), msg.get("id")
+                if m == "initialize":
+                    await t.from_codex.put({"id": rid, "result": {}})
+                elif m == "account/read":
+                    await t.from_codex.put({"id": rid, "result": {"account": {"type": "chatgpt", "planType": "plus"}}})
+                elif m == "mcpServerStatus/list":
+                    await t.from_codex.put({"id": rid, "result": {"data": [], "nextCursor": None}})
+                elif m == "thread/start":
+                    await t.from_codex.put({"id": rid, "result": {"thread": {"id": "T"}}})
+                elif m == "turn/start":
+                    turn_start_rid.append(rid)
+                    turn_start_seen.set()
+
+        peer = asyncio.create_task(peer_loop())
+        p = chatgpt.ChatGPTProvider("", argv=["codex", "app-server"], transport_factory=lambda argv, cwd: t)
+        try:
+
+            async def consume():
+                async for _ in p.stream(MSGS, images=[FRAME]):
+                    pass
+
+            task = asyncio.create_task(consume())
+            await asyncio.wait_for(turn_start_seen.wait(), timeout=2)
+            assert task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await asyncio.wait_for(task, timeout=0.5)
+
+            # Close the client before any late turn/start reply arrives.
+            await chatgpt.close_all()
+            await t.from_codex.put(
+                {"id": turn_start_rid[0], "result": {"turn": {"id": "U-closed", "status": "inProgress", "items": []}}}
+            )
+            await asyncio.sleep(0.05)
+        finally:
+            peer.cancel()
+            await asyncio.gather(peer, return_exceptions=True)
+            await chatgpt.close_all()
+        return t
+
+    t = asyncio.run(go())
+    assert not any(m.get("method") == "turn/interrupt" for m in t.sent)
+    assert loop_errors == []
+
+
 # ---------------------------------------------------------------- the stub process
 def test_stub_process_round_trip_is_locked_down_on_the_wire(codex):
     p = provider_for(codex)
