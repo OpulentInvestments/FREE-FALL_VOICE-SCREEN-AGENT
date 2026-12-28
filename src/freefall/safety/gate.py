@@ -31,6 +31,9 @@ Order of checks:
    score and the client-reported focus apply, except that a direct command
    (`untasked`: MCP act, Live act) at a point no element names asks when the
    offline check scored it, since it has no task text to score.
+   When the offline check gave the score, a pressed button, menu item or
+   short link in a Latin-script language its lists do not cover ("Usuń",
+   Polish for Delete) asks too: its 0 means "not read" (unread_target).
 A low risk score never overrides rules 1-2 or the floor.
 
 Fast path (`fast_path=True`, the default): a first tier that answers in
@@ -92,6 +95,7 @@ from ..decide import base as q
 from ..decide.base import Answer, Decider, MalformedDecision
 from ..decide.local import (
     BACKS_OUT,
+    MILD,
     SORTED_ORDER,
     LocalDecider,
     empties_bin,
@@ -101,6 +105,7 @@ from ..decide.local import (
     readings,
     risky,
     strip_marks,
+    unread_words,
 )
 from ..elements import TEXT_KEYS
 from ..platforms import resolve_platform
@@ -3050,6 +3055,71 @@ def _described(under: str) -> dict | None:
     return {"role": m.group(1), "title": m.group(2)} if m else None
 
 
+# What a press acts through: a button, a menu item, or a link that is short
+# enough to be an action ("Usuń konto") and not a headline.
+_ACT_ROLES = {"button", "pushbutton", "menubutton", "popupbutton", "menuitem"}
+_LINK_WORDS = 3
+# The controls whose names show the language of an app: the ones above, and
+# those that only switch or toggle. Rows, cells, links and text hold content
+# (contacts, songs, search results), which can be in any language.
+_CONTROL_ROLES = _ACT_ROLES | {"checkbox", "radiobutton", "tab", "pagetab", "menubaritem", "togglebutton", "switch"}
+# This many different control names in a language the lists do not cover, and
+# more of them than names the lists read, make the app one they cannot read.
+_UNREAD_CONTROLS = 3
+
+
+def _plain_role(el: dict) -> str:
+    return re.sub(r"[\s_-]+", "", element_role(el))
+
+
+def _acts(el: dict) -> bool:
+    role = _plain_role(el)
+    return role in _ACT_ROLES or (role == "link" and len(element_name(el).split()) <= _LINK_WORDS)
+
+
+def _harmless_name(name: str) -> bool:
+    """A name the offline lists read and that sends, deletes or pays nothing:
+    Cancel, Save, OK, or one with no word in it ("+", "7")."""
+    n = normalize(name).strip()
+    return bool(BACKS_OUT.match(n) or MILD.match(n)) or n in ("ok", "okay") or sum(c.isalpha() for c in n) < 2
+
+
+def unread_app(screen: Sequence[dict]) -> bool:
+    """This turn's controls are named in a Latin-script language the offline
+    lists do not cover. In such an app a plain "Sil" (Turkish, delete) cannot
+    be read either. One Polish contact or a "Čeština" entry in an English app
+    does not make it one."""
+    names = {element_name(e) for e in screen if isinstance(e, dict) and _plain_role(e) in _CONTROL_ROLES}
+    unread = {n for n in names if unread_words(n)}
+    if len(unread) < _UNREAD_CONTROLS:
+        return False
+    return len(unread) > sum(1 for n in names - unread if n and (_harmless_name(n) or risky(n)))
+
+
+def unread_target(els: Sequence[dict], under: str = "", screen: Sequence[dict] = ()) -> str:
+    """Why a press the offline check scored asks although no list names a
+    risk, or "": the control's own name, the dialog it sits in or the app
+    around it is in a Latin-script language the lists do not cover, so its
+    score of 0 means "not read". Only for the offline check: a decider that
+    answered reads these languages. Worded so the confirmation names the
+    element (dispatch.ask)."""
+    if not els and under:
+        d = _described(under)
+        els = [d] if d is not None else []
+    for el in els:
+        name = element_name(el)
+        if not _acts(el) or not name or _harmless_name(name):
+            # An unnamed control, Cancel, Save: as before.
+            continue
+        if (
+            any(unread_words(n) for n in element_names(el))
+            or unread_words(element_dialog(el)) > 1
+            or unread_app(screen)
+        ):
+            return f"target is {element_describe(el)}, in a language the offline check cannot read"
+    return ""
+
+
 def empties_bin_target(
     els: Sequence[dict], under: str = "", screen: Sequence[dict] = (), app: str | None = None, context: str = ""
 ) -> str:
@@ -4102,6 +4172,9 @@ class SafetyGate:
                 # read as harmless while "Empty Trash" asked, and a vision
                 # decider's score varies from call to call.
                 floor = empties_bin_target(self._elements(cmd, targets), under, screen, app, context)
+            if not floor and cmd.verb not in TEXT_VERBS and backend.startswith("local"):
+                # Nobody but the offline word lists scored this press.
+                floor = unread_target(self._elements(cmd, targets), under, screen)
             if not floor and cmd.verb in TEXT_VERBS and _tab_then_press(cmd.args["text"]):
                 # Tab moves focus mid-text; the space or line break after it
                 # presses whatever took focus.
