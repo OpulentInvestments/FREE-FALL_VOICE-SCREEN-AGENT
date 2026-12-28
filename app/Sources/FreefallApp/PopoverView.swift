@@ -62,7 +62,7 @@ struct PopoverView: View {
         .frame(width: 360)
         .frame(maxHeight: maximumHeight)
         .fixedSize(horizontal: false, vertical: true)
-        .background(P.surface.opacity(Theme.Accessibility.reduceTransparency ? 1 : 0))
+        .background(P.surface)
         // Typing goes to the ask field when the box opens, not to a button
         // (a space pressed the gear); CommandBoxFocus does it in AppKit too.
         .defaultFocus($askFocused, true)
