@@ -617,6 +617,9 @@ public struct WireCommand: Codable, Equatable, Sendable {
     /// Background `open` of an app or folder only: bring it forward. The
     /// brain sets it on the one line of an open-only task (docs/PROTOCOL.md).
     public var activate: Bool?
+    /// Drive, a key line with no target app: the `frontmost_app` of the
+    /// client.state the brain sent it on.
+    public var front: String? = nil
     public init(cmdID: String, line: String, frameSeq: UInt32? = nil, mode: String? = nil, element: ElementRef? = nil,
                 axOnly: Bool? = nil, confirmed: Bool? = nil, activate: Bool? = nil) {
         self.cmd_id = cmdID

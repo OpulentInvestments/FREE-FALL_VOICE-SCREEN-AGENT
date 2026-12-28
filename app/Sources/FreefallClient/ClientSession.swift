@@ -204,6 +204,9 @@ public final class ClientSession {
     var lastFocus: (role: String, title: String, context: String)?
     var lastFocusAfter: String?  // the last command run when `lastFocus` was read
     var lastFocusBundle: String?  // the bundle id of the app `lastFocus` was read in
+    /// The process in front at the last client.state (0: none), the app the
+    /// brain sends a Drive key line for. Nil: no report yet.
+    var reportedFront: pid_t?
     var lastRanCmd: String?  // cmd_id of the last command this client finished
     var lastFinishedAt: Double?  // session clock, when `lastRanCmd` finished
     /// The container (sheet, dialog, menu, popover, window) of each focus
@@ -282,12 +285,13 @@ public final class ClientSession {
         return (win, owner.map { SecureFields.rects(pid: $0) } ?? [])
     }
 
-    public init(config: SessionConfig, overlay: OverlayController? = nil) {
+    /// `poster`: where input goes; nil: the system. Replaced in tests.
+    public init(config: SessionConfig, overlay: OverlayController? = nil, poster: EventPoster? = nil) {
         self.config = config
         confirmCountdown = config.confirmCountdown
         speakLive = Freefall.voiceOutput && config.speakLive
         self.overlay = overlay
-        executor = Executor(mode: config.mode, targetApp: config.targetApp, clock: clock)
+        executor = Executor(mode: config.mode, targetApp: config.targetApp, poster: poster, clock: clock)
         executor.restrictClicksToTarget = config.captureMode.restrictsClicks(targetApp: config.targetApp)
         simulation.targetApp = config.targetApp  // element commands check the target even in dry-run
         connection = BrainConnection(url: config.brainURL)
@@ -1194,6 +1198,12 @@ public final class ClientSession {
         config.sendsMicrophone && (microphoneOpen?() ?? (live != nil))
     }
 
+    /// An app without a name is reported too, or the brain keeps the name of
+    /// the app before it and each key line it sends for that one is refused.
+    static func shownName(_ app: NSRunningApplication) -> String {
+        app.localizedName ?? app.bundleIdentifier ?? "process \(app.processIdentifier)"
+    }
+
     /// The frontmost app name the brain may see (it goes into the planner's
     /// context): in Private mode only the target's own name, never another
     /// app's; on the whole screen, whichever app is in front.
@@ -1287,13 +1297,14 @@ public final class ClientSession {
 
     func publishState(force: Bool = false) {
         guard mayTalk else { return }
-        let front = Apps.frontmost
+        let frontNow = frontPID()  // before the name: a switch in between refuses a line, never lets one through
+        let front = frontApp()
         let p = Displays.pointer
         guard !busy || force else { return }
         let unbound = privateUnbound
         let byName = processByName
         let targetPID = unbound ? nil : config.targetApp.flatMap { t in capturer?.bound?.pid ?? byName(t) }
-        let frontName = Self.reportedFrontmost(name: front?.localizedName, pid: front?.processIdentifier,
+        let frontName = Self.reportedFrontmost(name: front.map(Self.shownName), pid: front?.processIdentifier,
                                                hasTarget: config.isPrivate, targetPID: targetPID)
         // What Space or Return would press, for the brain's safety gate: read
         // only from the app AX may read (the target, else the frontmost app),
@@ -1347,6 +1358,7 @@ public final class ClientSession {
         // Only on change, and the pointer only coarsely, to keep traffic low.
         var coarse = s
         coarse.pointer = .init(x: (p.x / 50).rounded() * 50, y: (p.y / 50).rounded() * 50)
+        reportedFront = frontNow ?? 0  // also when nothing else changed: another copy of the app has the same name
         guard coarse != lastState else { return }
         lastState = coarse
         var data = (try? JSONValue.from(s)) ?? [:]
@@ -1691,9 +1703,15 @@ public final class ClientSession {
         busy = true
         // The user can see that Freefall acts, and Stop it.
         if IndicatorWatch.check(.command) { events.log("indicator miss: cmd \(id: cmd.cmd_id), \(public: IndicatorWatch.counts)") }
+        // The app this line's keys are for. Taken now: a report sent while the
+        // line waits on `work` is not the one the brain sent it on.
+        var front = reportedFront
+        // A report of another app crossed the line: no process is the right one.
+        if let app = cmd.front, app != lastState?.frontmost_app { front = -1 }
         // An Insert's `type` line, checked before any backend is picked.
         if insertPending, case .type? = CommandParser.parse(cmd.line)?.command {
             insertPending = false
+            front = nil  // the user inserts into the app in front now
             let mode = cmd.mode.flatMap(InputMode.init(rawValue:)) ?? config.mode
             if let refusal = Self.insertRefusal(mode: mode, targetApp: config.targetApp, targetFrontmost: targetFrontmost()) {
                 finish(cmd, ExecOutcome(ok: false, error: refusal, via: "none"))
@@ -1813,7 +1831,7 @@ public final class ClientSession {
                 return
             }
             let out = backend.execute(command, mapping: mapping, confirmed: cmd.confirmed == true,
-                                      activate: cmd.activate == true)
+                                      activate: cmd.activate == true, front: front)
             DispatchQueue.main.async {
                 guard self.generation == ticket else { return }
                 // The one Background line that changes what the keyboard reaches.
@@ -1867,6 +1885,7 @@ public final class ClientSession {
     /// than Freefall that became active (set by the app). Nil: none known.
     public var appToGiveBack: () -> pid_t? = { nil }
     var ownPID: pid_t = ProcessInfo.processInfo.processIdentifier
+    var frontApp: () -> NSRunningApplication? = { Apps.frontmost }
     var frontPID: () -> pid_t? = { Apps.frontmost?.processIdentifier }
     var activateApp: (pid_t) -> Bool = { NSRunningApplication(processIdentifier: $0)?.activate() ?? false }
     var giveBackWait: TimeInterval = 1.0

@@ -382,7 +382,11 @@ public final class Executor {
     /// Without it, typing into a password field is refused (`secure_field`).
     /// `activate` (`WireCommand.activate`): a Background `open` brings the
     /// app or folder forward; ignored for every other line and mode.
-    public func execute(_ cmd: Command, mapping: Mapping?, confirmed: Bool = false, activate: Bool = false) -> ExecOutcome {
+    /// `front`: the process a Drive line's keys are for when there is no target
+    /// app (0: none was in front, -1: no longer known). With another one in
+    /// front no key is posted. Nil: not checked.
+    public func execute(_ cmd: Command, mapping: Mapping?, confirmed: Bool = false, activate: Bool = false,
+                        front: pid_t? = nil) -> ExecOutcome {
         injected.begin()
         defer { injected.end() }
         let selection = selectedAll
@@ -477,7 +481,7 @@ public final class Executor {
             // can move between the chunks of one long `type`. Each key down
             // and each typed chunk first checks the bound target is still the
             // frontmost app; on a change nothing more is typed and held keys
-            // are let go. (Whole-display Drive acts on any app, as before.)
+            // are let go. Whole-display Drive acts on any app: there it is `front`.
             // Keys go to the shared app's process, not the HID stream, so a
             // panel that takes keyboard focus while the app stays in front
             // (Spotlight, Alfred, the emoji picker) and system shortcuts
@@ -501,6 +505,8 @@ public final class Executor {
                 }
                 // A release goes where its key went down.
                 keysTo = keyPID.map { .process($0) }
+            } else if targetApp == nil, let front {
+                keyGuard = { [unowned self] in (self.frontmostPID() ?? 0) == front }
             }
             // Never Freefall itself: a click on its command box or Settings
             // switched the app to Dry-run once. Private Drive refuses its
@@ -511,8 +517,20 @@ public final class Executor {
                                    planned: planned, cursor: cursor)
             }
             let t = clock.now()
+            let before = postedCount
             do {
                 try postAll(planned, to: .system, keysTo: keysTo, beforeKey: keyGuard)
+            } catch is TargetLeftFront where targetApp == nil {
+                // The brain looks at the screen again, as after any stale target.
+                let posted = planned.filter { $0.kind != .sleep }.prefix(postedCount - before)
+                guard !posted.isEmpty else {
+                    return ExecOutcome(ok: false, error: "stale_target", via: "none", observed: ["front": "changed"],
+                                       planned: planned, cursor: cursor)
+                }
+                // A Return that went out may have sent a message.
+                let returned = posted.contains { $0.key == "return" || $0.text?.contains(where: \.isNewline) == true }
+                return ExecOutcome(ok: false, error: "stale_target", via: "hid-events", postedAt: t,
+                                   observed: ["returned": "\(returned)"], planned: planned, cursor: cursor)
             } catch is TargetLeftFront {
                 // Keys stop only on the pid path, so what went out went to the pid.
                 return ExecOutcome(ok: false, error: Self.targetChanged, via: keysTo != nil ? "pid-events" : "hid-events",
@@ -1723,7 +1741,7 @@ public final class Executor {
         let prevPreferAX = preferAX
         preferAX = false
         defer { preferAX = prevPreferAX }
-        return execute(.type(text: text), mapping: mapping)  // keys to the focused field
+        return execute(.type(text: text), mapping: mapping, front: pid)  // keys to the focused field
     }
 
     /// Private Drive: the first press on a window of an app that is not in
