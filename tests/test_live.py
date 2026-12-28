@@ -84,6 +84,13 @@ def test_match_ax_plain_client_roles():
     assert match_ax("select button", [plain])[1] == match_ax("select button", [dict(plain, role="AXButton")])[1] == 1.0
     # Non-interactive plain roles stay penalized.
     assert match_ax("select button", [dict(plain, role="group")]) is None
+    # Ordinals group a plain row with its AXRow twin, in either input order.
+    mixed = [
+        dict(role="row", title="Result 1", id="result-1", x=907, y=612, w=90, h=16),
+        dict(role="AXRow", title="Result 2", id="result-2", x=907, y=632, w=90, h=16),
+    ]
+    assert match_ax("second result", mixed)[0]["id"] == "result-2"
+    assert match_ax("second result", mixed[::-1])[0]["id"] == "result-2"
 
 
 def test_voiced_and_resample():
