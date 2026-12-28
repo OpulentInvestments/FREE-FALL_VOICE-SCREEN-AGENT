@@ -102,7 +102,7 @@ struct HistoryView: View {
                         state.ask(t.title, replay: true)  // never remembered: the title may be model text
                     }.buttonStyle(SecondaryButton())
                         // A typing request saved as its length: nothing to replay.
-                        .disabled(t.titleIsRedacted)
+                        .disabled(t.titleIsRedacted || !state.canReplayHistory)
                     Button("Copy log") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(Self.copyLog(t), forType: .string)

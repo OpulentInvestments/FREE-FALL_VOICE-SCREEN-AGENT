@@ -247,3 +247,61 @@ import ScreenCaptureKit
         session.close()
     }
 }
+
+extension CaptureRestartTests {
+    @Test func streamStopInvalidatesFrameConsumersBeforeRestart() {
+        let session = ClientSession(config: SessionConfig())
+        let capture = session.newCapturer()
+        var events: [String] = []
+        capture.onInvalidated = { events.append("invalidated") }
+        capture.onStop = { _ in events.append("stopped") }
+        capture.streamStopped(Self.gone)
+        #expect(events == ["invalidated", "stopped"])
+    }
+}
+
+extension CaptureRestartTests {
+    @Test func aStoppedOrReplacedSourceCannotRefreshScreenEvidence() async {
+        let session = ClientSession(config: SessionConfig())
+        defer { session.close() }
+        let old = session.newCapturer()
+        let source = session.newCapturer()
+        session.capturer = source
+        let frame = CapturedFrame(jpeg: Data([1]), seq: 7, ts: 1, width: 50, height: 30,
+                                  display: source.display, captured: 1)
+        old.onFrame(frame)
+        await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        #expect(session.lastScreenFrameAt == nil)
+        session.userStoppedSharing(source)
+        session.resumeInput()
+        source.onFrame(frame)
+        await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        #expect(session.captureHeld && session.sharedDisplayID == nil)
+        #expect(session.lastScreenFrameAt == nil)
+    }
+}
+
+extension CaptureRestartTests {
+    @Test func unlockingRequiresCurrentSourceAndPostWakeExposure() async {
+        let session = ClientSession(config: SessionConfig())
+        defer { session.close() }
+        let source = session.newCapturer()
+        session.capturer = source
+        func emit(_ t: Double) async {
+            source.onFrame(CapturedFrame(jpeg: Data([1]), seq: 1, ts: t,
+                                       width: 50, height: 30, display: source.display, captured: t))
+            await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        }
+        let before = session.clock.now()
+        session.setScreenLocked(true)
+        session.screensAsleep = true
+        session.screensWoke()
+        await emit(session.clock.now())
+        #expect(session.captureHeld && !session.canRequestScreenShare)
+        session.setScreenLocked(false)
+        await emit(before)
+        #expect(session.captureHeld && session.lastScreenFrameAt == nil)
+        await emit(session.clock.now())
+        #expect(!session.captureHeld && session.lastScreenFrameAt != nil)
+    }
+}

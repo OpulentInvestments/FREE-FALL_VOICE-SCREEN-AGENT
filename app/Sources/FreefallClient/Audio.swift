@@ -2,6 +2,7 @@ import AudioToolbox
 import AVFoundation
 import Combine
 import Foundation
+import FreefallCore
 
 /// Converts any PCM buffer to 24 kHz mono 16-bit little-endian samples.
 public final class PCMConverter {
@@ -140,15 +141,21 @@ public protocol MicrophoneStreaming: AnyObject {
     var onChunk: ((Data) -> Void)? { get set }
     var onLevel: ((Double) -> Void)? { get set }
     var deviceID: UInt32? { get set }
+    /// The chunk's first sample on the session clock, only inside onChunk.
+    func chunkStart(on clock: SessionClock) -> Double?
     func start() throws
     func stop()
+}
+
+extension MicrophoneStreaming {
+    public func chunkStart(on clock: SessionClock) -> Double? { nil }
 }
 
 /// The audio input `MicStreamer` drives: the real `AVAudioEngine` input
 /// node, or a fake in tests so start and stop run with no microphone.
 protocol MicInput: AnyObject {
     /// Installs the bus 0 tap and returns the format it was installed with.
-    func installTap(deviceID: UInt32?, _ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) -> AVAudioFormat
+    func installTap(deviceID: UInt32?, _ onBuffer: @escaping (AVAudioPCMBuffer, UInt64?) -> Void) -> AVAudioFormat
     func start() throws
     func stop()
     func removeTap()
@@ -157,7 +164,7 @@ protocol MicInput: AnyObject {
 final class EngineMicInput: MicInput {
     let engine = AVAudioEngine()
 
-    func installTap(deviceID: UInt32?, _ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) -> AVAudioFormat {
+    func installTap(deviceID: UInt32?, _ onBuffer: @escaping (AVAudioPCMBuffer, UInt64?) -> Void) -> AVAudioFormat {
         let input = engine.inputNode
         if var id = deviceID, let unit = input.audioUnit {
             // A device that vanished since Settings listed it: keep the default.
@@ -165,7 +172,9 @@ final class EngineMicInput: MicInput {
                                      &id, UInt32(MemoryLayout<UInt32>.size))
         }
         let fmt = MicStreamer.tapFormat(hardware: input.inputFormat(forBus: 0), node: input.outputFormat(forBus: 0))
-        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in onBuffer(buf) }
+        input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, when in
+            onBuffer(buf, when.isHostTimeValid ? when.hostTime : nil)
+        }
         return fmt
     }
 
@@ -208,7 +217,9 @@ public final class MicStreamer: MicrophoneStreaming {
         chunker = PCMChunker()
         converter = nil
         lock.unlock()
-        let fmt = input.installTap(deviceID: deviceID) { [weak self] buf in self?.tap(buf, generation: gen) }
+        let fmt = input.installTap(deviceID: deviceID) { [weak self] buf, ticks in
+            self?.tap(buf, generation: gen, hostTicks: ticks)
+        }
         lock.lock()
         if converter == nil { converter = PCMConverter(from: fmt) }
         lock.unlock()
@@ -259,25 +270,39 @@ public final class MicStreamer: MicrophoneStreaming {
         if let tail { onChunk?(tail) }
     }
 
-    func tap(_ buf: AVAudioPCMBuffer, generation gen: Int) {
+    func tap(_ buf: AVAudioPCMBuffer, generation gen: Int, hostTicks: UInt64? = nil) {
         lock.lock()
         defer { lock.unlock() }
         guard gen == generation else { return }
-        process(buf)
+        process(buf, hostTicks: hostTicks)
     }
 
     /// Public so tests can feed generated buffers without a microphone.
-    public func handle(_ buf: AVAudioPCMBuffer) {
+    public func handle(_ buf: AVAudioPCMBuffer, hostTicks: UInt64? = nil) {
         lock.lock()
         defer { lock.unlock() }
-        process(buf)
+        process(buf, hostTicks: hostTicks)
     }
 
-    private func process(_ buf: AVAudioPCMBuffer) {
+    private var chunkTime: (ticks: UInt64, offset: Int)?
+    public func chunkStart(on clock: SessionClock) -> Double? {
+        guard let stamp = chunkTime, let start = clock.at(hostTicks: stamp.ticks) else { return nil }
+        return max(0, start + Double(stamp.offset) / PCMConverter.outputFormat.sampleRate)
+    }
+
+    private func process(_ buf: AVAudioPCMBuffer, hostTicks: UInt64?) {
         if converter == nil { converter = PCMConverter(from: buf.format) }
         guard let samples = converter?.convert(buf), !samples.isEmpty else { return }
         onLevel?(AudioLevel.level(samples))
-        for c in chunker.push(samples) { onChunk?(c) }
+        // A packet can start in the preceding tap. Conversely one tap may
+        // emit multiple packets. Offset by actual resampled PCM, not wall time.
+        var offset = -chunker.pending.count
+        for c in chunker.push(samples) {
+            chunkTime = hostTicks.map { ($0, offset) }
+            onChunk?(c)
+            chunkTime = nil
+            offset += c.count / MemoryLayout<Int16>.size
+        }
     }
 }
 

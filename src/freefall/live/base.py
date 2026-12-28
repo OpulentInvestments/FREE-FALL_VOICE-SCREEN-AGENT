@@ -81,6 +81,8 @@ class LiveEvent:
     audio: bytes = b""
     active: bool = False
     usage: Usage | None = None
+    replace_text: bool = False  # transcript_out supersedes the provisional reply
+    interrupted_tail: bool = False  # audio bundled with an interruption notification
 
 
 class LiveBackend(Protocol):

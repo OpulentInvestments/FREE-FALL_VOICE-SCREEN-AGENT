@@ -55,6 +55,8 @@ import Testing
         "ClockReport": { _ = try JSONDecoder().decode(ClockReport.self, from: $0) },
         "ModelCall": { _ = try JSONDecoder().decode(ModelCall.self, from: $0) },
         "ErrorEvent": { _ = try JSONDecoder().decode(ErrorEvent.self, from: $0) },
+        "GazeReviewEvent": { _ = try JSONDecoder().decode(GazeReviewEvent.self, from: $0) },
+        "LiveGazeStage": { _ = try JSONDecoder().decode(LiveGazeStage.self, from: $0) },
         "LiveState": { _ = try JSONDecoder().decode(LiveState.self, from: $0) },
         "LiveTranscript": { _ = try JSONDecoder().decode(LiveTranscript.self, from: $0) },
         "LiveActivity": { _ = try JSONDecoder().decode(LiveActivity.self, from: $0) },

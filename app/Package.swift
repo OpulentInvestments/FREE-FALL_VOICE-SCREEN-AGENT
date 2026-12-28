@@ -44,6 +44,8 @@ let package = Package(
         .library(name: "FreefallClient", targets: ["FreefallClient"]),
         .executable(name: "FreefallApp", targets: ["FreefallApp"]),
         .executable(name: "freefall-client", targets: ["freefall-client"]),
+        .library(name: "FreefallGaze", targets: ["FreefallGaze"]),
+        .executable(name: "GazeDemo", targets: ["GazeDemo"]),
         .executable(name: "FixtureApp", targets: ["FixtureApp"]),
     ],
     targets: [
@@ -68,13 +70,20 @@ let package = Package(
         ),
         .executableTarget(
             name: "FreefallApp",
-            dependencies: ["FreefallCore", "FreefallClient"],
+            dependencies: ["FreefallCore", "FreefallClient", "FreefallGaze", "FreefallGazeCore"],
             swiftSettings: v5,
             linkerSettings: [.linkedFramework("Carbon"), .linkedFramework("Security")]
         ),
         .executableTarget(name: "freefall-client", dependencies: ["FreefallCore", "FreefallClient"], swiftSettings: v5),
+        // Numerical calibration and timing build without the app, screen or model clients.
+        .target(name: "FreefallGazeCore", swiftSettings: v5),
+        .target(name: "FreefallGaze", dependencies: ["FreefallGazeCore", "FreefallCore", "FreefallClient"], swiftSettings: v5),
+        .executableTarget(name: "GazeDemo", dependencies: ["FreefallGazeCore", "FreefallGaze", "FreefallCore", "FreefallClient"], swiftSettings: v5),
+        .testTarget(
+            name: "FreefallGazeTests", dependencies: ["FreefallGazeCore", "FreefallGaze", "FreefallClient", "FreefallCore"],
+            swiftSettings: testSwift, linkerSettings: testLink),
         .executableTarget(name: "FixtureApp", swiftSettings: v5),
-        .testTarget(name: "FreefallAppTests", dependencies: ["FreefallApp"], swiftSettings: testSwift, linkerSettings: testLink),
+        .testTarget(name: "FreefallAppTests", dependencies: ["FreefallApp", "FreefallGazeCore"], swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(name: "FreefallCoreTests", dependencies: ["FreefallCore"], swiftSettings: testSwift, linkerSettings: testLink),
         .testTarget(
             name: "FreefallClientTests", dependencies: ["FreefallCore", "FreefallClient"],

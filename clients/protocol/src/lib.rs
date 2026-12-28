@@ -30,6 +30,7 @@ pub mod ev {
     pub const DRIVE_REPLY: &str = "drive.reply";
     pub const CLIENT_STATE: &str = "client.state";
     pub const FRAME_META: &str = "media.frame.meta";
+    pub const LIVE_GAZE: &str = "live.gaze";
     pub const LIVE_START: &str = "live.start";
     pub const LIVE_STOP: &str = "live.stop";
     pub const AX_RESULT: &str = "ax.result";
@@ -65,13 +66,15 @@ pub mod ev {
     /// the `activity.log` capability, so this client ignores it.
     pub const MODEL_CALL: &str = "model.call";
     pub const ERROR: &str = "error";
+    pub const LIVE_GAZE_REVIEW: &str = "live.gaze_review";
+    pub const LIVE_GAZE_STAGE: &str = "live.gaze_stage";
     pub const LIVE_STATE: &str = "live.state";
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
     pub const AX_QUERY: &str = "ax.query";
 }
 
-pub const CLIENT_TO_BRAIN: [&str; 20] = [
+pub const CLIENT_TO_BRAIN: [&str; 21] = [
     ev::SESSION_CREATE,
     ev::INPUT_TEXT_APPEND,
     ev::INPUT_AUDIO_END,
@@ -85,6 +88,7 @@ pub const CLIENT_TO_BRAIN: [&str; 20] = [
     ev::CLIENT_STATE,
     ev::FRAME_META,
     ev::LIVE_START,
+    ev::LIVE_GAZE,
     ev::LIVE_STOP,
     ev::AX_RESULT,
     ev::AX_ELEMENTS,
@@ -93,7 +97,7 @@ pub const CLIENT_TO_BRAIN: [&str; 20] = [
     ev::ANSWER_INSERT,
     ev::DRAW_EVENT,
 ];
-pub const BRAIN_TO_CLIENT: [&str; 20] = [
+pub const BRAIN_TO_CLIENT: [&str; 22] = [
     ev::SESSION_CREATED,
     ev::LABEL_UPDATED,
     ev::COMMANDS,
@@ -111,6 +115,8 @@ pub const BRAIN_TO_CLIENT: [&str; 20] = [
     ev::MODEL_CALL,
     ev::ERROR,
     ev::LIVE_STATE,
+    ev::LIVE_GAZE_REVIEW,
+    ev::LIVE_GAZE_STAGE,
     ev::LIVE_TRANSCRIPT,
     ev::LIVE_ACTIVITY,
     ev::AX_QUERY,
@@ -387,6 +393,8 @@ pub struct SessionCreated {
     /// Speech-to-text runs on this computer. Absent from older brains.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice_local: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gaze_live: Option<bool>,
     /// The brain's answer to the owner proof: HMAC-SHA256(token,
     /// "freefall owner brain\n" + nonce). Absent when no proof was asked or
     /// the brain holds no token.

@@ -36,26 +36,18 @@ struct PopoverView: View {
             if let offer = state.modelOffer {
                 modelOffer(offer).padding(.horizontal, 14).padding(.bottom, 10)
             }
-            askField.padding(.horizontal, 14)
-            talkHint.padding(.horizontal, 14).padding(.top, 6)
-            if let note = state.talkMovedNote ?? state.shortcutNote {
+            if !state.gazeLiveRunning {
+                askField.padding(.horizontal, 14).disabled(state.gazeStarting)
+                talkHint.padding(.horizontal, 14).padding(.top, 6)
+            }
+            if !state.gazeLiveRunning, let note = state.talkMovedNote ?? state.shortcutNote {
                 shortcutNotice(note, dismissable: state.talkMovedNote != nil).padding(.horizontal, 14).padding(.top, 6)
             }
             if let note = state.updateNote {
                 updateNotice(note).padding(.horizontal, 14).padding(.top, 6)
             }
             mode.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 12)
-            if maximumHeight != nil {
-                // Its natural height until the screen runs out; then only the
-                // answer, the steps and Recent scroll, and the controls stay.
-                ScrollView {
-                    activity.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { activityHeight = $0 }
-                }
-                .frame(idealHeight: activityHeight, maxHeight: activityHeight)
-                .scrollBounceBehavior(.basedOnSize)
-            } else {
-                activity
-            }
+            if !state.gazeLiveRunning { taskActivity }
             Divider().overlay(P.hairline)
             footer.padding(.horizontal, 14).padding(.vertical, 9)
         }
@@ -67,6 +59,20 @@ struct PopoverView: View {
         // (a space pressed the gear); CommandBoxFocus does it in AppKit too.
         .defaultFocus($askFocused, true)
         .onAppear { askFocused = true }
+    }
+
+    @ViewBuilder private var taskActivity: some View {
+        if maximumHeight != nil {
+            // Its natural height until the screen runs out; then only the
+            // answer, the steps and Recent scroll, and the controls stay.
+            ScrollView {
+                activity.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { activityHeight = $0 }
+            }
+            .frame(idealHeight: activityHeight, maxHeight: activityHeight)
+            .scrollBounceBehavior(.basedOnSize)
+        } else {
+            activity
+        }
     }
 
     private var activity: some View {
@@ -141,7 +147,7 @@ struct PopoverView: View {
         HStack(spacing: 6) {
             Circle().fill(P.canopy).frame(width: 6, height: 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).lineLimit(2)
+                Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).lineLimit(state.gazeLiveRunning ? 3 : 2)
                 if let remote = state.connectedRemoteNote {
                     Text(remote).font(T.callout).foregroundStyle(P.ink).lineLimit(2)
                 }
@@ -239,7 +245,13 @@ struct PopoverView: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// Live: always-on voice + screen session (README: Live mode).
+    private var liveSummary: String {
+        if state.gazeLiveRunning { return state.gazeLiveStatus }
+        if state.live { return state.liveDetail ?? "Listening and watching" }
+        return state.gazeLiveEnabled ? "Uses camera for gaze · Read only" : "Talk while it watches and acts"
+    }
+
+    /// The same Live switch starts the configured session.
     var liveToggle: some View {
         HStack(spacing: 8) {
             Circle().fill(state.live ? P.canopy : P.ink3).frame(width: 6, height: 6)
@@ -250,12 +262,12 @@ struct PopoverView: View {
                     Text(error).font(T.caption).foregroundStyle(P.cutaway)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 } else {
-                    Text(state.live ? (state.liveDetail ?? "Listening and watching") : "Talk while it watches and acts")
-                        .font(T.caption).foregroundStyle(P.ink2).lineLimit(1)
+                    Text(liveSummary)
+                        .font(T.caption).foregroundStyle(P.ink2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer()
-            Toggle("", isOn: Binding(get: { state.live }, set: { state.setLive($0) }))
+            Toggle("", isOn: Binding(get: { state.live || state.gazeStarting }, set: { state.setHomeLive($0) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 .accessibilityLabel("Live mode")
         }
@@ -263,13 +275,39 @@ struct PopoverView: View {
 
     var mode: some View {
         VStack(alignment: .leading, spacing: 7) {
+            if state.gazeLiveEnabled && !state.gazeLiveRunning {
+                taskModes
+                Divider().overlay(P.hairline).padding(.vertical, 3)
+            }
             liveToggle.padding(.bottom, 3)
-            ModeSegments(mode: state.modePick, driveAllowed: state.driveConsent)
-            Text(BrainLaunch.provider(named: state.provider).scripted && state.mode != .guide
-                 ? "The Demo model always runs as a dry run (or Guide): it plans and clicks nothing."
-                 : state.mode.note).font(T.callout).foregroundStyle(P.ink2)
-                .animation(Theme.Motion.snappy, value: state.mode)
+            if state.gazeLiveEnabled {
+                if state.gazeLiveRunning {
+                    if let detail = state.liveDetail, detail != "Listening", !state.gazeLiveStatus.hasPrefix("Voice only") {
+                        Text(detail).font(T.callout).foregroundStyle(P.ink2).fixedSize(horizontal: false, vertical: true)
+                    }
+                } else if !state.gazeLiveStatus.isEmpty {
+                    Text(state.gazeLiveStatus).font(T.callout).foregroundStyle(P.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !state.live && !state.gazeStarting {
+                    if (state.status == .off || state.offersRetry) && state.brainNote == nil {
+                        Button("Reconnect") { state.connect() }.buttonStyle(LinkButton())
+                    } else if (state.gazeStopped || state.gazeNeedsBuiltIn) &&
+                              state.captureMode == .screen && state.session?.canRequestScreenShare == true {
+                        Button("Share built-in display") { state.shareBuiltInForGaze() }.buttonStyle(LinkButton())
+                    }
+                }
+            }
+            if !state.gazeLiveEnabled { taskModes }
         }
+    }
+
+    @ViewBuilder private var taskModes: some View {
+        ModeSegments(mode: $state.mode, driveAllowed: state.driveConsent)
+        Text(BrainLaunch.provider(named: state.provider).scripted && state.mode != .guide
+             ? "The Demo model always runs as a dry run (or Guide): it plans and clicks nothing."
+             : state.mode.note).font(T.callout).foregroundStyle(P.ink2)
+            .animation(Theme.Motion.snappy, value: state.mode)
     }
 
     /// The latest answer in words: copy it, or type it into the field you were in.
@@ -281,10 +319,10 @@ struct PopoverView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 Button("Copy") { state.copyAnswer() }.buttonStyle(SecondaryButton())
-                if !state.answerIsProblem {  // an error is for reading, never for typing into an app
+                if !state.answerIsProblem && !state.gazeLiveRunning {
                     Button("Insert") { state.insertAnswer() }.buttonStyle(SecondaryButton())
                         .help("Types the answer into the field you were in, through the safety checks, in the current mode.")
-                } else {
+                } else if state.answerIsProblem {
                     Button("Copy a report") { state.copyReport() }.buttonStyle(SecondaryButton())
                         .help(DiagnosticReport.contents)
                 }

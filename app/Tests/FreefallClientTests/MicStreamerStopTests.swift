@@ -17,9 +17,9 @@ import Testing
 
         func record(_ s: String) { lock.lock(); calls.append(s); lock.unlock() }
 
-        func installTap(deviceID: UInt32?, _ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) -> AVAudioFormat {
+        func installTap(deviceID: UInt32?, _ onBuffer: @escaping (AVAudioPCMBuffer, UInt64?) -> Void) -> AVAudioFormat {
             record("installTap")
-            lock.lock(); taps.append(onBuffer); lock.unlock()
+            lock.lock(); taps.append { onBuffer($0, nil) }; lock.unlock()
             return format
         }
 

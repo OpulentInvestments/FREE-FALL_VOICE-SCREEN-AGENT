@@ -6,6 +6,17 @@ import FreefallCore
 /// No screen capture or system permission prompt. Only exercise the failure callback.
 @MainActor
 @Suite struct CaptureStartTests {
+    @Test func explicitDisplayAppliesOnlyToFullScreenSharing() {
+        var config = SessionConfig()
+        config.capture.requiredDisplayID = 9876
+        let screen = ClientSession(config: config).configCapture()
+        #expect(screen.displayID == 9876 && screen.requiredDisplayID == 9876)
+        config.captureMode = .app
+        config.targetApp = "TextEdit"
+        let app = ClientSession(config: config).configCapture()
+        #expect(app.requiredDisplayID == nil && app.targetApp == "TextEdit")
+    }
+
     @Test func reportsOneActionableErrorPerFailureAndAllowsRetry() {
         var config = SessionConfig()
         config.captureMode = .app

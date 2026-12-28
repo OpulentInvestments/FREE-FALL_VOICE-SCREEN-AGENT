@@ -321,6 +321,8 @@ To run the brain yourself (another port, a remote machine, your own keys from th
 freefall serve --provider openrouter:anthropic/claude-haiku-5.5 --decider openai:gpt-6-luna
 ```
 
+**[Gaze in Live (experimental)](docs/gaze-demo.md)** lets you look at a chart and ask “What’s this?” while you speak. Enable **Use gaze in Live** and calibrate once in **Settings → Gaze** on macOS. Then use the usual **Live** switch. Gaze sessions are read-only and show replies as text. The [standalone chart demo](docs/gaze-demo.md#standalone-chart-demo) also works without screen sharing.
+
 **Talk: hold ⌃Space** (Control and Space) from any app, and let go when you are done. The default is ⌃⇧Space (Control+Shift+Space) on a Mac with more than one keyboard layout, because macOS switches the input source on ⌃Space there. Or type in the popover. The shortcut is shown on the last onboarding screen, under the popover's ask field and in Settings > Shortcuts. Before you have a model key, try an instant command such as "scroll down" from the onboarding dry run.
 
 If short push-to-talk clips are transcribed in the wrong language, add an ISO 639-1 language code (such as `fr` for French or `zh` for Chinese) at the top level of the brain's `~/.config/freefall/config.toml`:
@@ -566,6 +568,8 @@ The Windows and Linux previews do the same in the terminal. A run with `--text` 
 | Screen frames | Every window on the display you use | That app's windows only, the rest black |
 | Voice | While you hold the talk shortcut (⌃Space by default), or always while Live is on | Same |
 | Accessibility text | The app being acted on; never password fields | That app only; never password fields |
+
+On macOS, [gaze in Live](docs/gaze-demo.md) is off by default. It requires sharing the built-in display. Camera images stay on the Mac. Gemini Live 1 receives microphone audio and visual answers. DeepSeek Flash receives only visual questions with one or two marked crops from that display. Charges may apply. The optional local review console can save these crops and conversation details for up to seven days.
 
 | Who gets it | What | How often |
 |---|---|---|

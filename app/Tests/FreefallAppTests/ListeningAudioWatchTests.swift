@@ -373,3 +373,19 @@ private func runOverlayErrorReset(_ state: AppState) {
         #expect(!model.wantsFastSteps, "Live = \(live)")
     }
 }
+
+@MainActor @Test func ordinaryLiveHearsPCMWhileTheLocalConnectionIsStarting() {
+    let mic = FakeMic()
+    let state = watchState(mic)
+    var now: TimeInterval = 0
+    state.audioClock = { now }
+    state.setLive(true)
+    state.session = nil
+    for _ in 0..<14 {
+        now += 1
+        mic.emit()
+        state.checkMicrophoneAudio()
+    }
+    #expect(state.live && mic.stops == 0)
+    state.setLive(false)
+}

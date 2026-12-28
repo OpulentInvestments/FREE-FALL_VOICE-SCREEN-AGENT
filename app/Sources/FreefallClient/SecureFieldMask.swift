@@ -43,6 +43,7 @@ public final class SecureFieldMask: @unchecked Sendable {
     }
 
     public enum Hold: String, Equatable, Sendable {
+        case restarting = "frame held: restarting screen capture"
         case focusedUnknown = "frame held: the focused element may be a password field and could not be checked"
         case noBounds = "frame held: focused password field has no bounds"
         case noAccess = "frame held: Accessibility is off, so password fields cannot be hidden"
@@ -53,6 +54,7 @@ public final class SecureFieldMask: @unchecked Sendable {
         /// What the overlay says: "a password field" only when one is focused.
         public var overlayText: String {
             switch self {
+            case .restarting: return "Voice only. Restoring the shared display."
             case .noAccess: return "Allow Accessibility to share the screen"
             case .noBounds: return "Screen paused: a password field is focused"
             case .focusedUnknown: return "Freefall can't check the focused field for a password. Click into the app to continue."

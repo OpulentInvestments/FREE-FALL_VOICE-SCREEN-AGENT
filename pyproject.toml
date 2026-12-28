@@ -75,6 +75,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Local speech activity for opt-in Gaze Live. No runtime downloads.
+gaze-voice = ["webrtcvad-wheels==2.0.14"]
 # Live microphone input. Not needed for --voice-file.
 voice = ["sounddevice==0.5.6"]
 # On-device speech-to-text (audio/local_speech.py), about 121 MB. Not in the
