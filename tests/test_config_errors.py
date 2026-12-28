@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import pytest
@@ -77,8 +78,11 @@ def test_valid_numeric_env_overrides_load(monkeypatch, tmp_path):
     assert cfg.max_turns == 12
 
 
-@pytest.mark.parametrize("bad_value", ["ture", "enabled", "2", "y"])
-@pytest.mark.parametrize("env_name", ["FREEFALL_DRY_RUN", "FREEFALL_CONFIRMATIONS", "FREEFALL_DEXTER_ALLOW_CLEARTEXT"])
+BOOL_ENVS = [f"FREEFALL_{f.name.upper()}" for f in dataclasses.fields(config.Config) if isinstance(f.default, bool)]
+
+
+@pytest.mark.parametrize("bad_value", ["ture", "enabled", "2", "y", "", "  "])
+@pytest.mark.parametrize("env_name", BOOL_ENVS)
 def test_unrecognised_bool_env_raises_instead_of_reading_false(env_name, bad_value, monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "absent.toml"])
     monkeypatch.setenv(env_name, bad_value)
@@ -99,12 +103,13 @@ def test_bool_env_ignores_case_and_surrounding_space(raw, expected, monkeypatch,
     assert cfg.confirmations is expected
 
 
-def test_cli_exits_2_on_unrecognised_bool_env(monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize("bad_value", ["ture", ""])
+def test_cli_exits_2_on_unrecognised_bool_env(bad_value, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(config, "CONFIG_PATHS", [tmp_path / "absent.toml"])
-    monkeypatch.setenv("FREEFALL_DRY_RUN", "ture")
+    monkeypatch.setenv("FREEFALL_CONFIRMATIONS", bad_value)
     assert main(["run", "--text", "hi"]) == 2
     captured = capsys.readouterr()
-    assert "error: FREEFALL_DRY_RUN must be one of" in captured.err
+    assert "error: FREEFALL_CONFIRMATIONS must be one of" in captured.err
 
 
 @pytest.mark.parametrize(
