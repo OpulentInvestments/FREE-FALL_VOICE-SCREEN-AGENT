@@ -45,12 +45,14 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         h["x-title"] = "Freefall"
         return h
 
-    def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
+    def payload(
+        self, messages: list[Message], images: Sequence[Frame], max_tokens: int, reasoning_effort: str | None = None
+    ) -> dict:
         if self.reasoning_required:
-            p = super().payload(messages, images, max_tokens + REASONING_HEADROOM)
+            p = super().payload(messages, images, max_tokens + REASONING_HEADROOM, reasoning_effort)
             p["reasoning"] = dict(MANDATORY_REASONING)
         else:
-            p = super().payload(messages, images, max_tokens)
+            p = super().payload(messages, images, max_tokens, reasoning_effort)
             # Keep latency low: no reasoning tokens unless the model requires them.
             p["reasoning"] = {"enabled": False}
         p["usage"] = {"include": True}
@@ -63,9 +65,12 @@ class OpenRouterProvider(OpenAICompatibleProvider):
         images: Sequence[Frame] = (),
         tools: Sequence[ToolSpec] = (),
         max_tokens: int = 800,
+        reasoning_effort: str | None = None,
     ) -> AsyncIterator[str]:
         try:
-            async for text in super().stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+            async for text in super().stream(
+                messages, images=images, tools=tools, max_tokens=max_tokens, reasoning_effort=reasoning_effort
+            ):
                 yield text
             return
         except ProviderError as exc:
@@ -74,7 +79,9 @@ class OpenRouterProvider(OpenAICompatibleProvider):
                 raise
         self.reasoning_required = True
         log.warning("openrouter: %s refused reasoning off; asking once more with low reasoning effort", self.model)
-        async for text in super().stream(messages, images=images, tools=tools, max_tokens=max_tokens):
+        async for text in super().stream(
+            messages, images=images, tools=tools, max_tokens=max_tokens, reasoning_effort=reasoning_effort
+        ):
             yield text
 
 

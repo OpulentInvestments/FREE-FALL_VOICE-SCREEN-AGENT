@@ -36,11 +36,39 @@ from .session import Session
 
 
 def socket_path(port):
-    directory = Path.home() / ".freefall"
+    # Canonical home (passwd db, FREEFALL_HOME wins): one implementation in
+    # config, so the CLI and the app-started brain can never split the
+    # control socket between two homes. See config._canonical_home.
+    from ..config import _canonical_home
+
+    directory = _canonical_home() / ".freefall"
     ensure_private_dir(directory, "~/.freefall")
     if sys.platform == "win32":
         return directory / f"control-{port}.json"
-    return directory / f"control-{port}.sock"
+    # Short name + short dir: a unix-socket path is capped at ~104 bytes
+    # on macOS, so a deep HOME (e.g. a sandbox Documents folder) overflows
+    # even with a short filename, and start_unix_server dies with AF_UNIX
+    # path too long — which cmd_serve then misreported as the TCP port
+    # being taken. Hash the full path to a fixed short name, and fall back
+    # to a short temp dir when home itself is too deep to fit either way.
+    digest = hashlib.sha256(str(directory / f"control-{port}.sock").encode()).hexdigest()[:16]
+    candidate = directory / f"c-{digest}.sock"
+    if len(str(candidate).encode()) > 100:
+        # tempfile.gettempdir() can itself be deep in a sandbox; /tmp is
+        # the reliable short base (a symlink to private/tmp on macOS). The
+        # socket still needs a private (0700) home: /tmp itself is
+        # world-writable, so put the socket in a per-user 0700 subdir.
+        for base in (Path("/tmp"), Path(tempfile.gettempdir())):
+            priv = base / f"ff-{digest}"
+            short = priv / "c.sock"
+            if len(str(short).encode()) <= 100:
+                priv.mkdir(mode=0o700, exist_ok=True)
+                info = priv.stat()
+                if info.st_uid == os.getuid() and info.st_mode & 0o077 and not info.st_mode & 0o022:
+                    priv.chmod(0o700)
+                if priv.stat().st_uid == os.getuid() and not (priv.stat().st_mode & 0o077):
+                    return short
+    return candidate
 
 
 def control_token_path(sock) -> Path:
@@ -466,7 +494,7 @@ def _all_interfaces(host: str | None) -> bool:
 CLOSE_HANDSHAKE_S = 1.0  # see serve(): fits the shutdown in cli.SHUTDOWN_GRACE_S
 
 
-async def serve(host, port, cfg, on_listening=None, allow_remote=False):
+async def serve(host, port, cfg, on_listening=None, allow_remote=False, on_ready=None):
     check_serve_host(host, port, allow_remote)
     # Off loopback, every connection proves the token (check_serve_host
     # refused to get here without one).
@@ -496,6 +524,12 @@ async def serve(host, port, cfg, on_listening=None, allow_remote=False):
         else:
             control = await _start_unix_control(hub, path)
         async with control:
+            # Both sockets are bound now. Only here may callers claim the
+            # brain is listening: printing that before bind raced a second
+            # brain into the same port, which then died "already in use"
+            # while its log claimed it was up.
+            if on_ready is not None:
+                on_ready()
             try:
                 # Only now is the port really ours: saying so earlier printed
                 # "listening" before a port already in use failed the bind (#1048).

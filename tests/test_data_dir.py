@@ -24,8 +24,11 @@ from freefall.tasks import TaskStore
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     # A home with spaces in its path, as a Windows user folder named "Jane Doe" has.
+    # socket_path resolves home via config._canonical_home (passwd db, never $HOME),
+    # so tests point it at home with FREEFALL_HOME as well as HOME/USERPROFILE.
     home = tmp_path / "Jane Doe" / "My Home"
     home.mkdir(parents=True)
+    monkeypatch.setenv("FREEFALL_HOME", str(home))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() on Windows
     if WINDOWS:
@@ -44,8 +47,16 @@ def test_cli_then_brain_works_on_a_fresh_home(home):
     # Check Windows home resolution even on POSIX runners.
     assert ntpath.expanduser("~") == str(home)
     TaskStore(home / ".freefall" / "tasks.sqlite").close()
-    endpoint = "control-8765.json" if sys.platform == "win32" else "control-8765.sock"
-    assert socket_path(8765) == home / ".freefall" / endpoint
+    # Short hashed name (AF_UNIX paths cap at ~104 bytes); the long
+    # "control-<port>.sock" name only fit shallow homes.
+    path = socket_path(8765)
+    # Either the private ~/.freefall dir (shallow home) or the short /tmp
+    # fallback (deep home) is correct; the invariant is a path that fits
+    # the AF_UNIX limit, inside a 0700 directory.
+    assert path.parent.name == ".freefall" or path.parent.name.startswith("ff-")
+    assert path.suffix == ".sock"
+    assert len(str(path).encode()) <= 104
+    assert owner_only(path.parent, 0o700)
 
 
 def test_brain_makes_a_new_data_dir_private(home):
@@ -111,7 +122,12 @@ def test_access_by_others(owner, aces, expected):
 def test_home_with_spaces_gets_a_private_data_dir(home):
     assert " " in str(home)
     path = socket_path(8765)
-    assert " " in str(path) and path.parent == home / ".freefall"
+    candidate = home / ".freefall" / "c-0000000000000000.sock"
+    if len(str(candidate).encode()) <= 100:
+        assert " " in str(path) and path.parent == home / ".freefall"
+    else:
+        assert path.parent.name.startswith("ff-") and len(str(path).encode()) <= 104
+        assert owner_only(path.parent, 0o700)
     TaskStore(home / ".freefall" / "tasks.sqlite").close()
     assert owner_only(home / ".freefall", 0o700)
 
