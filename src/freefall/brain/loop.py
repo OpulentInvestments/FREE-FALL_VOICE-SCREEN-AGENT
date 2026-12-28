@@ -944,6 +944,7 @@ class Brain:
         app_notes=None,
         front_app: FrontApp | None = None,
         frames_held: Callable[[], tuple[str, float] | None] | None = None,
+        browser=None,
         frame_ready: Callable[[Frame], bool] | None = None,
     ):
         self.provider = provider
@@ -1005,6 +1006,12 @@ class Brain:
         # Accessibility element tables from the client (elements.ElementStore);
         # None = no tables here, coordinates only.
         self.elements = elements
+        # Browser lane (#135): a DevToolsClient or None (off). When set, each
+        # turn also lists the active tab's page elements (mapped into the
+        # frame) and merges them after the AX rows; page rows are acted on
+        # by the sink through DevTools, never by the client.
+        self.browser = browser
+        self._page_rows = {}  # merged page row number -> DevTools row (this turn)
         self.table = None  # the table shown to the model this turn
         # The user's own spoken command at their pointer runs (Instant,
         # SessionBrain.raw with untasked=False): the user chose the point,
@@ -3398,6 +3405,42 @@ class Brain:
             timing.app_response_t = f.t
             timing.extra["app_frame_seq"] = f.seq
 
+    async def _with_page_elements(self, frame, base):
+        """Merge the active tab's page elements into this turn's table.
+
+        Reads only; failures degrade to the AX table (the lane is opt-in
+        help, never a reason a turn cannot run). Rows are mapped with the
+        session's verified `browser_viewport` box; without one (or without
+        a frame to map into) nothing is merged — guessing a click target
+        would be worse than no page rows."""
+        try:
+            from ..act.browser import PageElements
+            from ..elements import map_page_rows, merge_page_table
+
+            page = await self.browser.page_elements()
+            viewport = getattr(self.browser, "viewport", "") or ""
+            rows = map_page_rows(page.rows, viewport, frame.width, frame.height)
+            for row in rows:  # act() re-verifies this tab before dispatching
+                if page.target_id:
+                    row["target_id"] = page.target_id
+            if not rows:
+                return base
+            page_table = PageElements(url=page.url, title=page.title, rows=rows, target_id=page.target_id).table(
+                "page", frame.seq, frame.width, frame.height
+            )
+            merged = merge_page_table(base, page_table)
+            # Remember which numbers are page rows (and their DevTools rows)
+            # so the sink can act on them after the gate allows the line.
+            if base is not None:
+                first_page = max(base.elements, default=0) + 1
+            else:
+                first_page = 1
+            for offset, row in enumerate(rows[: len(page_table.elements)]):
+                self._page_rows[first_page + offset] = row
+            return merged
+        except Exception:
+            return base
+
     # ------------------------------------------------------------------- turn
     async def _next_chunk(self, stream: AsyncIterator[str]) -> str | None:
         """The reply's next chunk, None at its end, "" when the run stops first
@@ -3486,6 +3529,9 @@ class Brain:
         # after the frame); none when the client sends no tables or its newest
         # one is for another frame size.
         self.table = await self.elements.wait_for(frame.seq, frame.width, frame.height) if self.elements else None
+        self._page_rows = {}
+        if self.browser is not None:
+            self.table = await self._with_page_elements(frame, self.table)
         self._table_for = frame.seq
         # A new turn: lines that move focus have run, and client_focus() reads
         # their time against the client's reports instead.
