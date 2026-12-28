@@ -259,7 +259,7 @@
         "ok": {"type": "boolean"},
         "at": {"type": "number", "description": "Client clock (the session ts clock) when the OS event was posted."},
         "error": {"type": "string"},
-        "observed": {"type": "object"}
+        "observed": {"type": "object", "description": "With error stale_target on a Drive key line: front \"changed\" means that another app came to the front and nothing was posted; via hid-events means that it came after part of the line was posted, and returned is \"true\" when that part had a line break or a Return key."}
       },
       "examples": [{"cmd_id": "0002", "ok": false, "at": 2.5, "error": "stale_target"}]
     },
@@ -448,6 +448,8 @@
                       "type": "boolean"},
         "activate": {"description": "Only with a Background `open` of a plain app or folder name that is the whole task (an instant open, or the final open of a planner task that only opened apps or folders): bring that app or folder forward (never a link or mail draft; ignored in dry-run and Guide). The brain counts the task done only when a fresh client.state names it in front. A client that cannot activate ignores it.",
                      "type": "boolean"},
+        "front": {"description": "Only with a Drive key line (press, type, hold) and no target app: the `frontmost_app` of the client.state the brain sent the line on. A client whose last report names another app refuses the line with `stale_target` and posts nothing. A client may ignore it.",
+                  "type": "string"},
         "image": {"description": "Only with a `copy X Y W H` line: that region of frame `frame_seq`, cut by the brain, for the client to put on the clipboard.",
                   "type": "object", "required": ["png"], "additionalProperties": false,
                   "properties": {"png": {"type": "string", "description": "base64 PNG"}, "width": {"type": "integer", "minimum": 1}, "height": {"type": "integer", "minimum": 1}}}

@@ -17,6 +17,7 @@ No TCP, model or OS input: real WebSocket frames against a fake planner.
 """
 
 import asyncio
+import json
 
 import pytest
 
@@ -25,6 +26,7 @@ from test_background_recovery import planner
 from test_server import client, frame, send, until
 from waits import at_once
 
+from freefall.brain.loop import REJECTED_FEEDBACK
 from freefall.server import dispatch
 
 
@@ -213,6 +215,130 @@ def test_a_report_read_after_the_click_counts_even_before_its_result(monkeypatch
     # Not the lag wait (FOCUS_REPORT_LAG_S, 1.2 s); a bound well under it,
     # with room for a busy runner.
     assert took < dispatch.FOCUS_REPORT_LAG_S - 0.2, f"the type waited {took:.2f} s"
+
+
+@pytest.mark.parametrize("target", [None, "Notes"])
+def test_a_key_line_names_the_front_app_it_was_sent_on(monkeypatch, target):
+    # The client refuses it when a report of another app crossed it on the way.
+    as_brain_host(monkeypatch, "macos")
+    planner(monkeypatch, [['type "hello"', "wait 10", 'done "typed"']], [])
+
+    async def run():
+        async with client("drive", platform="macos", drive_consent=True, target_app=target) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            await send(ws, "client.state", held=[], frontmost_app="Notes")
+            await send(ws, "input.text.append", text="type hello in Notes")
+            c = await next_line(ws)
+            await ack(ws, c)
+            return c, await next_line(ws)
+
+    key, wait = asyncio.run(run())
+    assert (key["line"], key.get("front")) == ('type "hello"', None if target else "Notes")
+    assert wait["line"].startswith("wait ") and "front" not in wait
+
+
+LINK = 'open "https://example.com/"'
+FRONT_CHANGED = {"via": "none", "front": "changed"}
+MIDWAY = {"via": "hid-events", "returned": "false"}
+
+
+def refused_by_client(monkeypatch, turns, answers, task="write it"):
+    """Run `turns` on a client in front of Notes. `answers[i]` is (the app in
+    front once line i ended, what it observed when it refused the line; None:
+    it ran). Returns the lines sent, each prompt after the first, and what the
+    user was asked with the number of lines sent before."""
+    as_brain_host(monkeypatch, "macos")
+    seen, lines, asked = [], [], []
+    planner(monkeypatch, turns, seen)
+
+    async def run():
+        async with client("drive", platform="macos", drive_consent=True) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            s.cfg.max_turns = len(turns)
+            await send(ws, "client.state", held=[], frontmost_app="Notes")
+            pictures = asyncio.create_task(show(ws))
+            await send(ws, "input.text.append", text=task)
+            while len(lines) < len(answers):
+                async with asyncio.timeout(5):
+                    event = json.loads(await ws.recv())
+                data = event["data"]
+                if event["type"] == "confirm.request":
+                    asked.append((len(lines), data["summary"]))
+                    await send(ws, "confirm.reply", confirm_id=data["confirm_id"], approved=True)
+                if event["type"] != "computer.commands":
+                    continue
+                c = data["cmds"][0]
+                app, observed = answers[len(lines)]
+                lines.append(c["line"])
+                if observed is None:
+                    await ack(ws, c, **({"open": "url"} if c["line"] == LINK else {}))
+                else:
+                    result = dict(cmd_id=c["cmd_id"], at=1, ok=False, error="stale_target", observed=observed)
+                    await send(ws, "computer.command.results", results=[result])
+                await front(ws, app)
+            pictures.cancel()
+
+    async def show(ws):
+        for seq in range(18, 200):
+            await ws.send(frame(seq=seq, color=("gray", "white")[seq % 2]))
+            await send(ws, "media.frame.meta", seq=seq, display=7)
+            await asyncio.sleep(0.1)
+
+    asyncio.run(run())
+    return lines, [last for _, last in seen[1:]], asked
+
+
+@pytest.mark.parametrize(
+    "first, answers, instead_of",
+    [
+        # The browser the task opened came forward late: the line goes there next.
+        ([LINK, 'type "b"'], [("Notes", None), ("Safari", FRONT_CHANGED), ("Safari", None)], None),
+        # Another app came forward over the one the task types into.
+        (['type "a"', 'type "b"'], [("Notes", None), ("Mail", FRONT_CHANGED)], "Notes"),
+        ([LINK, 'type "a"', 'type "b"'], [("Safari", None), ("Safari", None), ("Mail", FRONT_CHANGED)], "Safari"),
+        # Refused for another reason with the browser in front, then another app came forward.
+        ([LINK, 'type "b"'], [("Safari", None), ("Mail", {"via": "none", "detail": "the command box"})], "Safari"),
+        # Part of the line went into Safari, so that is the app it types into.
+        ([LINK, 'type "b"'], [("Safari", None), ("Mail", MIDWAY)], "Safari"),
+    ],
+)
+def test_a_line_the_client_refused_does_not_choose_the_app(monkeypatch, first, answers, instead_of):
+    turns = [first, ['type "b"', 'done "ok"'], ['done "stop"']]
+    answers = [*answers, ("Mail", None)]
+    lines, prompts, _ = refused_by_client(monkeypatch, turns, answers)
+    if instead_of is None:
+        assert lines == [*first, 'type "b"', 'done "ok"'], lines
+        assert "is in front, not" not in "".join(prompts)
+    else:
+        assert lines == [*first, 'done "stop"'], lines
+        assert f'type "b" did not run: Mail is in front, not {instead_of}' in prompts[1]
+
+
+TWO_LINES = 'type "Hi Sam\\nBye"'
+
+
+@pytest.mark.parametrize(
+    "line, observed, midway, sent",
+    [
+        (TWO_LINES, {"via": "hid-events", "returned": "true"}, True, True),
+        ("press return+tab", {"via": "hid-events", "returned": "true"}, True, True),
+        (TWO_LINES, MIDWAY, True, False),
+        (TWO_LINES, FRONT_CHANGED, False, False),
+        (TWO_LINES, {}, False, False),  # a client that says nothing more
+    ],
+)
+def test_a_line_stopped_midway_is_not_told_as_one_that_did_not_run(monkeypatch, line, observed, midway, sent):
+    turns = [[line], [line, 'done "ok"']]
+    answers = [("Notes", observed), ("Notes", None), ("Notes", None)]
+    lines, prompts, asked = refused_by_client(monkeypatch, turns, answers, task="send Sam a message in the chat")
+    assert lines == [line, line, 'done "ok"'], lines
+    assert ("Part of this line may already be in the field, so check the screen" in prompts[0]) is midway
+    assert (REJECTED_FEEDBACK in prompts[0]) is not midway
+    assert ("A Return in it went out" in prompts[0]) is sent
+    if not midway:
+        assert f"{line} failed: stale_target | {REJECTED_FEEDBACK}\n" in prompts[0]
+    again = [summary for before, summary in asked if before == 1]
+    assert any("sends again" in summary for summary in again) is sent, asked
 
 
 @pytest.mark.usefixtures("unnamed_points_run")

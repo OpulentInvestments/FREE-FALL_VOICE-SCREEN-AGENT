@@ -338,6 +338,7 @@ class WireSink(Executor):
         # its task types into (SessionBrain.keys_elsewhere); an open's result.
         self.keys_elsewhere = None
         self.opened = lambda result: None
+        self.front_changed = False  # the client refused the last line because another app came forward
         # Words of a streaming say line are on the client's card, and its
         # complete `say` has not been sent yet (SayStream).
         self.say_open = False
@@ -429,6 +430,12 @@ class WireSink(Executor):
             frame_seq=frame.seq,
             mode=mode,
         )
+        if cmd.verb in ("type", "press", "hold") and mode == "drive" and not s.target_app:
+            front = s.state.get("frontmost_app")
+            if isinstance(front, str):
+                # The app keys_elsewhere just let the line go on. The client
+                # refuses the line if its report of another app crossed it.
+                item["front"] = front
         if self.drive_task is not None:
             item["task_id"] = self.drive_task[0]  # the app runs a Drive line only for the task it allowed
         if point := target(cmd, frame):
@@ -475,6 +482,11 @@ class WireSink(Executor):
             return ExecResult(cmd, error=NO_ACKNOWLEDGEMENT)
         if not isinstance(reply, dict) or reply.get("ok") is not True:
             error = reply.get("error") if isinstance(reply, dict) else None
+            seen = reply.get("observed") if isinstance(reply, dict) else None
+            seen = seen if isinstance(seen, dict) else {}
+            self.front_changed = seen.get("front") == "changed"
+            if error == "stale_target" and seen.get("via") == "hid-events":
+                error = STOPPED_AFTER_RETURN if seen.get("returned") == "true" else STOPPED_MIDWAY
             return ExecResult(cmd, error=error or "refused by the app")
         if cmd.verb in MUTATING:
             acked = s.clock.now()
@@ -530,6 +542,14 @@ class WireSink(Executor):
             self.opened(result)
         return result
 
+
+# The Mac client stopped a Drive line because another app came forward, after
+# it had posted some of the line. The planner reads the words after the code.
+STOPPED_MIDWAY = (
+    "stopped_midway: another app came to the front. Part of this line may already be in the field, so check the "
+    "screen before you repeat it."
+)
+STOPPED_AFTER_RETURN = STOPPED_MIDWAY + " A Return in it went out, so a message may already be sent."
 
 # Client refusals the planner can work around. Nothing was posted for any of
 # them, so another turn is safe. A safety denial, a failed post or anything
@@ -1077,7 +1097,7 @@ class SessionBrain(Brain):
         """A line the Windows app refused for another window in front, after
         it may have sent part of it (a Return in a typed text can have gone
         out): a send in it counts as sent, so the next send there asks."""
-        if super()._may_have_sent(cmd, error):
+        if super()._may_have_sent(cmd, error) or error == STOPPED_AFTER_RETURN:
             return True
         return bool(covered(error, cmd, self.executor.s)) and in_parts(cmd)
 
@@ -1325,6 +1345,7 @@ class SessionBrain(Brain):
             return  # Drive: a name not found never turns into a web page or a download
         if not s.local:
             sync_held(self.executor.held, s.state.get("held", []))
+        key_app = self._key_app
         preview = await self._start_cmd(cmd, frame)
         try:
             # The risk check already read the planner's line; from here on
@@ -1373,6 +1394,12 @@ class SessionBrain(Brain):
                 # a third time.
                 self._turn_actions.pop()
             self.interrupt("command rejected")
+            if error in (STOPPED_MIDWAY, STOPPED_AFTER_RETURN):
+                self._refused_may_have_run = True
+                error = "stale_target"  # from here on as any changed screen
+            elif error == "stale_target" and self.executor.front_changed:
+                # None of its keys went out, so it does not settle which app the task types into.
+                self._key_app = key_app
             if held_back(error, s, frame):
                 pass  # the next turn waits for the pictures, at most frames_held_max_s
             elif error == "stale_target":
