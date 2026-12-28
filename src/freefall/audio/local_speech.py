@@ -289,6 +289,11 @@ def ca_problem() -> str | None:
     return None
 
 
+def _mb_hint(size: int) -> str:
+    """Add a decimal estimate for large files alongside the exact byte count."""
+    return f" ({size / 1_000_000:.1f} MB)" if size >= 1_000_000 else ""
+
+
 def _check_install_space(folder: Path, model: LocalModel) -> None:
     """Reject a definite shortfall before copying or requesting the first file."""
     try:
@@ -299,9 +304,11 @@ def _check_install_space(folder: Path, model: LocalModel) -> None:
     except OSError:
         return
     if free < needed:
+        shortfall = needed - free
         raise LocalSpeechError(
-            f"Not enough disk space for the speech model. Missing files need {needed} bytes, "
-            f"{free} bytes are free. Free at least {needed - free} more bytes and try again."
+            f"Not enough disk space for the speech model. Missing files need {needed} bytes{_mb_hint(needed)}, "
+            f"{free} bytes{_mb_hint(free)} are free. Free at least {shortfall} more bytes{_mb_hint(shortfall)} "
+            "and try again."
         )
 
 

@@ -193,17 +193,34 @@ def no_client(*_, **__):
     raise AssertionError("an HTTP client was built for a local install")
 
 
-def test_speech_model_command_reports_space_shortfall_before_creating_a_client(files, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "needed, free, shortfall",
+    [
+        (5010, 3000, "2010 more bytes"),
+        (640_100_010, 500_000_000, "140100010 more bytes (140.1 MB)"),
+        (640_100_010, 640_100_000, "10 more bytes"),
+    ],
+)
+def test_speech_model_command_reports_space_shortfall_before_creating_a_client(
+    files, monkeypatch, capsys, needed, free, shortfall
+):
+    # Set the advertised size without allocating or downloading a large model.
+    model = local_speech.MODELS[SPEC]
+    monkeypatch.setitem(model.files, "a.onnx", ("onnx/a.onnx", needed - len(files["vocab.txt"]), "unused"))
     monkeypatch.setattr(local_speech, "python_supported", lambda: True)
     monkeypatch.setattr(local_speech, "runtime_available", lambda: True)
-    monkeypatch.setattr("shutil.disk_usage", lambda _: Mock(free=3000))
+    monkeypatch.setattr("shutil.disk_usage", lambda _: Mock(free=free))
     monkeypatch.setattr(httpx, "Client", no_client)
     monkeypatch.setattr("signal.signal", lambda *_: None)
     assert main(["speech-model", "install", SPEC]) == 1
     out = capsys.readouterr().out
     assert out.startswith("error Not enough disk space")
-    assert "Free at least 2010 more bytes" in out
+    assert f"Free at least {shortfall} and try again." in out
     assert "ready" not in out
+    assert "(0.0 MB)" not in out
+    if free == 500_000_000:
+        assert "640100010 bytes (640.1 MB)" in out
+        assert "500000000 bytes (500.0 MB)" in out
 
 
 def test_a_local_install_builds_no_client_even_when_the_ca_file_is_missing(files, tmp_path, monkeypatch):
