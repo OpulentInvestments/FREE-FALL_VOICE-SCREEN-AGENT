@@ -430,3 +430,12 @@ def test_swift_codable_fields_agree_with_the_spec():
         if schema["x-direction"] == C2B:
             always = {f for f, (_, opt) in fields.items() if not opt}
             assert required <= always, f"{swift_name} may omit required {sorted(required - always)}"
+
+
+def test_gaze_timing_is_owner_local_and_estimates_are_not_word_timestamps():
+    assert not errors(envelope("live.gaze", {"timing_status": "untimed"}))
+    assert errors(envelope("live.gaze", {"timing_status": "private transcription"}))
+    data = dict(token=2, turn=7, stage="request", onset=1.2, word=None, reference=1.4, reference_basis="estimated")
+    assert not errors(envelope("live.gaze_review", dict(data, speech_end=2.8)))
+    assert not errors(envelope("live.gaze_review", dict(data, speech_end=None)))
+    assert errors(envelope("live.gaze_review", dict(data, reference_basis="unverified")))

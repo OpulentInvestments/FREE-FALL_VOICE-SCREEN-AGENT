@@ -436,7 +436,45 @@ final class AppState: ObservableObject {
     let microphones: AudioInputListing
     var pasteboard: PasteboardWriting = SystemPasteboard()
 
-    @Published var status: ConnectionStatus = .off
+    @Published var settingsPane: SettingsView.Pane? = .general
+    // Only an explicit Live opt-in can arm the camera. Never migrate the
+    // old single-question flag into permission for a continuous session.
+    @Published var gazeLiveEnabled: Bool {
+        didSet {
+            defaults.set(gazeLiveEnabled, forKey: "GazeLive.enabled")
+            gazeLiveStatus = ""
+            if !gazeLiveEnabled {
+                cancelGazeAccess()
+                gazeRestart = nil
+                gazeRetryDisplay = nil
+                MainActor.assumeIsolated { gazeController.interrupted() }
+            }
+        }
+    }
+    static let gazeReconnectNote = "Live is disconnected. Reconnect before starting Live."
+    @Published var gazeLiveStatus = ""
+    @Published var gazeAccessTask: Task<Void, Never>?
+    @Published var gazeLiveDisplay: DisplayGeometry?
+    var gazeLiveRunning: Bool { gazeLiveDisplay != nil }
+    var gazeMicOpen = false
+    var gazeStream: GazeLive?
+    @MainActor lazy var gazeReview = GazeReview(defaults: defaults)
+    @Published var gazeRestart: UUID?
+    var gazeRetryDisplay: UInt32?
+    var openGazePermission: (String) -> Void = { PermissionsModel.open($0) }
+    lazy var restoreGazeStandby: (UInt32) -> Void = { [weak self] id in self?.connect(requiredDisplay: id) }
+    @MainActor lazy var gazeController = GazeCalibrationController(host: self)
+    var gazeStarting: Bool { gazeRestart != nil || gazeAccessTask != nil || (gazeLiveEnabled && wantsLive) }
+    @Published var status: ConnectionStatus = .off {
+        didSet {
+            if status == .off || offersRetry { gazeRestart = nil }
+            if oldValue == .connected && status != .connected {
+                cancelGazeAccess()
+                cancelGazeCalibration()
+            }
+            if status == .connected && gazeLiveStatus == Self.gazeReconnectNote { gazeLiveStatus = "" }
+        }
+    }
     @Published var label: BuddyState = .idle
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
@@ -532,7 +570,14 @@ final class AppState: ObservableObject {
     var quietSessions = false
     var pendingText: [PendingText] = []
     var forcedMode: InputMode?
-    var session: ClientSession?
+    var session: ClientSession? {
+        didSet {
+            if oldValue !== session {
+                cancelGazeAccess()
+                cancelGazeCalibration()
+            }
+        }
+    }
     let mic: any MicrophoneStreaming
     var audioSeq: UInt32 = 0
     /// Monotonic clock for the microphone arrival watchdog; replaced in tests.
@@ -560,6 +605,12 @@ final class AppState: ObservableObject {
          loginItem: LaunchAtLogin = LaunchAtLogin(), microphones: AudioInputListing = CoreAudioInputs(),
          mic: any MicrophoneStreaming = MicStreamer()) {
         self.defaults = store
+        // Test and self-test hosts have synthetic permission readings. Never
+        // replace the signed app’s doctor report with a test runner's grants.
+        if store !== UserDefaults.standard || Bundle.main.bundleIdentifier != "ai.freefall.app" {
+            recordReadiness = { _ in }
+        }
+        gazeLiveEnabled = store.bool(forKey: "GazeLive.enabled")
         self.memory = memory
         self.loginItem = loginItem
         self.microphones = microphones
@@ -776,7 +827,10 @@ final class AppState: ObservableObject {
 
     /// The streaming indicator line, while connected.
     var sendingText: String {
-        Disclosure.indicator(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
+        if gazeLiveRunning {
+            return "Gemini Live · Voice and answers\nDeepSeek Flash · Visual questions and marked crops"
+        }
+        return Disclosure.indicator(capture: captureMode, targetApp: sharedApp, recipients: recipients(includeLive: live),
                              active: menuBarActivity.isActive, voiceLocal: voiceStaysLocal, voiceOnly: onlyVoiceLeaves)
     }
 
@@ -948,11 +1002,14 @@ final class AppState: ObservableObject {
     private var connectionAttempt = UUID()
 
     /// Start the local brain if needed (and allowed), then open the session.
-    func connect() {
+    func connect() { connect(requiredDisplay: nil) }
+
+    func connect(requiredDisplay: UInt32?) {
         reconnectWork?.cancel()  // a connect now replaces a scheduled retry
         reconnectWork = nil
         let attempt = UUID()
         connectionAttempt = attempt
+        if gazeLiveRunning { endLive(notify: false) }
         closeSession()
         brainReportsVoiceLocal = nil  // the next brain says for itself
         brainReportsSpecs = []
@@ -992,7 +1049,7 @@ final class AppState: ObservableObject {
             // Keys are never pushed to a brain we did not start. A brain on
             // another machine is always named, even while ours runs here.
             brainNote = brain.running && local ? nil : externalBrainNote
-            openSession(at: url)
+            openSession(at: url, requiredDisplay: requiredDisplay)
             return
         }
         brainNote = brain.running ? nil : "Starting the brain"
@@ -1003,7 +1060,7 @@ final class AppState: ObservableObject {
             switch outcome {
             case .started:
                 self.brainNote = self.brain.movedNote  // nil unless another program held the port
-                self.openSession(at: url)
+                self.openSession(at: url, requiredDisplay: requiredDisplay)
             case .alreadyRunning where !self.brain.running:
                 // Something this app did not start holds the brain's port: it
                 // could be another user's process or a sandboxed app, so it
@@ -1016,7 +1073,7 @@ final class AppState: ObservableObject {
                 self.endLiveWithoutSession()
             case .alreadyRunning:
                 self.brainNote = nil
-                self.openSession(at: url)
+                self.openSession(at: url, requiredDisplay: requiredDisplay)
             case .failed(let why):
                 self.brainNote = why
                 self.status = .unreachable(why)
@@ -1172,7 +1229,7 @@ final class AppState: ObservableObject {
         return cfg
     }
 
-    func openSession(at url: URL) {
+    func openSession(at url: URL, requiredDisplay: UInt32? = nil) {
         closeSession()
         var cfg = sessionConfig(at: url)
         if let own = brain.ownerConnection(for: url) {
@@ -1191,7 +1248,9 @@ final class AppState: ObservableObject {
             if reconnectAttempt > 0 { recover(after: why) }
             return
         }
-        overlay.setVisibleToCapture(letModelSeeFreefall)
+        guard configureGaze(&cfg, requiredDisplay: requiredDisplay) else { return }
+        if cfg.gazeLive { cfg.capture.includeOwnWindows = false }
+        overlay.setVisibleToCapture(cfg.capture.includeOwnWindows)
         overlay.drawing.setVisibleToModel(drawingsVisible)
         let s = ClientSession(config: cfg, overlay: overlay)
         s.coveredTextAllowed = { [weak self] in self?.consent.coversScope ?? false }
@@ -1205,6 +1264,7 @@ final class AppState: ObservableObject {
     /// so tests can drive a session that never connects anywhere.
     func wire(_ s: ClientSession) {
         let url = s.config.brainURL  // scrubbed from what the UI and the log show
+        wireGaze(s)
         s.events.connected = { [weak self, weak s] created in
             guard let self, let s, self.session === s else { return }
             self.status = .connected
@@ -1237,6 +1297,10 @@ final class AppState: ObservableObject {
                 return
             }
             self.rememberedTaskIDs.removeAll()
+            if s.config.gazeLive || self.gazeLiveRunning {
+                self.gazeConnected(s)
+                return
+            }
             if !self.firstLook { self.sendMemory() }  // before any queued request, so its plan gets it
             let queued = self.pendingText
             self.pendingText.removeAll()
@@ -1263,9 +1327,10 @@ final class AppState: ObservableObject {
             self.retireUnfinishedTasks()  // they cannot resume on a new connection
             let why = BrainLaunch.scrub(reason, url: url)  // shown in the UI: never a token from the URL
             self.status = .unreachable(why)
+            if self.gazeLiveRunning { self.gazeLiveStatus = "Local connection lost. Gaze Live stopped." }
             self.failPending(why)
             if self.live { self.endLive(notify: false) }
-            if lost { self.recover(after: why) }
+            if lost && !s.sharingStoppedByUser && !s.config.gazeLive { self.recover(after: why) }
             // Not the brain: say which switch Drive needs (public #2862).
             if why == InputReadiness.driveNeedsInputMonitoring {
                 let problem = InputReadiness.inputMonitoring()
@@ -1274,6 +1339,10 @@ final class AppState: ObservableObject {
         }
         s.events.liveState = { [weak self, weak s] l in
             guard let self, let s, self.session === s else { return }
+            if s.config.gazeLive {
+                self.updateGazeLive(l, session: s)
+                return
+            }
             self.liveDetail = l.error ?? l.provider.map { "\($0.split(separator: ":").last ?? "") · \(Int((l.fps ?? 1).rounded())) fps" }
             if l.on { self.liveError = nil; self.liveRan = true }
             if !l.on && self.live {
@@ -1325,12 +1394,20 @@ final class AppState: ObservableObject {
         s.closeCommandBox = { [weak self] in self?.closeCommandBox() }
     }
 
+    var canReplayHistory: Bool {
+        !gazeLiveRunning && !gazeStarting && MainActor.assumeIsolated { !gazeController.active }
+    }
+
     /// `replay`: History's "Replay in Dry-run". The title may have been written
     /// by the model or the Live model, so the brain starts it as a model task
     /// (origin "model") and it never becomes a remembered task or preference.
     func ask(_ text: String, replay: Bool = false) {
+        guard !gazeLiveRunning, !gazeStarting else { return }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if replay {
+            guard canReplayHistory else { return }
+        }
         // Name a missing permission now, instead of sending a request no frame can follow.
         if let problem = checkReadiness(for: .typed) {
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
@@ -1592,6 +1669,8 @@ final class AppState: ObservableObject {
     }
 
     func stop() {
+        cancelGazeAccess()
+        cancelGazeCalibration()
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
         cancelFirstLook("Stopped before it finished.")
@@ -1608,7 +1687,7 @@ final class AppState: ObservableObject {
 
     /// Starts the watchdog for one capture run and wires the mic callbacks to
     /// that run's generation, so a late callback from an earlier run is ignored.
-    private func beginAudioCapture(requiresLive: Bool) {
+    func beginAudioCapture(requiresLive: Bool) {
         audioWarningShowing = false
         audioWatchLock.lock()
         audioGeneration &+= 1
@@ -1628,9 +1707,20 @@ final class AppState: ObservableObject {
             self.audioWatchLock.unlock()
             guard current == gen else { return }
             if requiresLive && !self.live { return }
-            self.audioSeq &+= 1
-            self.session?.sendAudio(c, seq: self.audioSeq)
             self.noteAudio(gen, at: self.audioClock())
+            self.audioSeq &+= 1
+            guard let session = self.session else { return }
+            if requiresLive, session.config.gazeLive {
+                let time = self.mic.chunkStart(on: session.clock)
+                    ?? max(0, session.clock.now() - Double(c.count) / 48_000)
+                session.sendAudio(c, seq: self.audioSeq, start: time)
+                DispatchQueue.main.async { [weak self, weak session] in
+                    guard let self, self.session === session, self.audioGeneration == gen else { return }
+                    self.gazeStream?.audio(c, at: time)
+                }
+            } else {
+                session.sendAudio(c, seq: self.audioSeq)
+            }
         }
         stopAudioWatch?()
         stopAudioWatch = startAudioWatch { [weak self] in self?.checkMicrophoneAudio() }
@@ -1718,14 +1808,43 @@ final class AppState: ObservableObject {
     /// Live on: the mic streams continuously to the live model, which watches
     /// the screen and acts through the same safety gate and modes.
     func setLive(_ on: Bool) {
+        if gazeRestart != nil {
+            if !on { gazeRestart = nil; gazeLiveStatus = "" }
+            return
+        }
+        if gazeAccessTask != nil {
+            if !on { cancelGazeAccess() }
+            return
+        }
+        // A close before consent is also a stop. Otherwise the pending
+        // request blocks Ask and could start Live on a later acceptance.
+        if !on && wantsLive {
+            wantsLive = false
+            if disclosureAccepted { needsDisclosure = false }
+        }
         if on == live { return }
         liveError = nil
-        if !on { wantsLive = false; endLive(notify: true); return }
+        if !on {
+            wantsLive = false
+            if gazeLiveRunning { gazeLiveStatus = "" }
+            endLive(notify: true)
+            return
+        }
+        // Explicit second start: wait for the ordinary socket and *its* new
+        // shared frame, then re-run all permissions and disclosure checks.
+        if gazeLiveEnabled, resumeGazeOnRequest() { return }
+        // A second click while disconnected must not erase the original cause.
+        if gazeLiveEnabled && status != .connected && !gazeLiveStatus.isEmpty { return }
+        if gazeLiveEnabled { gazeLiveStatus = "" }
         // Live streams the mic to its model: refused while the voice stays on
         // this Mac (the brain refuses it too), before asking for any consent.
         if voiceKeptLocal || voiceStaysLocal {
             wantsLive = false
             notify(.liveRefused(model: LocalSpeechModel.named(speechModel), whisperServer: voiceLocal), state: .error)
+            return
+        }
+        if gazeLiveEnabled, let issue = MainActor.assumeIsolated({ gazeLiveBlock() }) {
+            gazeLiveStatus = issue
             return
         }
         // The Live model's company must be in what the user accepted; if it
@@ -1734,6 +1853,12 @@ final class AppState: ObservableObject {
             wantsLive = true
             needsDisclosure = true
             showDisclosure()
+            return
+        }
+        if gazeLiveEnabled {
+            MainActor.assumeIsolated {
+                prepareGazeDevices(offerTiming: true) { [weak self] in self?.beginGazeLive() }
+            }
             return
         }
         if listening { stopListening() }
@@ -1753,16 +1878,29 @@ final class AppState: ObservableObject {
 
     func endLive(notify: Bool) {
         guard live else { return }
+        let previous = gazeLiveDisplay
         live = false
+        if previous != nil {
+            gazeLiveDisplay = nil
+            gazeMicOpen = false
+            MainActor.assumeIsolated {
+                gazeReview.detach(gazeLiveStatus)
+                gazeStream?.stop()
+            }
+            gazeStream = nil
+        }
         liveDetail = nil
         mic.stop()
         endAudioCapture()
         if notify { session?.stopLive() }
+        if let previous { closeGazeSession(previous, restore: notify) }
+        overlay.model.setMicLevel(0)
         overlay.model.set(state: .idle)
     }
 
     /// Push to talk: hold ⌃Space. In Live mode the mic is already open.
     func startListening() {
+        guard !gazeStarting else { return }
         session?.stopSpeaking()  // the talk shortcut silences Freefall at once
         guard !listening, !live else { return }
         guard disclosureAccepted else { needsDisclosure = true; showDisclosure(); return }
@@ -1900,7 +2038,7 @@ final class AppState: ObservableObject {
     var memoryContext: String { companion.memoryEnabled ? memory.context() : "" }
 
     func sendMemory() {
-        guard status == .connected else { return }
+        guard status == .connected, !gazeLiveRunning else { return }
         session?.setMemory(memoryContext)
     }
 

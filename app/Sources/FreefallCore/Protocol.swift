@@ -16,6 +16,7 @@ public enum EventType {
     public static let driveReply = "drive.reply"
     public static let clientState = "client.state"
     public static let mediaFrameMeta = "media.frame.meta"
+    public static let liveGaze = "live.gaze"
     public static let liveStart = "live.start"
     public static let liveStop = "live.stop"
     public static let axResult = "ax.result"
@@ -28,6 +29,8 @@ public enum EventType {
     /// The user cleared, dismissed or paused drawings, or one moved (docs/draw.md).
     public static let drawEvent = "draw.event"
     // brain -> client
+    public static let liveGazeReview = "live.gaze_review"
+    public static let liveGazeStage = "live.gaze_stage"
     public static let liveState = "live.state"
     public static let liveTranscript = "live.transcript"
     public static let liveActivity = "live.activity"
@@ -233,13 +236,155 @@ public struct LiveStart: Codable, Equatable, Sendable {
     /// Play the live model's voice. Spoken replies are opt-in: the brain sends
     /// no voice unless this is true.
     public var speak: Bool?
+    public var visual_gaze: Bool?
+    public var gaze_dialogue: Int?
+    public var dual_gaze: Bool?
+    public var vision_model: String?
     public init(provider: String? = nil, speak: Bool? = nil) {
         self.provider = provider
         self.speak = speak
     }
 }
 
+public struct LiveGazeHint: Encodable, Sendable {
+    public let seq: UInt32
+    public let at, x, y, radius, screen_long: Double
+    public let raw_x, raw_y: Double?
+    public let historical: Bool
+    public let evidence = true
+
+    public init(seq: UInt32, at: Double, point: CGPoint, width: Int, height: Int, historical: Bool, raw: CGPoint? = nil) {
+        raw_x = raw.map { Double($0.x) }
+        raw_y = raw.map { Double($0.y) }
+        self.seq = seq
+        self.at = at
+        x = point.x
+        y = point.y
+        screen_long = Double(max(width, height))
+        radius = min(screen_long / 12, Double(min(width, height)) / 6) / Double(min(width, height))
+        self.historical = historical
+    }
+}
+
+/// One camera observation. An unpaired sample can only refer to the exact
+/// previously paired eye and screen. Older receivers treat it as a loss.
+package enum LiveGazeSample: Encodable, Sendable {
+    case matched(LiveGazeHint)
+    case unpaired(at: Double, previous: LiveGazeHint)
+    case lost(at: Double)
+
+    package var hint: LiveGazeHint? {
+        if case .matched(let hint) = self { return hint }
+        return nil
+    }
+
+    private struct Reference: Encodable {
+        let eye: Double
+        let seq: UInt32
+    }
+
+    private struct Gap: Encodable {
+        let at: Double
+        let same: Reference?
+        let lost = true
+        let evidence = true
+    }
+
+    package func encode(to encoder: Encoder) throws {
+        switch self {
+        case .matched(let hint):
+            try hint.encode(to: encoder)
+        case .lost(let at):
+            try Gap(at: at, same: nil).encode(to: encoder)
+        case .unpaired(let at, let previous):
+            let same = Reference(eye: previous.at, seq: previous.seq)
+            try Gap(at: at, same: same).encode(to: encoder)
+        }
+    }
+}
+
+/// Local geometry only. Never add OCR text to this payload.
+package struct GazeElement: Encodable, Sendable {
+    let unit: String
+    let x, y, w, h: Double
+
+    package init(_ unit: String, _ rect: CGRect) {
+        self.unit = unit
+        x = rect.minX
+        y = 1 - rect.maxY
+        w = rect.width
+        h = rect.height
+    }
+}
+
+package struct TimedSpeech: Encodable {
+    let token: String
+    let at, duration: Double
+
+    package init(_ token: String, _ at: Double, _ duration: Double) {
+        self.token = token
+        self.at = at
+        self.duration = duration
+    }
+
+    package func encode(to encoder: Encoder) throws {
+        var c = encoder.unkeyedContainer()
+        try c.encode(token)
+        try c.encode(at)
+        try c.encode(duration)
+    }
+}
+
+/// Local owner-socket events. These are never part of a model prompt.
+public struct GazeReviewEvent: Decodable {
+    public struct Picture: Codable, Sendable {
+        public let seq, width, height: Int
+        public let screen, eye, x, y, cx, cy, radius: Double
+        public let basis: String
+        public let historical: Bool
+        public let jpeg: Data
+    }
+    public var token: Int
+    public var turn: Int
+    public var stage: String
+    public var question: String?
+    public var answer: String?
+    public var reply: String?
+    public var reason: String?
+    public var signal: String?
+    public var onset: Double?
+    public var word: Double?
+    public var reference: Double?
+    public var reference_basis: String?
+    public var speech_end: Double?
+    public var since_ms: Int?
+    public var elapsed_ms: Int?
+    public var candidate_seq: Int?
+    public var correction: String?
+    public var candidate_offset_ms: Int?
+    public var observations: Int?
+    // In-memory review only. Never assign to the archive's request pictures.
+    public var candidate_picture: Picture?
+    public var pictures: [Picture]?
+    public var cited: [Int]?
+    public var omitted: Bool?
+}
+
+public struct LiveGazeStage: Decodable {
+    public var turn: Int?
+    public var answer: String?
+    public var stage: String
+    public var reason: String?
+}
+
 public struct LiveState: Codable, Equatable, Sendable {
+    public var visual_gaze: Bool?
+    public var dual_gaze: Bool?
+    public var vision_model: String?
+    public var confirmedGaze: Bool {
+        on && provider == LiveProviders.appDefault && visual_gaze == true
+            && dual_gaze == true && vision_model == "deepseek-flash"
+    }
     public var on: Bool
     public var provider: String?
     public var fps: Double?
@@ -531,6 +676,7 @@ public struct FrameMeta: Codable, Equatable, Sendable {
 // MARK: - Typed payloads (brain -> client)
 
 public struct SessionCreated: Codable, Equatable, Sendable {
+    public var gaze_live: Bool? = nil
     public var routines: Bool? = nil
     public var session: String
     public var brain: String?

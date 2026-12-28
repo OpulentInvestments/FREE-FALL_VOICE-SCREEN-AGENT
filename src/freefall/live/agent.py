@@ -21,7 +21,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageChops
 
@@ -34,6 +34,9 @@ from ..types import Frame, ToolSpec
 from .base import PER_MINUTE, LiveBackend, LiveEvent, Usage
 from .echo import TranscriptEcho, word_count
 from .resolve import Found, Resolver
+
+if TYPE_CHECKING:
+    from .gaze_dual import DualGaze
 
 _DEFAULT_TURN = "Act with tools as soon as the request is clear, even mid-sentence; harmless steps need no permission. Keep spoken replies to a few words and never read out coordinates."
 _SPOKEN_TURN = (
@@ -320,12 +323,16 @@ def _consume_result(task: asyncio.Task) -> None:
 
 class LiveAgent:
     closed = False  # set by close(); a closed agent never starts or runs a tool
+    # The opt-in adapter owns all read-only state. Ordinary Live and
+    # lightweight tool replay run without loading the gaze implementation.
+    dual: DualGaze | None = None
+    frame_after: int | None = None  # exclude prior crop-only frames after a mode change
 
     def __init__(
         self,
         session,
         backend: LiveBackend,
-        resolver: Resolver,
+        resolver: Resolver | None,
         decider,
         *,
         crop_below: float = 0.3,
@@ -413,10 +420,13 @@ class LiveAgent:
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
-        prompt = LIVE_PROMPT
-        if self.speak and self.backend.name.startswith("openai-realtime:"):
-            prompt = prompt.replace(_DEFAULT_TURN, _SPOKEN_TURN)
-        await self.backend.connect(prompt, TOOLS)
+        if self.dual is not None:
+            await self.dual.connect()
+        else:
+            prompt = LIVE_PROMPT
+            if self.speak and self.backend.name.startswith("openai-realtime:"):
+                prompt = prompt.replace(_DEFAULT_TURN, _SPOKEN_TURN)
+            await self.backend.connect(prompt, TOOLS)
         self.metrics.started_t = self.s.clock.now()
         self.loops = [
             asyncio.create_task(self._events()),
@@ -426,6 +436,8 @@ class LiveAgent:
 
     async def close(self) -> None:
         self.closed = True
+        if self.dual is not None:
+            await self.dual.close()
         self.cancel_tools()
         # A provider disconnect initiates shutdown from the event loop task itself.
         others = [t for t in self.loops if t is not asyncio.current_task()]
@@ -442,16 +454,23 @@ class LiveAgent:
         until they have let go of the session. The calling task is left
         alone: `task stop` is itself a tool and has to finish Session.stop
         and send its reply."""
+        if self.dual is not None and not self.closed:
+            self.dual.clear()
         caller = asyncio.current_task()
         cancelled = [t for t in list(self.tasks) if t is not caller and not t.done()]
         for t in cancelled:
             t.cancel()
         return cancelled
 
-    def feed_audio(self, pcm: bytes) -> None:
+    def feed_audio(self, pcm: bytes, *, at: float | None = None) -> None:
         """Client mic PCM16 24 kHz. Never blocks the receive loop."""
         if not pcm:
             return
+        if self.dual is not None:
+            packet = self.dual.filter_mic(at, pcm)
+            if packet is None:
+                return
+            pcm = packet
         try:
             self.audio_q.put_nowait(pcm)
         except asyncio.QueueFull:
@@ -507,8 +526,10 @@ class LiveAgent:
     async def _frames(self) -> None:
         """Change-gated frames at <= the backend's fps (paced by activity);
         crops of small changes for backends that bill each image separately."""
+        if self.dual is not None:
+            return await self.dual.prepare()  # Local only. No Live video in gaze sessions.
         ring = self.s.ring
-        last_seq, last_sent, prev = 0, -1e9, None
+        last_seq, last_sent, prev = self.frame_after or 0, -1e9, None
         while True:
             f = await ring.wait_for(lambda f, after=last_seq: f.seq > after, timeout=5)
             if f is None:
@@ -528,6 +549,7 @@ class LiveAgent:
             if self.frame_held(f):
                 self.metrics.frames_skipped += 1
                 continue
+            self.frame_after = None
             try:
                 with Image.open(BytesIO(f.jpeg)) as im:
                     img = im.convert("RGB")
@@ -640,6 +662,8 @@ class LiveAgent:
             # Live is off.
             self.trace.append({"t": round(s.clock.now(), 3), "after_close": ev.name})
             return
+        if self.dual is not None and await self.dual.consume(ev):
+            return
         if ev.kind == "tool_call":
             if ev.call_id and (ev.call_id in self._tool_tasks or ev.call_id in self._answered):
                 # The same call again (a reconnect that resends it): never a
@@ -657,6 +681,15 @@ class LiveAgent:
                 self.trace.append({"t": round(s.clock.now(), 3), "refused_echo": ev.name})
                 await self._reply(ev, {"ok": False, "error": self.echo_error})
                 return
+            # A tool can read the ring before the video pump sends its
+            # first frame. Keep Stop and other non-screen tools available.
+            if self.frame_after is not None and (
+                ev.name in ("act", "check", "draw", "find") or (ev.name == "task" and ev.args.get("op") == "delegate")
+            ):
+                frame = s.ring.newest()
+                if frame is None or frame.seq <= self.frame_after or self.frame_held(frame):
+                    await self._reply(ev, {"ok": False, "error": "waiting for a fresh screen frame"})
+                    return
             # What the call waits for is read now, not when its task first
             # runs: a transcript handled in between would be missed.
             t = asyncio.create_task(self._tool(ev, self._verdict_due()))
@@ -707,7 +740,10 @@ class LiveAgent:
         elif ev.kind == "transcript_out":
             if self.heard_stop:
                 return
-            self.agent_text += ev.text
+            if ev.replace_text:
+                self.agent_text = ev.text
+            else:
+                self.agent_text += ev.text
             await s.emit("live.transcript", role="agent", text=self.agent_text[-400:], final=False)
         elif ev.kind == "audio_out":
             if self.speak and not self.heard_stop:
@@ -936,8 +972,13 @@ class LiveAgent:
         self.refs[key] = found
         return key
 
+    async def _find(self, target: str, **options) -> Found | None:
+        if self.resolver is None:
+            return None
+        return await self.resolver.find(target, **options)
+
     async def tool_find(self, target: str = "") -> dict:
-        f = await self.resolver.find(target, wait_s=0.6)
+        f = await self._find(target, wait_s=0.6)
         if f is None:
             return {"ok": True, "found": False, "target": target}
         await self.s.emit(
@@ -964,7 +1005,7 @@ class LiveAgent:
                 parts.append(resolved[pos : m.start()])
                 desc = m.group(1) or m.group(2)
                 if desc:
-                    f = await self.resolver.find(desc)
+                    f = await self._find(desc)
                     if f is None:
                         return None, f"could not find {desc!r} on screen"
                     self._ref(f)
@@ -1056,7 +1097,7 @@ class LiveAgent:
             line = line.strip()
             while m := REF.search(line):
                 desc = m.group(1) or m.group(2)
-                f = await self.resolver.find(desc) if desc else self.refs.get(m.group(3))
+                f = await self._find(desc) if desc else self.refs.get(m.group(3))
                 if f is None:
                     return {"ok": False, "error": f"could not find {desc or m.group(3)!r} on screen"}
                 if desc:
@@ -1183,7 +1224,7 @@ class LiveAgent:
             "tool_calls": len(m.tool_calls),
             "usage": json.loads(json.dumps(m.usage.__dict__)),
             "cost_usd": round(m.usage.cost(self.backend.model) + mins * PER_MINUTE.get(self.backend.model, 0.0), 5),
-            "resolver": dict(self.resolver.stats),
+            "resolver": dict(self.resolver.stats) if self.resolver is not None else {},
             "decisions": m.decisions,
             "interrupts": m.interrupts,
             "errors": errors[-5:],

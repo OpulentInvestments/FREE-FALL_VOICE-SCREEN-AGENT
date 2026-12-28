@@ -484,6 +484,7 @@ class Session:
         self.connecting = None  # model server connections being opened (warm_connections)
         self.display = 0
         self.live = None
+        self._gaze_end_seq = None  # older frames were shared for local cropping only
         # Live start attempts so far: a late stop of an older Live reports its
         # end only when no newer attempt came since (live_stop, public #1374).
         self.live_starts = 0
@@ -711,6 +712,7 @@ class Session:
             **startup,
             session=self.id,
             brain=f"freefall/{__version__}",
+            **({"gaze_live": True} if self.owner else {}),
             provider=self.cfg.provider,
             decider=self.cfg.decider,
             # The app names every company these send data to in its disclosure,
@@ -748,6 +750,8 @@ class Session:
         (warm_provider: Codex's app-server) starts once per session; the model
         server connections (warm_connections) open with at most one round at
         a time, again at each request, so a pause past KEEPALIVE_S is covered."""
+        if self.gaze_only:
+            return
         if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
             self.warming = asyncio.create_task(self.warm_provider())
         self.warm_connections()
@@ -807,9 +811,13 @@ class Session:
         if kind == 2 and self.live is not None:
             if len(payload) % 2:
                 raise ValueError("invalid PCM16")
-            self.live.feed_audio(payload)
+            self.live.feed_audio(payload, at=ts)
             return
         if kind == 2:
+            # An audio callback may arrive after live_stop detaches the model.
+            # It is never push-to-talk audio on the dedicated socket.
+            if self.gaze_only:
+                return
             if len(payload) % 2:
                 self.drop_audio()
                 raise ValueError("invalid PCM16")
@@ -826,6 +834,9 @@ class Session:
             self.audio.extend(payload)
             self.feed_early(payload)
             return
+        if kind == 1 and self.live_gaze is not None:
+            if self.frames_held is not None or (self.ring.seq and seq <= self.ring.seq):
+                return  # in-flight JPEG from before an image pause
         if kind != 1 or (self.ring.newest() and seq <= self.ring.seq):
             raise ValueError("invalid frame kind or sequence")
         # An exact heartbeat can share the last accepted JPEG and its decoded
@@ -1066,6 +1077,16 @@ class Session:
         d = event["data"]
         if not isinstance(d, dict):
             raise ValueError("invalid event data")
+        if self.gaze_only and event["type"] not in {
+            "media.frame.meta",
+            "client.state",
+            "computer.input.nack",
+            "live.start",
+            "live.stop",
+            "live.gaze",
+        }:
+            await self.emit("error", code="gaze_read_only", message="Stop Gaze Live before starting a task.")
+            return
         match event["type"]:
             case "media.frame.meta":
                 if type(d["seq"]) is not int or (
@@ -1095,6 +1116,8 @@ class Session:
                         f.meta["meta_received"] = True
                         # wait_for_frame_meta: a line waits for this mapping.
                         self._frame_meta_changed.set()
+                        if self.live_gaze is not None and f is self.ring.newest():
+                            self.live_gaze.frame_meta(f)
                 # Readers wake on a push; this frame may only match now that
                 # its capture time is known (_settle, ring.shows_after).
                 self.ring.notify()
@@ -1156,7 +1179,7 @@ class Session:
                 # client cannot tell): never keep an older focus.
                 # Checked first: a malformed hold rejects the whole report,
                 # never half of it.
-                self.note_frames_held(d.get("frames_held"))
+                self.note_frames_held(d.get("frames_held"), voice_only=d.get("gaze_voice_only") is True)
                 # The session's first report is no switch: nothing was in front before it.
                 front_before = (
                     (self.state.get("frontmost_app"), self.state.get("frontmost_bundle")) if self.state_t else None
@@ -1224,7 +1247,17 @@ class Session:
                 # The client already has a live.state with the reason; keep the
                 # session open so it can retry. Direct callers (bench) still get it.
                 with suppress(LiveStartError):
-                    await self.live_start(d.get("provider"), speak=d.get("speak") is True)
+                    await self.live_start(
+                        d.get("provider"),
+                        speak=d.get("speak") is True,
+                        visual_gaze=d.get("visual_gaze") is True,
+                        dual_gaze=d.get("dual_gaze") is True,
+                        dialogue=d.get("gaze_dialogue") == 2,
+                        vision_model=d.get("vision_model"),
+                    )
+            case "live.gaze":
+                if self.owner and self.live_gaze is not None:
+                    self.live_gaze.receive(d)
             case "live.stop":
                 await self.live_stop()
             case "ax.result":
@@ -1758,7 +1791,7 @@ class Session:
                 self.tasks.done(tid)
                 self.stopped.add(tid)
 
-    def note_frames_held(self, reason):
+    def note_frames_held(self, reason, *, voice_only=False):
         """client.state's frames_held: a short reason while the client holds
         frames, absent once they flow again. Frames that arrived before now
         (brain time) may be stale."""
@@ -1772,6 +1805,13 @@ class Session:
             self._frame_generation += 1
         self.frames_held = (reason, self.frames_held[1] if self.frames_held else self.clock.now())
         self._frame_hold = self.frames_held
+        if self.live_gaze is not None:
+            if voice_only and self.owner and self.mode == "guide":
+                self.live_gaze.pause_images()
+            else:
+                self.live_gaze.clear()
+            self._validated_jpeg = None
+            self.ring.discard_frames()
         self.ring.notify()
 
     def frame_hold(self, frame=None):
@@ -2512,6 +2552,16 @@ class Session:
             log("Could not record instant command timings")
 
     # ------------------------------------------------------------- live mode
+    @property
+    def live_gaze(self):
+        return getattr(self.live, "dual", None)
+
+    @property
+    def gaze_only(self) -> bool:
+        # This Mac uses a dedicated connection, including during the Live
+        # handshake and shutdown. Older clients only signal it in live.start.
+        return "gaze.read_only" in self.capabilities or self.live_gaze is not None
+
     def drive_consent(self, asked) -> bool:
         """A client's drive_consent is a request (public #958): the app that
         started the brain sets it, any other client gets Drive only when the
@@ -2520,7 +2570,9 @@ class Session:
             return False
         return self.owner or getattr(self.cfg, "drive_allowed", False) is True
 
-    async def live_start(self, provider=None, speak=False):
+    async def live_start(
+        self, provider=None, speak=False, visual_gaze=False, dual_gaze=False, vision_model=None, dialogue=False
+    ):
         from ..live import LiveAgent, ProviderGrounder, Resolver, fallbacks, make_backend
 
         if self.live is not None or self.guard_tripped():
@@ -2530,6 +2582,19 @@ class Session:
         if provider is not None and not isinstance(provider, str):
             raise ValueError("invalid live provider")
         spec = provider or cfg.live_provider
+        if self.gaze_only or visual_gaze or dual_gaze or vision_model is not None:
+            if not (
+                self.owner
+                and self.mode == "guide"
+                and not self.target_app
+                and visual_gaze
+                and dual_gaze
+                and vision_model == "deepseek-flash"
+                and (spec == "gemini-live:gemini-live-1" or split_spec(spec)[0] == "fake")
+            ):
+                why = "Gaze Live requires the local app, Guide, Gemini Live 1 and DeepSeek Flash"
+                await self.emit("live.state", on=False, error=why)
+                raise LiveStartError(why)
         # The app that started the brain sends the user's Live choice; any
         # other client picks only what the brain's config allows (#957/#958).
         if provider and not self.owner:
@@ -2556,7 +2621,7 @@ class Session:
         # out of quota or not served yet). A client other than the app gets a
         # fallback only when the brain's config allows it too.
         candidates = [spec]
-        for alt in fallbacks(spec):
+        for alt in () if dual_gaze else fallbacks(spec):
             if not self.owner:
                 try:
                     egress.check("live provider", alt, cfg)
@@ -2568,6 +2633,19 @@ class Session:
             backend = None
             try:
                 backend = make_backend(candidate, cfg, silence_ms=cfg.live_silence_ms, speak=speak)
+                if dual_gaze:
+                    from ..live.gaze_dual import make_gaze_agent
+
+                    agent = make_gaze_agent(
+                        self,
+                        backend,
+                        speak=speak,
+                        fake=split_spec(spec)[0] == "fake",
+                        model=vision_model,
+                        dialogue=dialogue,
+                    )
+                    await agent.start()
+                    break
                 grounder = None
                 if cfg.grounder:
                     try:
@@ -2579,6 +2657,7 @@ class Session:
                 elements = self.elements if self.takes_tables else None
                 resolver = Resolver(ax, grounder, self.ring.newest, chooser=decider, elements=elements, ring=self.ring)
                 agent = LiveAgent(self, backend, resolver, decider, speak=speak)
+                agent.frame_after = self._gaze_end_seq
                 await agent.start()
                 break
             except Exception as exc:
@@ -2601,12 +2680,22 @@ class Session:
         self.live = agent
         self.drop_audio()
         self.audio_overflow = False
-        await self.emit("live.state", on=True, provider=backend.name, fps=backend.max_fps, audio_rate=24000)
+        await self.emit(
+            "live.state",
+            on=True,
+            provider=backend.name,
+            fps=backend.max_fps,
+            audio_rate=24000,
+            **({"visual_gaze": True, "dual_gaze": True, "vision_model": vision_model} if dual_gaze else {}),
+        )
         # Listening tells clients to drop pending commands and release held input.
         if not self.turn_busy():
             await self.label("Listening")
 
     async def live_stop(self, notify=True, *, disconnected=False, reason: str | None = None):
+        if self.live_gaze is not None:
+            # Fence the shared ring before close yields to a replacement Live.
+            self._gaze_end_seq = self.ring.seq
         agent, self.live = self.live, None
         if agent is None:
             return
@@ -2847,6 +2936,8 @@ class Session:
             await self.stop(False, wait=SHUTDOWN_CLOSE_WAIT_S if getattr(self, "shutting_down", False) else None)
 
     async def call(self, op, **args):
+        if self.gaze_only and op != "stop":
+            raise ValueError("Gaze Live is read-only. Stop it before using local controls.")
         if self.local and op == "run_task":
             self.validate_mode(args.get("mode") or self.mode)
         if self.local and op in ("observe", "run_task", "act", "decide") and not self.capture:

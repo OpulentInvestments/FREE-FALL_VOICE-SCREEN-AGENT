@@ -1066,6 +1066,25 @@ import Testing
         #expect(!mic.running)
     }
 
+    @Test func oneMicrophoneCallbackHasDistinctChunkTimesOnTheCaptureClock() throws {
+        let mic = MicStreamer()
+        let clock = SessionClock()
+        let ticks = mach_absolute_time()
+        let stamp = try #require(clock.at(hostTicks: ticks))
+        let pcm = AVAudioPCMBuffer(pcmFormat: PCMConverter.outputFormat, frameCapacity: 2400)!
+        pcm.frameLength = pcm.frameCapacity
+        memset(pcm.int16ChannelData![0], 0, Int(pcm.frameLength) * 2)
+        var starts: [Double] = []
+        mic.onChunk = { _ in
+            if let t = mic.chunkStart(on: clock) { starts.append(t) }
+        }
+        mic.handle(pcm, hostTicks: ticks)
+        try #require(starts.count == 2)
+        #expect(abs(starts[0] - stamp) < 0.001)
+        #expect(abs(starts[1] - stamp - 0.040) < 0.001)
+        #expect(!mic.running && mic.chunkStart(on: clock) == nil)
+    }
+
     @Test func micStreamerEmitsSilentBuffersAsAudio() {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
         let n = AVAudioFrameCount(48_000 * 0.2)

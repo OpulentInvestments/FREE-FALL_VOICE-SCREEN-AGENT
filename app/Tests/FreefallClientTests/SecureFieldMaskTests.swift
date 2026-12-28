@@ -270,6 +270,21 @@ import Testing
         #expect(s.newCapturer().seq == 40)  // the next frame is 41, which the brain accepts
     }
 
+    @MainActor @Test func firstHeldFrameInvalidatesLocalEvidenceBeforeTheUserWarning() async throws {
+        let session = ClientSession(config: SessionConfig())
+        let capture = session.newCapturer()
+        session.capturer = capture
+        var drops = 0
+        session.events.captureInvalidated = { drops += 1 }
+        capture.secureFields = { _ in .hold(.noBounds) }
+        for _ in 0..<2 {
+            capture.emit(try Self.white(), width: 160, height: 120, changed: [], area: Self.area)
+        }
+        await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        #expect(drops == 1)
+        #expect(capture.holdReported == nil)
+    }
+
     @Test func aLastingHoldIsReportedOncePerReasonAndClearedWhenFramesFlow() throws {
         let capture = ScreenCapturer(options: CaptureOptions(), clock: SessionClock()) { _ in }
         var reports: [SecureFieldMask.Hold?] = []

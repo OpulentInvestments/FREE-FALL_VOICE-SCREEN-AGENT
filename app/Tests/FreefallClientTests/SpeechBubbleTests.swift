@@ -91,3 +91,44 @@ import Testing
     m.sayPartial("Next", at: 101.0)
     #expect(m.bubble?.start == 101.0)
 }
+
+@MainActor @Test func liveCaptionDoesNotRetypeOrFadeBetweenChunks() throws {
+    let model = BuddyModel()
+    model.liveCaption("这里", final: false)
+    let first = try #require(model.bubble)
+    #expect(first.visible(at: first.start) == 2)
+    #expect(!first.expired(at: first.start + 8))
+    model.liveCaption("这里是港口", final: false)
+    let more = try #require(model.bubble)
+    #expect(more.start == first.start)
+    #expect(more.visible(at: first.start - 0.01) >= 2)
+    model.liveCaption("这里是海港。", final: true)
+    let end = try #require(model.bubble)
+    #expect(end.text == "这里是海港。")
+    #expect(end.visible(at: end.start) == 6)
+    #expect(end.expired(at: end.start + 10))
+}
+
+@MainActor @Test func liveVisualAnswerIsNotReplacedByPartialVoice() {
+    let model = BuddyModel()
+    model.visualCaption("里面写的是 harbor。")
+    model.liveCaption("里", final: false)
+    #expect(model.bubble?.text == "里面写的是 harbor。")
+    model.liveCaption("这里写的是 harbor。", final: true)
+    #expect(model.bubble?.text == "这里写的是 harbor。")
+    model.liveCaption("第二个回答", final: false)
+    model.endLiveCaption()
+    #expect(model.bubble?.expired(at: BuddyModel.now + 10) != false)
+}
+
+@MainActor @Test func lateUserFinalDoesNotReplaceTheReplyAlreadyOnScreen() {
+    let model = BuddyModel()
+    model.liveCaption("右边是", final: false)
+    model.liveInputCaption("这里写着什么", final: true)
+    #expect(model.bubble?.text == "右边是")
+    model.liveInputCaption("等一下", final: false)
+    #expect(model.bubble?.text == "等一下")
+    model.endLiveCaption()
+    model.liveInputCaption("等一下", final: true)
+    #expect(model.bubble?.text == "等一下")
+}

@@ -196,6 +196,8 @@ pub struct ClientState {
     pub frames_held: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frames_held_since: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gaze_voice_only: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -226,10 +228,145 @@ pub struct FrameMeta {
 #[serde(deny_unknown_fields)]
 pub struct LiveStart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gaze_dialogue: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual_gaze: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dual_gaze: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision_model: Option<GazeVisionModel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
     /// Spoken replies are opt-in: anything but true keeps the voice silent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speak: Option<bool>,
+}
+
+/// Wire compatibility only. The Rust clients never opt in to camera input.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GazeVisionModel {
+    #[serde(rename = "deepseek-flash")]
+    DeepSeekFlash,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct GazeContinuity {
+    pub seq: u64,
+    pub eye: f64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GazeTimingStatus {
+    Audio,
+    Untimed,
+    Unavailable,
+    Error,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GazeUnit {
+    Word,
+    Line,
+    Block,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct GazeElement {
+    pub unit: GazeUnit,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum LiveGaze {
+    Observation {
+        seq: u64,
+        at: f64,
+        x: f64,
+        y: f64,
+        radius: f64,
+        screen_long: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw_x: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw_y: Option<f64>,
+        evidence: bool,
+        historical: bool,
+    },
+    Lost {
+        at: f64,
+        lost: bool,
+        evidence: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        same: Option<GazeContinuity>,
+    },
+    Segments {
+        segments: Vec<(String, f64, f64)>,
+    },
+    Elements {
+        seq: u64,
+        elements: Vec<GazeElement>,
+    },
+    Status {
+        timing_status: GazeTimingStatus,
+    },
+    Timing {
+        word_timing: bool,
+    },
+    Review {
+        review: u32,
+    },
+    Reference {
+        reference: f64,
+    },
+}
+
+impl LiveGaze {
+    fn valid(&self) -> bool {
+        match *self {
+            Self::Observation {
+                at,
+                x,
+                y,
+                radius,
+                screen_long,
+                raw_x,
+                raw_y,
+                evidence,
+                ..
+            } => {
+                evidence
+                    && at >= 0.0
+                    && (0.0..1.0).contains(&x)
+                    && (0.0..1.0).contains(&y)
+                    && raw_x.is_none_or(|v| (0.0..1.0).contains(&v))
+                    && raw_y.is_none_or(|v| (0.0..1.0).contains(&v))
+                    && radius > 0.0
+                    && screen_long > 0.0
+            }
+            Self::Lost {
+                at,
+                lost,
+                evidence,
+                same,
+            } => at >= 0.0 && lost && evidence && same.is_none_or(|s| s.eye >= 0.0),
+            Self::Segments { ref segments } => {
+                segments.len() <= 64 && segments.iter().all(|(text, _, _)| text.chars().count() <= 120)
+            }
+            Self::Elements { ref elements, .. } => elements.len() <= 320,
+            Self::Status { .. } => true,
+            Self::Timing { word_timing } => word_timing,
+            Self::Review { review } => review <= i32::MAX as u32,
+            Self::Reference { reference } => reference >= 0.0,
+        }
+    }
 }
 
 /// One row of the accessibility table. Role and names are untrusted app text.
@@ -410,6 +547,7 @@ pub enum ClientEvent {
     ClientState(ClientState),
     FrameMeta(FrameMeta),
     LiveStart(LiveStart),
+    LiveGaze(LiveGaze),
     LiveStop,
     AxResult(AxResult),
     AxElements(AxElements),
@@ -448,7 +586,20 @@ impl ClientEvent {
             ev::DRIVE_REPLY => ClientEvent::DriveReply(d(kind, data)?),
             ev::CLIENT_STATE => ClientEvent::ClientState(d(kind, data)?),
             ev::FRAME_META => ClientEvent::FrameMeta(d(kind, data)?),
-            ev::LIVE_START => ClientEvent::LiveStart(d(kind, data)?),
+            ev::LIVE_START => {
+                let start: LiveStart = d(kind, data)?;
+                if start.gaze_dialogue.is_some_and(|version| version != 2) {
+                    return Err("unknown gaze_dialogue version".to_string());
+                }
+                ClientEvent::LiveStart(start)
+            }
+            ev::LIVE_GAZE => {
+                let hint: LiveGaze = d(kind, data)?;
+                if !hint.valid() {
+                    return Err("invalid live.gaze".to_string());
+                }
+                ClientEvent::LiveGaze(hint)
+            }
             ev::LIVE_STOP => d::<Empty>(kind, data).map(|_| ClientEvent::LiveStop)?,
             ev::AX_RESULT => ClientEvent::AxResult(d(kind, data)?),
             ev::AX_ELEMENTS => ClientEvent::AxElements(d(kind, data)?),
@@ -477,6 +628,7 @@ impl ClientEvent {
             ClientEvent::ClientState(_) => ev::CLIENT_STATE,
             ClientEvent::FrameMeta(_) => ev::FRAME_META,
             ClientEvent::LiveStart(_) => ev::LIVE_START,
+            ClientEvent::LiveGaze(_) => ev::LIVE_GAZE,
             ClientEvent::LiveStop => ev::LIVE_STOP,
             ClientEvent::AxResult(_) => ev::AX_RESULT,
             ClientEvent::AxElements(_) => ev::AX_ELEMENTS,
@@ -593,6 +745,12 @@ pub struct InkDraw {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct LiveState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual_gaze: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dual_gaze: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vision_model: Option<GazeVisionModel>,
     pub on: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
@@ -602,6 +760,22 @@ pub struct LiveState {
     pub audio_rate: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct LiveGazeStage {
+    pub stage: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

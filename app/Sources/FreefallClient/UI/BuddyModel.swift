@@ -30,6 +30,12 @@ public final class BuddyModel: ObservableObject {
         public var text: String
         public var style: Style
         public var start: Double
+        /// Live already streams incremental snapshots. Only one-shot messages
+        /// need a typewriter. A stale display tick must not erase a live prefix.
+        var liveUpdate: Double?
+        var streaming = false
+        var visualPreview = false
+
         /// The words so far of a say line still streaming (`say.partial`):
         /// it stays up, without fading, until its complete line replaces it.
         public var partial = false
@@ -37,7 +43,7 @@ public final class BuddyModel: ObservableObject {
         public static func perChar(_ count: Int) -> Double { min(0.022, 0.9 / Double(max(1, count))) }
         /// Characters visible at `time` (type-on 22 ms per char, capped 0.9 s).
         public func visible(at time: Double) -> Int {
-            guard style == .say else { return text.count }
+            guard style == .say, liveUpdate == nil else { return text.count }
             return min(text.count, max(0, Int((time - start) / Self.perChar(text.count))))
         }
         public func expired(at time: Double) -> Bool {
@@ -45,6 +51,9 @@ public final class BuddyModel: ObservableObject {
             if partial { return time > start + Self.partialLimit }  // its line never came
             let typed = min(0.9, 0.022 * Double(text.count))
             let words = Double(text.split(separator: " ").count)
+            if let last = liveUpdate {
+                return time > last + (streaming ? 15 : 3) + 0.04 * words + Theme.Duration.slow
+            }
             return time > start + typed + 3 + 0.04 * words + Theme.Duration.slow
         }
         /// Streamed words with no complete line after this long are gone (a lost connection).
@@ -53,7 +62,7 @@ public final class BuddyModel: ObservableObject {
             guard style == .say, !partial else { return 1 }
             let typed = min(0.9, 0.022 * Double(text.count))
             let words = Double(text.split(separator: " ").count)
-            let fadeStart = start + typed + 3 + 0.04 * words
+            let fadeStart = (liveUpdate ?? (start + typed)) + (streaming ? 15 : 3) + 0.04 * words
             return time < fadeStart ? 1 : max(0, 1 - (time - fadeStart) / Theme.Duration.slow)
         }
     }
@@ -190,6 +199,7 @@ public final class BuddyModel: ObservableObject {
     var stateReset: Double?
     private static let quietLevel = 0.001
     private var rawLevel: Double = 0
+    private var liveStatusUntil: Double?
 
     public init() {
         let p = Displays.pointer
@@ -206,6 +216,7 @@ public final class BuddyModel: ObservableObject {
     }
 
     public func set(state s: BuddyState, text: String? = nil) {
+        liveStatusUntil = nil
         let changed = s != state
         holdWidth = Self.holdWidth(entering: s, from: state, shown: changed && !labelText.isEmpty ? shownRect?.width : nil,
                                    held: holdWidth)
@@ -230,6 +241,14 @@ public final class BuddyModel: ObservableObject {
             cancelPreview()  // the previewed line will not run
             onConfirm?(c.id, false)
         }
+    }
+
+    /// Reuse the pointer pill. New speech and stop supersede a label
+    /// immediately without a timer callback into the next session.
+    public func liveStatus(_ text: String, reading: Bool) {
+        guard confirm == nil else { return }
+        set(state: reading ? .thinking : .listening, text: text)
+        liveStatusUntil = Self.now + (reading ? 5 : 3)
     }
 
     /// A few plain words on the pill: 40 characters at most, never cut mid-word.
@@ -257,6 +276,46 @@ public final class BuddyModel: ObservableObject {
         // Half a character in, so rounding never takes one back.
         return now - (Double(b.visible(at: now)) + 0.5) * Bubble.perChar(text.count)
     }
+
+    public func liveInputCaption(_ text: String, final: Bool) {
+        // Input finalization can trail the reply. A fresh partial or an
+        // interruption still gives the user the bubble immediately.
+        if final && bubble?.streaming == true { return }
+        transcript(text)
+    }
+
+    public func liveCaption(_ text: String, final: Bool) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            if final { endLiveCaption() }
+            return
+        }
+        let now = Self.now
+        if var b = bubble, b.streaming {
+            if b.visualPreview && !final { return }
+            if b.text == text && !final { return }
+            b.text = text
+            b.liveUpdate = now
+            b.streaming = !final
+            b.visualPreview = false
+            bubble = b
+        } else {
+            bubble = Bubble(text: text, style: .say, start: now, liveUpdate: now, streaming: !final)
+        }
+    }
+
+    public func visualCaption(_ text: String) {
+        let now = Self.now
+        bubble = Bubble(text: text, style: .say, start: now, liveUpdate: now, streaming: true, visualPreview: true)
+    }
+
+    public func endLiveCaption() {
+        guard var b = bubble, b.streaming else { return }
+        b.liveUpdate = Self.now
+        b.streaming = false
+        b.visualPreview = false
+        bubble = b
+    }
+
     public func transcript(_ text: String) { bubble = Bubble(text: text, style: .transcript, start: Self.now) }
 
     /// Who answered the confirmation pill; logged with every approval.
@@ -537,6 +596,7 @@ public final class BuddyModel: ObservableObject {
         } else {
             p.shake = 0
         }
+        if let r = liveStatusUntil, t > r { set(state: .listening) }
         if let r = stateReset, t > r { stateReset = nil; set(state: .idle, text: "") }
         if let b = bubble, b.expired(at: t) { bubble = nil }
         if let c = confirm, c.remaining(at: t) <= 0 { answerConfirm(false) }  // time-out means no

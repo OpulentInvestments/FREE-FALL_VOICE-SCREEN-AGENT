@@ -63,6 +63,8 @@ public struct CaptureOptions: Sendable {
     /// targets for the model to point at. The window mask still applies.
     public var cropToTarget = true
     public var displayID: CGDirectDisplayID = CGMainDisplayID()
+    /// Explicit one-session choice. Never substitute another screen if it disappears.
+    public var requiredDisplayID: CGDirectDisplayID?
     public init() {}
 }
 
@@ -72,12 +74,14 @@ public struct CaptureOptions: Sendable {
 public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     public let options: CaptureOptions
     let clock: SessionClock
-    let onFrame: (CapturedFrame) -> Void
+    var onFrame: (CapturedFrame) -> Void
     public var onError: ((String) -> Void)?
     /// The stream stopped: the system stopped it (its display slept, was
     /// unplugged or replaced) or the user did (`stoppedByUser`). Not called
     /// for `stop()`.
     public var onStop: ((Error) -> Void)?
+    // The read-only session handles invalidation and restart together on main.
+    var handleStreamStop: ((Error) -> Void)?
     /// Diagnostics (target window changes, region switches), logged only,
     /// never sent to the brain.
     public var onLog: ((LogLine) -> Void)?
@@ -172,7 +176,8 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         }), let d = content.displays.first(where: { $0.frame.contains(CGPoint(x: w.frame.midX, y: w.frame.midY)) }) {
             displayID = d.displayID
         }
-        guard let scDisplay = content.displays.first(where: { $0.displayID == displayID }) ?? content.displays.first else {
+        let fallback = options.requiredDisplayID == nil ? content.displays.first : nil
+        guard let scDisplay = content.displays.first(where: { $0.displayID == displayID }) ?? fallback else {
             throw NSError(domain: "Freefall", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display to capture"])
         }
         fullDisplay = Displays.geometry(for: scDisplay.displayID)
@@ -509,6 +514,12 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
     /// session (reason, since), and again with nil once frames flow.
     var holdSince: Double?
     var holdReported: SecureFieldMask.Hold?
+    // Local consumers must discard prior pixels immediately. The visible
+    // warning still has its original two-second debounce.
+    var onInvalidated: (() -> Void)?
+    // Optional shorter path for an uncertain focus check. The frame is still
+    // suppressed. A real stop or lost permission always invalidates capture.
+    var onMaskPending: ((SecureFieldMask.Hold) -> Void)?
     var holdReportAfter = 2.0
     public var onHold: ((SecureFieldMask.Hold?, Double) -> Void)?
     /// The mask's own log lines go to this capturer's log.
@@ -565,6 +576,14 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
             holdReported = nil
             return fields
         case .hold(let why):
+            if holdSince == nil || (onMaskPending != nil && lastHold != why) {
+                if let onMaskPending, why == .focusedUnknown || why == .webFieldUnknown ||
+                    why == .webPageHidden || why == .webPageTooLarge {
+                    onMaskPending(why)
+                } else {
+                    onInvalidated?()
+                }
+            }
             let now = clock.now()
             let since = holdSince ?? now
             holdSince = since
@@ -591,6 +610,11 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
         streamEnded = true
         stopLock.unlock()
         stopWatchdog()
+        if let handleStreamStop {
+            handleStreamStop(error)
+            return
+        }
+        onInvalidated?()
         onError?("capture stopped: \(error.localizedDescription)")
         onStop?(error)
     }
@@ -672,6 +696,14 @@ public final class ScreenCapturer: NSObject, SCStreamOutput, SCStreamDelegate {
 
     /// The user stopped sharing (the menu bar's screen sharing menu), not the
     /// system. ScreenCaptureKit's own code: never the localized text.
+    static func transientFailure(_ error: Error) -> Bool {
+        let e = error as NSError
+        guard e.domain == SCStreamError.errorDomain else { return false }
+        // SCStreamErrorFailedApplicationConnectionInterrupted, InternalError,
+        // SystemStoppedStream (macOS 15). Denial and user-stop are never retried.
+        return [-3805, -3811, -3821].contains(e.code)
+    }
+
     static func stoppedByUser(_ error: Error) -> Bool {
         let e = error as NSError
         return e.domain == SCStreamError.errorDomain && e.code == SCStreamError.Code.userStopped.rawValue

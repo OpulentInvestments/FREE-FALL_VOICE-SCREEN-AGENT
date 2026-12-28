@@ -48,6 +48,7 @@ public struct SessionConfig {
     public var pointerTolerance: PointerTolerance = .standard
     public var takeoverTolerance: PointerTolerance { pointerTolerance.effective(for: mode) }
     /// Live mode: play the agent's voice (brain -> client PCM). Off for freefall-client.
+    public var gazeLive = false
     public var speakLive = false
     /// This client streams the microphone (the app). The command-line client
     /// streams none, so its overlay never shows Listening: Live sees the
@@ -105,6 +106,11 @@ public struct SessionEvents {
     public var commandDone: (WireCommand, ExecOutcome) -> Void = { _, _ in }
     public var safety: (SafetyEvent, Bool) -> Void = { _, _ in }  // (event, finished)
     public var frame: (CapturedFrame) -> Void = { _ in }
+    /// Drop any local per-question evidence when sharing is interrupted.
+    public var captureInvalidated: () -> Void = {}
+    public var gazeMaskPaused: () -> Void = {}
+    public var gazeReview: (GazeReviewEvent) -> Void = { _ in }
+    public var gazeStage: (LiveGazeStage) -> Void = { _ in }
     public var liveState: (LiveState) -> Void = { _ in }
     public var liveTranscript: (LiveTranscript) -> Void = { _ in }
     public var liveActivity: (LiveActivity) -> Void = { _ in }
@@ -127,7 +133,7 @@ public final class ClientSession {
     public var speakLive: Bool {
         didSet {
             if !Freefall.voiceOutput { speakLive = false; return }  // never touches the lazy player
-            if oldValue, !speakLive { voice?.flush() }
+            if oldValue, !speakLive { flushVoice() }
         }
     }
     public var events = SessionEvents()
@@ -194,12 +200,70 @@ public final class ClientSession {
     /// all, never the first one with the target's name (public #3209).
     var privateUnbound: Bool { config.isPrivate && capturer?.bound == nil }
     public private(set) var live: LiveState?
+    public private(set) var supportsGazeLive = false
+    private var gazeRequested = false
+    public var acceptsGaze: Bool {
+        acceptsGazeVoice && !captureHeld
+    }
+    /// Only an inconclusive mask on a still-shared screen can be voice-only.
+    public var acceptsGazeVoice: Bool {
+        config.gazeLive && supportsGazeLive && gazeRequested && live?.confirmedGaze == true
+            && !closed && !stopped && !sharingStoppedByUser && !isScreenLocked && !screensAsleep
+            && (!captureHeld || gazeMaskPending) && config.mode == .guide && config.captureMode == .screen
+            && config.targetApp == nil && config.capture.requiredDisplayID != nil
+    }
+
+    public func reportGaze(_ hint: LiveGazeHint?, at time: Double) {
+        reportGaze(hint.map(LiveGazeSample.matched) ?? .lost(at: time))
+    }
+
+    package func reportGaze(_ sample: LiveGazeSample) {
+        guard acceptsGaze else { return }
+        send(EventType.liveGaze, sample)
+    }
+
+    public func reviewGaze(_ token: Int) {
+        guard acceptsGazeVoice, config.ownerToken != nil else { return }
+        send(EventType.liveGaze, ["review": token])
+    }
+
+    package func sendGazeElements(seq: UInt32, boxes: [GazeElement]) {
+        struct Geometry: Encodable {
+            var seq: UInt32
+            var elements: [GazeElement]
+        }
+        guard acceptsGaze, config.ownerToken != nil else { return }
+        send(EventType.liveGaze, Geometry(seq: seq, elements: boxes))
+    }
+
+    package func sendGazeWords(_ segments: [TimedSpeech]) {
+        guard acceptsGaze, config.ownerToken != nil else { return }
+        send(EventType.liveGaze, ["segments": segments])
+    }
+
+    package func reportGazeTiming(_ status: String) {
+        guard acceptsGaze, config.ownerToken != nil else { return }
+        send(EventType.liveGaze, ["timing_status": status])
+    }
+
+    public func useGazeWordTiming() {
+        if acceptsGaze { send(EventType.liveGaze, ["word_timing": true]) }
+    }
+
+    public func gazeReference(at time: Double) {
+        if acceptsGaze { send(EventType.liveGaze, ["reference": time]) }
+    }
+
     /// Whether the app's microphone is capturing right now (push to talk
     /// held, or Live on). The app owns the microphone, so it answers; nil
     /// counts Live alone. Read on the main thread, where brain events land.
     public var microphoneOpen: (() -> Bool)?
     /// Live voice playback; nil, and never made, while `Freefall.voiceOutput` is off.
     lazy var voice: VoicePlayer? = Freefall.voiceOutput ? VoicePlayer() : nil
+    private func flushVoice() {
+        overlay?.model.endLiveCaption()
+        voice?.flush()
+    }
     var lastState: ClientState?
     var lastFocus: (role: String, title: String, context: String)?
     var lastFocusAfter: String?  // the last command run when `lastFocus` was read
@@ -338,6 +402,7 @@ public final class ClientSession {
 
     /// What this client tells the brain it can do.
     var capabilities: [String] {
+        if config.gazeLive { return ["live", "gaze.read_only"] }
         var c = Freefall.capabilities
         if overlay != nil {
             c.append("say.stream")  // the bubble shows a say line's words as they stream
@@ -355,6 +420,7 @@ public final class ClientSession {
         connection.onEvent = { [weak self] in self?.handle($0) }
         connection.onMedia = { [weak self] m in
             guard let self, self.mayTalk, m.kind == .voice, Freefall.voiceOutput, self.speakLive, !self.stopped else { return }
+            guard !self.config.gazeLive || self.acceptsGazeVoice else { return }
             self.voice?.play(m.payload)
         }
         connection.onClose = { [weak self] why in
@@ -401,6 +467,9 @@ public final class ClientSession {
     }
 
     public func close() {
+        overlay?.model.endLiveCaption()
+        gazeMaskPending = false
+        gazeRequested = false
         stopped = true
         closed = true
         connection.onEvent = nil
@@ -485,22 +554,78 @@ public final class ClientSession {
     /// the numbering: the brain refuses a frame whose seq is not above the
     /// last one it has.
     func newCapturer() -> ScreenCapturer {
-        let c = ScreenCapturer(options: configCapture(), clock: clock) { [weak self] f in
+        let c = ScreenCapturer(options: configCapture(), clock: clock) { _ in }
+        c.onFrame = { [weak self, weak c] frame in
             DispatchQueue.main.async {
-                self?.noteScreenFrame()
-                self?.sendFrame(f)
+                guard let self, let c, self.capturer === c, !c.stopped,
+                      !self.closed, !self.sharingStoppedByUser, !self.screensAsleep, !self.isScreenLocked else { return }
+                if self.config.gazeLive && self.captureRestart != nil { return }
+                if let boundary = self.freshFrameAfter {
+                    guard let t = frame.captured, t >= boundary, t <= frame.ts else { return }
+                    self.freshFrameAfter = nil
+                    self.standbyMaskCheck = false
+                }
+                self.noteScreenFrame()
+                self.sendFrame(frame)
+            }
+        }
+        if config.gazeLive {
+            c.handleStreamStop = { [weak self, weak c] error in
+                DispatchQueue.main.async {
+                    guard let self, let c, self.capturer === c, !self.closed else { return }
+                    self.captureStopped(c, error: error)
+                }
+            }
+        }
+        c.onInvalidated = { [weak self, weak c] in
+            DispatchQueue.main.async {
+                guard let self, let c, self.capturer === c else { return }
+                self.invalidateScreenEvidence()
+            }
+        }
+        if config.gazeLive || config.capture.requiredDisplayID != nil {
+            c.onMaskPending = { [weak self, weak c] why in
+                DispatchQueue.main.async {
+                    guard let self, let c, self.capturer === c, !self.closed, !self.stopped else { return }
+                    if self.config.gazeLive {
+                        self.pauseGazeForMask(why)
+                    } else {
+                        // The ordinary standby session revokes pixels as before.
+                        // A pending Live click can wait for a new masked frame.
+                        self.invalidateScreenEvidence(duringMaskCheck: true)
+                    }
+                }
             }
         }
         c.seq = max(c.seq, lastFrameSeq)
         return c
     }
 
+    // Focus changes can temporarily make the AX password check inconclusive.
+    // Fence both ends immediately. A *new*, masked frame on this very stream
+    // is the only way to release this hold. Never resume a stopped share.
+    public private(set) var gazeMaskPending = false
+
+    private func pauseGazeForMask(_ why: SecureFieldMask.Hold) {
+        guard !gazeMaskPending else { return }
+        gazeMaskPending = true
+        let now = clock.now()
+        freshFrameAfter = now
+        lastScreenFrameAt = nil
+        framesHeld = (why, now)
+        publishState(force: true)
+        events.gazeMaskPaused()
+    }
+
     func startCapture() {
         guard !sharingStoppedByUser else { return }  // the user stopped sharing: only a new session shares again
         let c = newCapturer()
         c.onLog = { [weak self] m in DispatchQueue.main.async { self?.events.log(m) } }
-        c.onHold = { [weak self] why, since in
-            DispatchQueue.main.async { self?.heldFrames(why, since: since) }
+        c.onHold = { [weak self, weak c] why, since in
+            DispatchQueue.main.async {
+                guard let self, let c, self.capturer === c, !self.closed else { return }
+                self.heldFrames(why, since: since)
+            }
         }
         c.onError = { [weak self] e in
             DispatchQueue.main.async {
@@ -536,8 +661,36 @@ public final class ClientSession {
     /// sets the next one's delay.
     var captureRestarts = 0
     var captureRestart: DispatchWorkItem?
-    /// The displays sleep: a capture cannot start until they wake.
-    var screensAsleep = false
+    // Lock and display sleep can overlap. A wake notification alone cannot
+    // make a previously shared image current again.
+    private var freshFrameAfter: Double?
+    public var screenUnavailable: Bool { isScreenLocked || screensAsleep }
+    private(set) var isScreenLocked = false
+    var screensAsleep = false {
+        didSet {
+            if screensAsleep && !oldValue { invalidateScreenEvidence() }
+        }
+    }
+
+    private var standbyMaskCheck = false
+
+    private func invalidateScreenEvidence(duringMaskCheck: Bool = false) {
+        standbyMaskCheck = duringMaskCheck
+        gazeMaskPending = false
+        freshFrameAfter = clock.now()
+        lastScreenFrameAt = nil
+        events.captureInvalidated()
+    }
+
+    func setScreenLocked(_ locked: Bool) {
+        guard locked != isScreenLocked else { return }
+        isScreenLocked = locked
+        if locked {
+            invalidateScreenEvidence()
+        } else if !screensAsleep {
+            screensWoke(why: "capture: the screen was unlocked")
+        }
+    }
     var screenObservers: [NSObjectProtocol] = []
     var lockObservers: [NSObjectProtocol] = []
 
@@ -556,22 +709,42 @@ public final class ClientSession {
     /// a system stop: sharing ends for this session, with no restart, and
     /// sleep, lock or unlock do not start it again. Sharing again takes a
     /// reconnect.
+    var canRestoreScreen: (UInt32) -> Bool = { id in
+        ScreenCapturer.hasPermission && AXIsProcessTrusted() && CGDisplayIsOnline(id) != 0 && CGDisplayIsBuiltin(id) != 0
+    }
+
+    private func canRetryGazeCapture(_ error: Error) -> Bool {
+        guard let id = config.capture.requiredDisplayID, !screenUnavailable, !stopped,
+              !sharingStoppedByUser, captureRestarts < 3, ScreenCapturer.transientFailure(error) else { return false }
+        return canRestoreScreen(id)
+    }
+
     func captureStopped(_ source: ScreenCapturer, error: Error? = nil) {
         if let error, ScreenCapturer.stoppedByUser(error) {
             userStoppedSharing(source)
             return
         }
-        guard restartsCapture(source), captureRestart == nil else { return }
+        guard restartsCapture(source) else { return }
+        if config.gazeLive {
+            guard let error, canRetryGazeCapture(error) else {
+                cancelCaptureRestart()
+                invalidateScreenEvidence()
+                return
+            }
+            pauseGazeForMask(.restarting)
+        }
+        guard captureRestart == nil else { return }
         scheduleCaptureRestart(of: source, why: "capture: stopped by the system")
     }
 
     /// The user stopped this session's sharing. Never cleared: a new session
     /// shares again.
-    private(set) var sharingStoppedByUser = false
+    public private(set) var sharingStoppedByUser = false
 
     func userStoppedSharing(_ source: ScreenCapturer) {
         guard capturer === source, !closed, !sharingStoppedByUser else { return }
         sharingStoppedByUser = true
+        invalidateScreenEvidence()
         cancelCaptureRestart()
         source.stop()
         events.log("capture: stopped by the user; not restarting")
@@ -618,6 +791,13 @@ public final class ClientSession {
             guard let self else { return }
             self.captureRestart = nil
             guard let source, self.connection.isOpen, self.restartsCapture(source) else { return }
+            if self.config.gazeLive {
+                guard !self.stopped, !self.screenUnavailable, self.gazeMaskPending,
+                      let id = self.config.capture.requiredDisplayID, self.canRestoreScreen(id) else {
+                    self.invalidateScreenEvidence()
+                    return
+                }
+            }
             source.stop()
             self.startCapture()
         }
@@ -645,10 +825,10 @@ public final class ClientSession {
         let dc = DistributedNotificationCenter.default()
         lockObservers = [
             dc.addObserver(forName: Self.screenLocked, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async { self?.screensAsleep = true }
+                DispatchQueue.main.async { self?.setScreenLocked(true) }
             },
             dc.addObserver(forName: Self.screenUnlocked, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async { self?.screensWoke(why: "capture: the screen was unlocked") }
+                DispatchQueue.main.async { self?.setScreenLocked(false) }
             },
         ]
     }
@@ -660,6 +840,8 @@ public final class ClientSession {
     /// starts again after a second, not after its next wait.
     func screensWoke(why: LogLine = "capture: the displays woke") {
         screensAsleep = false
+        guard !isScreenLocked else { return }
+        if freshFrameAfter != nil { freshFrameAfter = clock.now() }
         guard !sharingStoppedByUser, captureRestarts > 0, captureRestart != nil || !capturing, let c = capturer else { return }
         scheduleCaptureRestart(of: c, after: 1, why: why)
     }
@@ -671,6 +853,12 @@ public final class ClientSession {
     func captureStartFailed(_ source: ScreenCapturer, error: Error, permitted: Bool) {
         guard capturer === source, !source.stopped else { return }
         capturing = false
+        if config.gazeLive && gazeMaskPending && permitted && canRetryGazeCapture(error) {
+            scheduleCaptureRestart(of: source, why: "capture: retrying the same display")
+            return
+        }
+        events.captureInvalidated()
+        guard !closed else { return }
         let cause = error as NSError
         let message: String
         if !permitted {
@@ -685,7 +873,7 @@ public final class ClientSession {
             // Restarting after a system stop: the display may sleep or not be
             // back yet. Try again instead of reporting what the user cannot
             // fix, and report only after about a minute of tries.
-            if screensAsleep {
+            if screensAsleep || isScreenLocked {
                 events.log("capture: waiting for the displays to wake")
                 return
             }
@@ -729,7 +917,11 @@ public final class ClientSession {
         if o.targetApp == nil { o.targetApp = config.targetApp }
         o.mode = config.captureMode
         // Screen mode: the display the user is working on (the pointer's).
-        if o.mode == .screen, let d = Displays.containing(Displays.pointer) { o.displayID = d.id }
+        if o.mode == .screen {
+            o.displayID = o.requiredDisplayID ?? Displays.containing(Displays.pointer)?.id ?? o.displayID
+        } else {
+            o.requiredDisplayID = nil
+        }
         return o
     }
 
@@ -752,10 +944,14 @@ public final class ClientSession {
         send(EventType.inputTextAppend, InputTextAppend(text: text, replay: replay ? true : nil))
     }
 
-    public func sendAudio(_ chunk: Data, seq: UInt32) {
+    public func sendAudio(_ chunk: Data, seq: UInt32, start: Double? = nil) {
         guard mayTalk else { return }
-        talk.keep(chunk)
-        connection.send(media: MediaFrame(kind: .pcm16, ts: clock.now(), seq: seq, payload: chunk))
+        if config.gazeLive {
+            guard acceptsGazeVoice else { return }
+        } else {
+            talk.keep(chunk)
+        }
+        connection.send(media: MediaFrame(kind: .pcm16, ts: start ?? clock.now(), seq: seq, payload: chunk))
     }
 
     /// This push to talk's audio, kept on this Mac only for the on-device
@@ -876,12 +1072,24 @@ public final class ClientSession {
     public func startLive(provider: String? = nil) {
         stopped = false
         tap?.resetKillSwitch()
-        send(EventType.liveStart, LiveStart(provider: provider, speak: speakLive))
+        var request = LiveStart(provider: provider, speak: speakLive)
+        if config.gazeLive {
+            guard supportsGazeLive, config.mode == .guide, !config.driveConsent,
+                  config.captureMode == .screen, config.capture.requiredDisplayID != nil,
+                  config.targetApp == nil, provider == LiveProviders.appDefault else { return }
+            gazeRequested = true
+            request.visual_gaze = true
+            request.dual_gaze = true
+            request.gaze_dialogue = 2
+            request.vision_model = "deepseek-flash"
+        }
+        send(EventType.liveStart, request)
     }
 
     public func stopLive() {
+        gazeRequested = false
         send(EventType.liveStop, [String: String]())
-        voice?.flush()
+        flushVoice()
     }
 
     func answerAX(_ q: AXQuery) {
@@ -953,6 +1161,12 @@ public final class ClientSession {
         lastFrameSeq = max(lastFrameSeq, f.seq)
         // A frame goes out: whatever held frames before (even a capture that
         // was restarted while holding) is over.
+        if gazeMaskPending {
+            guard freshFrameAfter == nil, !isScreenLocked, !screensAsleep, !sharingStoppedByUser,
+                  !stopped, !closed, f.display.id == config.capture.requiredDisplayID,
+                  !f.cropped, f.windows == nil, !f.jpeg.isEmpty else { return }
+            gazeMaskPending = false
+        }
         if framesHeld != nil { heldFrames(nil, since: 0) }
         connection.send(media: MediaFrame(kind: .jpeg, ts: f.ts, seq: f.seq, payload: f.jpeg))
         // During a task, something on screen must say so (review-1 reads these lines).
@@ -1220,9 +1434,27 @@ public final class ClientSession {
         guard let bundle, !bundle.isEmpty, bundle.count <= 255 else { return nil }
         return bundle
     }
+    /// Only identify the screen after a masked frame has gone through the normal pipeline.
+    public var sharedDisplayID: UInt32? { captureHeld ? nil : latest?.display.id }
 
     /// Frames held for a while (SecureFieldMask): the brain pauses until they
     /// flow again, and the user sees why.
+    public var captureHeld: Bool {
+        sharingStoppedByUser || framesHeld != nil || screensAsleep || isScreenLocked || freshFrameAfter != nil
+    }
+
+    /// A read-only restart may wait for a safe frame, but never resumes sharing.
+    /// This is only for the ordinary standby connection during a transient mask check.
+    public var waitingForSafeGazeFrame: Bool {
+        guard standbyMaskCheck, !config.gazeLive, !closed, !stopped,
+              !screenUnavailable, !sharingStoppedByUser else { return false }
+        return framesHeld?.0 != .noAccess && framesHeld?.0 != .noBounds
+    }
+
+    /// Only the explicit resume button may replace a stopped sharing session.
+    public var canRequestScreenShare: Bool {
+        !closed && !screensAsleep && !isScreenLocked && framesHeld == nil && (sharingStoppedByUser || !captureHeld)
+    }
     var framesHeld: (why: SecureFieldMask.Hold, since: Double)?
     /// The last frame seq sent this session, across capture restarts.
     var lastFrameSeq: UInt32 = 0
@@ -1238,7 +1470,14 @@ public final class ClientSession {
     }
 
     func heldFrames(_ why: SecureFieldMask.Hold?, since: Double) {
+        // The delayed diagnostic is not a second revocation. Only sendFrame
+        // can release this hold. Permission loss is always a hard stop.
+        if gazeMaskPending {
+            guard why == .noAccess || why == .noBounds else { return }
+            gazeMaskPending = false
+        }
         framesHeld = why.map { ($0, since) }
+        if why != nil { events.captureInvalidated() }
         if let why {
             events.log("frames held for \(public: Int(clock.now() - since)) s: \(public: why.rawValue)")
             overlay?.model.showError(why.overlayText)
@@ -1352,6 +1591,7 @@ public final class ClientSession {
         var data = (try? JSONValue.from(s)) ?? [:]
         if case .object(var o) = data {
             o["drive_consent"] = .bool(config.driveConsent)
+            if config.gazeLive && gazeMaskPending { o["gaze_voice_only"] = .bool(true) }
             data = .object(o)
         }
         connection.send(Envelope(type: EventType.clientState, session: sessionID, ts: clock.now(), data: data))
@@ -1367,6 +1607,7 @@ public final class ClientSession {
         case EventType.sessionCreated:
             guard !brainVerified else { return }  // one per session
             if let c = try? env.payload(SessionCreated.self), created(c) {
+                supportsGazeLive = c.gaze_live == true && config.ownerToken != nil && expectedBrainProof != nil && brainVerified
                 sessionID = c.session
                 seenCmds.reset()  // a new session numbers its commands from 1 again
                 events.connected(c)
@@ -1378,7 +1619,9 @@ public final class ClientSession {
                 planning = l.label == "Thinking" || l.label == "Working"
                 if l.label == "Paused" || l.label == "Listening" {
                     takeoverPending = false
-                    halt(nack: nil)
+                    // The brain also sends Listening immediately after session.created.
+                    // It ends input work, but leaves the shared screen valid.
+                    halt(nack: nil, invalidateCapture: l.label == "Paused")
                 }
                 // The brain's "Paused" answering the user's stop keeps "Stopped" on screen.
                 if !(stopped && l.label == "Paused") {
@@ -1387,7 +1630,7 @@ public final class ClientSession {
                 events.label(l)
             }
         case EventType.commands:
-            guard !takeoverPending else { return }  // old commands may still be in flight
+            guard !config.gazeLive, !takeoverPending else { return }  // old commands may still be in flight
             if let c = try? env.payload(CommandsEvent.self) {
                 // A command delivered again never runs twice; the brain
                 // already has (or will get) the first run's result.
@@ -1429,22 +1672,45 @@ public final class ClientSession {
             }
         case EventType.axQuery:
             if let q = try? env.payload(AXQuery.self) { answerAX(q) }
+        case EventType.liveGazeReview:
+            if acceptsGazeVoice, config.ownerToken != nil, let event = try? env.payload(GazeReviewEvent.self),
+               acceptsGaze || (event.pictures == nil && event.candidate_picture == nil) {
+                events.gazeReview(event)
+            }
+        case EventType.liveGazeStage:
+            if acceptsGazeVoice, let stage = try? env.payload(LiveGazeStage.self),
+               acceptsGaze || ["talk", "cancelled", "clarify"].contains(stage.stage) {
+                if stage.stage == "cancelled" { flushVoice() }
+                events.gazeStage(stage)
+            }
         case EventType.liveState:
-            if let l = try? env.payload(LiveState.self) {
+            if var l = try? env.payload(LiveState.self) {
+                if config.gazeLive && l.on && (!gazeRequested || !l.confirmedGaze || stopped || (captureHeld && !gazeMaskPending)) {
+                    stopLive()
+                    l.on = false
+                    l.error = "Gaze Live could not confirm both models. Camera off."
+                }
+                if !l.on { gazeRequested = false }
                 live = l.on ? l : nil
-                if !l.on { voice?.flush() }
+                if !l.on { flushVoice() }
                 overlay?.model.set(state: l.on && config.sendsMicrophone ? .listening : .idle)
                 if let e = l.error { overlay?.model.showError(e) }
                 events.liveState(l)
             }
         case EventType.liveTranscript:
+            guard !config.gazeLive || acceptsGazeVoice else { return }
             if let t = try? env.payload(LiveTranscript.self) {
-                if t.role == "user" { overlay?.model.transcript(t.text) } else { overlay?.model.say(t.text) }
+                if t.role == "user" {
+                    overlay?.model.liveInputCaption(t.text, final: t.final == true)
+                } else {
+                    overlay?.model.liveCaption(t.text, final: t.final == true)
+                }
                 events.liveTranscript(t)
             }
         case EventType.liveActivity:
+            guard !config.gazeLive || acceptsGazeVoice else { return }
             if let a = try? env.payload(LiveActivity.self) {
-                if a.interrupted == true { voice?.flush() }
+                if a.interrupted == true { flushVoice() }
                 if a.who == "user", a.active, !busy { overlay?.model.set(state: .listening) }
                 events.liveActivity(a)
             }
@@ -2041,7 +2307,9 @@ public final class ClientSession {
     func userInput(_ d: InputArbiter.Decision) {
         switch d {
         case .ignore: return
-        case .interrupt: halt(nack: .userInput)
+        case .interrupt:
+            // Cancelling an input plan does not revoke read-only screen sharing.
+            halt(nack: .userInput, invalidateCapture: !config.gazeLive)
         case .killAll: userStop()
         }
     }
@@ -2050,6 +2318,7 @@ public final class ClientSession {
     /// screen. The brain answers the nack with "Paused", or with nothing when
     /// a touch already paused the task, so the client says it.
     public func userStop() {
+        if config.gazeLive { stopped = true }  // no retry during synchronous capture invalidation
         halt(nack: .escape)
         stopped = true
         overlay?.model.set(state: .paused, text: Self.stoppedLabel)
@@ -2058,7 +2327,8 @@ public final class ClientSession {
     static let stoppedLabel = "Stopped"
 
     /// Cancel pending work, release held input, tell the brain.
-    func halt(nack scope: NackScope?) {
+    func halt(nack scope: NackScope?, invalidateCapture: Bool = true) {
+        if invalidateCapture { events.captureInvalidated() }
         let interruptPlan = scope == .userInput && config.interruptsOnInput && planning && !takeoverPending
         planning = false
         overlay?.model.cancelPreview()  // nothing previewed runs after a stop
@@ -2066,7 +2336,7 @@ public final class ClientSession {
         queue.removeAll()
         insertPending = false
         if scope == .escape {
-            voice?.flush()
+            flushVoice()
             escapePressed()
         }
         inFlight = nil

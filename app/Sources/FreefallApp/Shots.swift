@@ -28,8 +28,31 @@ enum Shots {
         }
         let state = sample()
         let w: NSWindow
+        if ["popover-gaze", "settings-gaze", "popover-gaze-live"].contains(name) {
+            state.tasks = []
+            state.label = .idle
+            state.provider = "DeepSeek"
+            state.model = "deepseek-flash"
+            state.readPermissions = { .init(screenRecording: true, accessibility: true, microphone: .notAsked) }
+            state.consent = .init(accepted: Set(state.recipients(includeLive: false)))
+            state.session = ClientSession(config: SessionConfig())
+            state.gazeLiveEnabled = true
+            MainActor.assumeIsolated {
+                state.gazeController.demoData = { nil }
+                state.gazeController.readBuiltIn = { DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1512, heightPt: 982, scale: 2) }
+            }
+            if name == "popover-gaze-live" {
+                state.live = true
+                state.gazeLiveDisplay = DisplayGeometry(id: 1, x: 0, y: 0, widthPt: 1512, heightPt: 982, scale: 2)
+                state.gazeLiveStatus = "Camera on · Read only"
+                state.liveDetail = "Reading that area…"
+            }
+        }
         switch name {
-        case "popover", "popover-demo", "popover-live-error":
+        case "settings-gaze":
+            state.settingsPane = .gaze
+            w = AppWindows.make("settings", state: state)
+        case "popover", "popover-demo", "popover-live-error", "popover-gaze", "popover-gaze-live":
             if name == "popover-live-error" {  // Live turned itself off: no Gemini key (public #119)
                 state.liveError = "Live needs a Gemini API key: add one in Settings > Models (GEMINI_API_KEY), then turn Live on again"
             }

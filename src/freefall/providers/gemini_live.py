@@ -121,6 +121,8 @@ def build_setup_message(
     if tools:
         # Deeper thinking on gemini-4-live (LOW/MEDIUM/HIGH) requires NON_BLOCKING declarations.
         non_blocking = bool(cfg.thinking_level and cfg.thinking_level.strip().upper() in {"LOW", "MEDIUM", "HIGH"})
+        if non_blocking and any(getattr(t, "blocking", False) for t in tools):
+            raise ValueError("Gaze Live needs blocking tool support")
         setup["tools"] = [
             {
                 "functionDeclarations": [
@@ -128,7 +130,13 @@ def build_setup_message(
                         "name": t.name,
                         "description": t.description,
                         **({"parameters": t.parameters} if t.parameters else {}),
-                        **({"behavior": "NON_BLOCKING"} if non_blocking else {}),
+                        **(
+                            {"behavior": "NON_BLOCKING"}
+                            if non_blocking
+                            else {"behavior": "BLOCKING"}
+                            if getattr(t, "blocking", False)
+                            else {}
+                        ),
                     }
                     for t in tools
                 ]

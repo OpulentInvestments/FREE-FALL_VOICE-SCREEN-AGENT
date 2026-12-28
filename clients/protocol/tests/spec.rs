@@ -59,6 +59,9 @@ fn resolve<'a>(spec: &'a Value, schema: &'a Value) -> &'a Value {
 /// first non-null type, arrays at their minimum length (at least one item).
 fn full(spec: &Value, schema: &Value) -> Value {
     let s = resolve(spec, schema);
+    if let Some(value) = s.get("const") {
+        return value.clone();
+    }
     if let Some(e) = s.get("enum").and_then(Value::as_array) {
         return e[0].clone();
     }
@@ -76,11 +79,17 @@ fn full(spec: &Value, schema: &Value) -> Value {
     match ty.as_str() {
         "string" => json!("x"),
         "integer" => json!(s.get("minimum").and_then(Value::as_i64).unwrap_or(0).max(1)),
+        "number" if s.get("exclusiveMaximum") == Some(&json!(1)) => json!(0.5),
         "number" => json!(1.0),
         "boolean" => json!(true),
         "array" => {
             let n = s.get("minItems").and_then(Value::as_u64).unwrap_or(1).max(1);
-            Value::Array((0..n).map(|_| full(spec, &s["items"])).collect())
+            let prefix = s.get("prefixItems").and_then(Value::as_array);
+            Value::Array(
+                (0..n)
+                    .map(|i| full(spec, prefix.and_then(|a| a.get(i as usize)).unwrap_or(&s["items"])))
+                    .collect(),
+            )
         }
         "object" => Value::Object(
             s.get("properties")
@@ -147,9 +156,15 @@ fn every_client_example_decodes_for_each_of_its_events() {
                 let e = ClientEvent::decode(name, ex.clone()).unwrap_or_else(|e| panic!("{def} as {name}: {e}"));
                 assert_eq!(e.kind(), name);
             }
-            // Every property at once, as one event.
-            let obj = full(&s, d);
-            ClientEvent::decode(name, obj.clone()).unwrap_or_else(|e| panic!("{def} as {name} with {obj}: {e}"));
+            // Exercise every property of each mutually exclusive event shape.
+            let variants = d["oneOf"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(std::slice::from_ref(d));
+            for variant in variants {
+                let obj = full(&s, variant);
+                ClientEvent::decode(name, obj.clone()).unwrap_or_else(|e| panic!("{def} as {name} with {obj}: {e}"));
+            }
         }
     }
     seen.sort();
@@ -192,6 +207,7 @@ fn brain_payloads_round_trip_with_every_field() {
     check::<ClockReport>(&s, "ClockReport");
     check::<InkDraw>(&s, "InkDraw");
     check::<LiveState>(&s, "LiveState");
+    check::<LiveGazeStage>(&s, "LiveGazeStage");
     check::<LiveTranscript>(&s, "LiveTranscript");
     check::<LiveActivity>(&s, "LiveActivity");
 }
@@ -251,4 +267,52 @@ fn frames_parse_and_encode() {
         assert!(encode_brain(kind, "i", "s", 0.0, &json!({})).is_ok());
     }
     assert!(encode_brain("session.create", "i", "s", 0.0, &json!({})).is_err());
+}
+
+#[test]
+fn gaze_events_are_distinct_and_do_not_change_an_ordinary_live_start() {
+    let s = spec();
+    for ex in s["$defs"]["LiveGaze"]["examples"].as_array().unwrap() {
+        roundtrip::<LiveGaze>("LiveGaze", ex);
+    }
+    for bad in [
+        json!({"word_timing": false}),
+        json!({"reference": -1}),
+        json!({"reference": 1.0, "word_timing": true}),
+        json!({"lost": true, "evidence": false, "at": 1.0}),
+        json!({"reference": 1.0, "image": "invalid"}),
+    ] {
+        assert!(ClientEvent::decode("live.gaze", bad).is_err());
+    }
+    assert!(ClientEvent::decode("live.start", json!({"vision_model": "other"})).is_err());
+    assert!(ClientEvent::decode("live.gaze_stage", json!({"stage": "reading"})).is_err());
+    roundtrip::<LiveStart>("LiveStart", &json!({"speak": true}));
+}
+
+#[test]
+fn gaze_dialogue_v2_is_optional_bounded_and_separate_from_commands() {
+    let s = spec();
+    for variant in s["$defs"]["LiveGaze"]["oneOf"].as_array().unwrap() {
+        roundtrip::<LiveGaze>("LiveGaze", &full(&s, variant));
+    }
+    let ordinary = json!({"speak": true, "provider": "gemini-live"});
+    let start: LiveStart = serde_json::from_value(ordinary.clone()).unwrap();
+    assert_eq!(serde_json::to_value(start).unwrap(), ordinary);
+    assert!(ClientEvent::decode("live.start", json!({"gaze_dialogue": 2})).is_ok());
+    assert!(ClientEvent::decode("live.start", json!({"gaze_dialogue": 3})).is_err());
+    let state = json!({"held": [], "pointer": {"x":1, "y":2}, "frames_held":"masked", "gaze_voice_only":true});
+    roundtrip::<ClientState>("ClientState", &state);
+    let item = json!({"unit": "word", "x": 0.1, "y": 0.2, "w": 0.2, "h": 0.1});
+    for bad in [
+        json!({"timing_status":"unknown"}),
+        json!({"segments":[["this", 0.8]]}),
+        json!({"segments":[["x".repeat(121), 0.5, 0.1]]}),
+        json!({"segments":vec![json!(["x", 0.1, 0.2]); 65]}),
+        json!({"seq":1, "elements":vec![item; 321]}),
+        json!({"seq":1, "elements":[], "command":"click"}),
+        json!({"at":1.1, "lost":true, "evidence":true, "same":{"seq":1, "eye": -0.1}}),
+        json!({"seq":7, "at":1, "x":0.2, "y":0.3, "raw_x":1, "radius":0.1, "screen_long":1280, "evidence":true, "historical":false}),
+    ] {
+        assert!(ClientEvent::decode("live.gaze", bad.clone()).is_err(), "{bad}");
+    }
 }

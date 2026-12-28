@@ -57,6 +57,17 @@ struct CompanionRecoveryTests {
         #expect(state.answer?.contains("The brain could not start.") == true)
     }
 
+    @Test func lostSocketNeverRestartsAUserStoppedScreenShare() {
+        let (state, starts, _) = app()
+        let s = session(state)
+        state.status = .connected
+        let source = s.newCapturer()
+        s.capturer = source
+        s.userStoppedSharing(source)
+        s.events.disconnected("lost after Stop Sharing")
+        #expect(starts() == 0 && state.reconnectAttempt == 0)
+    }
+
     @Test func comingBackSaysSo() {
         let (state, _, _) = app()
         state.ensureBrain = { _, _ in }  // the retry is still connecting
