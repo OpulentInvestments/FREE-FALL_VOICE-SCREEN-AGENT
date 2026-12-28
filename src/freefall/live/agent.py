@@ -318,6 +318,32 @@ def _consume_result(task: asyncio.Task) -> None:
         task.exception()
 
 
+def _format_delegate_list(parts: list[tuple[str, str]], limit: int = 500) -> str:
+    """Format a delegated task list without letting a long note hide later tasks."""
+    prefix = "[Freefall note] Delegated task list ended. "
+    msg = prefix + "; ".join(header for header, _ in parts)
+    if len(msg) >= limit:
+        return msg[:limit]
+    note_indexes = [i for i, (_, note) in enumerate(parts) if note]
+    if not note_indexes:
+        return msg
+    # ": " costs two characters per included note.
+    remaining = limit - len(msg) - 2 * len(note_indexes)
+    if remaining <= 0:
+        return msg
+    if sum(len(parts[i][1]) for i in note_indexes) <= remaining:
+        return prefix + "; ".join(header + (f": {note}" if note else "") for header, note in parts)
+    share, extra = divmod(remaining, len(note_indexes))
+    budgets = {i: share + (1 if pos < extra else 0) for pos, i in enumerate(note_indexes)}
+    out = []
+    for i, (header, note) in enumerate(parts):
+        if note and budgets[i] > 0:
+            out.append(f"{header}: {note[:budgets[i]]}")
+        else:
+            out.append(header)
+    return prefix + "; ".join(out)
+
+
 class LiveAgent:
     closed = False  # set by close(); a closed agent never starts or runs a tool
 
@@ -1163,8 +1189,8 @@ class LiveAgent:
                 continue
             d = s.describe(t)
             note = (d.get("notes") or [""])[-1]
-            parts.append(f"#{tid} {d['state']}" + (f": {note}" if note else ""))
-        await self.backend.send_text(("[Freefall note] Delegated task list ended. " + "; ".join(parts))[:500])
+            parts.append((f"#{tid} {d['state']}", note))
+        await self.backend.send_text(_format_delegate_list(parts))
 
     # ----------------------------------------------------------------- report
     def summary(self) -> dict[str, Any]:
