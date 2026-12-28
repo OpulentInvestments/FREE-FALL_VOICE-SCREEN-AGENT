@@ -956,6 +956,11 @@ public final class ClientSession {
             if let t = try? env.payload(TaskUpdated.self) {
                 if t.state == "done", overlay?.model.state != .error { overlay?.model.set(state: .done) }
                 events.task(t)
+                // The task title is conversation: the user's words when the
+                // user started it, Freefall's own when the model added it.
+                // Both stay on screen in the conversation log.
+                overlay?.model.noteTaskStart(t.task_id)
+                overlay?.model.logLine(t.title, style: t.origin == "model" ? .say : .transcript)
             }
         case EventType.axQuery:
             if let q = try? env.payload(AXQuery.self) { answerAX(q) }

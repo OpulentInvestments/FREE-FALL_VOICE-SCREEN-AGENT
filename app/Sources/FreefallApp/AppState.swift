@@ -83,6 +83,21 @@ enum TaskBook {
         }
     }
 
+    /// Records left unfinished by an earlier session (the app or the brain
+    /// quit mid-task) never finish: a new session cannot adopt them, so close
+    /// them instead of letting the list show a task "running" for hours.
+    static func closeUnfinished(_ tasks: inout [TaskRecord], session: String?, now: Date = Date()) {
+        let prefix = run(session: session, task: "")
+        for i in tasks.indices {
+            let t = tasks[i]
+            guard t.state == "active" || t.state == "queued" else { continue }
+            guard (t.run?.hasPrefix(prefix) ?? false) == false else { continue }
+            tasks[i].state = "stopped"
+            tasks[i].ended = t.ended ?? now
+            tasks[i].notes = t.notes + ["Stopped: the app or the brain restarted while this task was open"]
+        }
+    }
+
     /// The active task of this session (never a stale record from history).
     static func activeIndex(session: String?, in tasks: [TaskRecord]) -> Int? {
         let prefix = run(session: session, task: "")
@@ -190,6 +205,8 @@ final class AppState: ObservableObject {
     }
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
+    /// Settings > Buddy: keep what was said and answered on screen.
+    @Published var conversationLog: Bool { didSet { defaults.set(conversationLog, forKey: "conversationLog"); overlay.model.logEnabled = conversationLog } }
     @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
     @Published var letModelSeeFreefall: Bool { didSet { defaults.set(letModelSeeFreefall, forKey: "seeFreefall") } }
     /// Settings > Privacy: black out password manager windows in every frame (on by default).
@@ -504,6 +521,7 @@ final class AppState: ObservableObject {
         countdown = min(10, max(1, storedCountdown))
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
         followCursor = d.object(forKey: "followCursor") as? Bool ?? true
+        conversationLog = d.object(forKey: "conversationLog") as? Bool ?? true
         speed = d.object(forKey: "speed") as? Double ?? 0.5
         letModelSeeFreefall = d.bool(forKey: "seeFreefall")
         hidePasswordManagers = d.object(forKey: "hidePasswordManagers") as? Bool ?? true
@@ -541,6 +559,8 @@ final class AppState: ObservableObject {
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
+        overlay.model.onCloseLog = { [weak self] in self?.conversationLog = false }
+        overlay.model.onRevealLog = { [weak self] in self?.conversationLog = true }
     }
 
     /// macOS's own shortcut table and enabled keyboards (read-only preferences).
@@ -956,6 +976,8 @@ final class AppState: ObservableObject {
             guard let self, let s, self.session === s else { return }
             self.status = .connected
             self.brainSession = created.session
+            TaskBook.closeUnfinished(&tasks, session: created.session)
+            HistoryStore.save(tasks, session: created.session)
             self.brainReportsVoiceLocal = created.voice_local
             self.brainReportsDecider = created.decider
             // An older brain reports its planner and checker but not `stt`:

@@ -282,6 +282,7 @@ public final class Executor {
             return Self.secureFieldRefusal
         }
         if case .open(let name) = cmd { return open(name) }
+        if case .quit(let name) = cmd { return quit(name) }
         // The picture travels with the wire command; the session calls copyPicture.
         if case .copyRegion = cmd { return copyPicture(nil) }
         var planHeld = held
@@ -703,6 +704,7 @@ public final class Executor {
             return fm.fileExists(atPath: p, isDirectory: &dir) && dir.boolValue && !NSWorkspace.shared.isFilePackage(atPath: p)
         }
         if let t = OpenTarget.resolve(name, home: fm.homeDirectoryForCurrentUser.path, isFolder: isFolder,
+                                      exists: { fm.fileExists(atPath: $0) },
                                       list: { (try? fm.contentsOfDirectory(atPath: $0)) ?? [] }) {
             return t
         }
@@ -741,6 +743,12 @@ public final class Executor {
             // Finder, never the folder's default handler: a folder only ever shows in Finder.
             guard let finder = ws.urlForApplication(withBundleIdentifier: "com.apple.finder") else { return "open_failed" }
             ws.open([URL(fileURLWithPath: path, isDirectory: true)], withApplicationAt: finder, configuration: cfg) { _, e in
+                failed = e != nil
+                done.signal()
+            }
+        case .file(let path):
+            // A plain file goes to its default handler (the `open` behaviour).
+            ws.open(URL(fileURLWithPath: path), configuration: cfg) { _, e in
                 failed = e != nil
                 done.signal()
             }
@@ -800,6 +808,8 @@ public final class Executor {
         case .folder:
             kind = "folder"
             if targetApp != nil { return fail("off_target_app") }
+        case .file:
+            kind = "file"
         }
         if mode == .dryRun {
             return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["open": kind])
@@ -830,6 +840,10 @@ public final class Executor {
                 // A following key must not go to the app used before the link.
                 lastPID = (browser ?? defaultHandler(url)).flatMap { runningPID($0.path) }
             case .folder: break
+            case .file(let path):
+                // Same reasoning as a link: the file's default handler receives
+                // the keys that follow it in background mode.
+                lastPID = defaultHandler(URL(fileURLWithPath: path)).flatMap { runningPID($0.path) }
             }
         }
         var observed = ["open": kind]
@@ -838,6 +852,39 @@ public final class Executor {
             observed["opened_app"] = app.localizedName
         }
         return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+    }
+
+    // MARK: - quit "Name"
+
+    /// Quits a running app the way its own Quit menu does. Some apps ignore
+    /// cmd+q entirely (Quark Cloud Drive), so the key press alone never ends
+    /// them and a task reports a quit that never happened.
+    public func quit(_ name: String) -> ExecOutcome {
+        let want = name.trimmingCharacters(in: .whitespaces).lowercased()
+        if mode == .dryRun {
+            return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["quit": "app"])
+        }
+        let running = NSWorkspace.shared.runningApplications.first(where: {
+            ($0.localizedName?.lowercased() ?? "").contains(want)
+        })
+        let t = clock.now()
+        guard let app = running else {
+            return ExecOutcome(ok: true, via: "workspace", postedAt: t,
+                               observed: ["quit": "app", "quit_state": "not-running"])
+        }
+        let pid = app.processIdentifier
+        app.terminate()
+        let deadline = Date().addingTimeInterval(2.5)
+        while Date() < deadline {
+            if NSRunningApplication(processIdentifier: pid) == nil { break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        let gone = NSRunningApplication(processIdentifier: pid) == nil
+        var observed = ["quit": "app", "quit_state": gone ? "quit" : "timeout"]
+        observed["quit_app"] = app.localizedName ?? name
+        return gone
+            ? ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: observed)
+            : ExecOutcome(ok: false, error: "quit_timeout", via: "none")
     }
 
     // MARK: - copy X Y W H

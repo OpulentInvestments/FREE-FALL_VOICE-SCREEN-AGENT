@@ -180,7 +180,7 @@ def check_base_url(vendor: str, url: str) -> None:
 # more than six turns: 4 of 14 real Drive runs stopped at 6 before finishing.
 # The repeat detector and Esc twice still stop a run that goes nowhere.
 DEFAULT_MAX_TURNS = 6
-DRIVE_MAX_TURNS = 10
+DRIVE_MAX_TURNS = 16
 
 
 @dataclass
@@ -225,6 +225,9 @@ class Config:
     # that started this brain can turn it off per session (session.create
     # `confirmations: false`); other clients can only turn it on.
     confirmations: bool = True
+    # Quit/close shortcuts (cmd+q, cmd+w) ask even with confirmations off.
+    # False: they run without the Now card. (Patched 2026-12-27 by DSH session.)
+    confirm_closes: bool = True
     # Providers and deciders an MCP caller (freefall_run_task) or the client's
     # live.start may choose besides `provider`, `decider` and `live_provider`
     # (safety/egress.py). Local ones are always allowed. An entry without a

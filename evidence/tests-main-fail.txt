@@ -1,0 +1,8 @@
+
+tests/test_macos_patches.py:63: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_macos_patches.py::test_confirm_closes_off_allows_close_combos_without_the_now_card
+FAILED tests/test_macos_patches.py::test_confirm_closes_on_still_asks_for_close_combos
+FAILED tests/test_macos_patches.py::test_confirmations_off_keeps_asking_closes_when_confirm_closes_on
+FAILED tests/test_macos_patches.py::test_quit_verbs_parse_and_need_an_app_name
+FAILED tests/test_macos_patches.py::test_tool_call_residue_is_stripped_before_parsing
