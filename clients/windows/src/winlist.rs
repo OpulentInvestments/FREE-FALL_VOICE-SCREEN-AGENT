@@ -230,6 +230,44 @@ pub fn window_at(windows: &[(isize, WindowInfo)], binding: TargetBinding, x: f64
         .map(|(h, _)| *h)
 }
 
+/// Refusal returned when background pointer input hits a disabled target
+/// window or any control beneath a disabled ancestor (for example, an owner
+/// window disabled while an owned modal dialog is open).
+pub const DISABLED_WINDOW: &str = "off_target_window: target window is disabled";
+
+/// Walks from `root` to the deepest child control under a point, verifying at
+/// every hop (including `root` itself) that the window is still owned by the
+/// target and enabled.
+///
+/// `child_at(h)` returns the immediate child of `h` at the point, `Some(h)`
+/// when `h` itself is the leaf control, or `None` when the point is outside
+/// `h`'s client area or coordinate mapping failed.
+pub fn resolve_enabled_target_child(
+    root: isize,
+    max_depth: usize,
+    mut owned: impl FnMut(isize) -> bool,
+    mut enabled: impl FnMut(isize) -> bool,
+    mut child_at: impl FnMut(isize) -> Option<isize>,
+) -> Result<isize, &'static str> {
+    let mut h = root;
+    for _ in 0..max_depth {
+        if !owned(h) {
+            return Err("off_target_window");
+        }
+        if !enabled(h) {
+            return Err(DISABLED_WINDOW);
+        }
+        let Some(child) = child_at(h) else {
+            return Err("off_target_window");
+        };
+        if child == h {
+            return Ok(h);
+        }
+        h = child;
+    }
+    Err("off_target_window")
+}
+
 /// The first non-null window of `candidates` (focus, caret, active), else
 /// `fallback` (the target's topmost window). Background keys go there.
 pub fn first_window(candidates: &[isize], fallback: isize) -> isize {
@@ -1171,6 +1209,80 @@ mod tests {
         // Outside all target windows and non-finite points return None.
         assert_eq!(window_at(&list, me, 400.0, 400.0), None);
         assert_eq!(window_at(&list, me, f64::NAN, 75.0), None);
+    }
+
+    #[test]
+    fn resolve_enabled_target_child_checks_every_hop() {
+        // Enabled chain: root (1) -> panel (2) -> button (3).
+        let child_of = |h: isize| match h {
+            1 => Some(2),
+            2 => Some(3),
+            3 => Some(3),
+            _ => None,
+        };
+        assert_eq!(resolve_enabled_target_child(1, 40, |_| true, |_| true, child_of), Ok(3));
+
+        // Disabled root (e.g. owner window disabled by a modal dialog) refuses
+        // before descending even though child controls are enabled themselves.
+        let mut descended = false;
+        let err = resolve_enabled_target_child(
+            1,
+            40,
+            |_| true,
+            |h| h != 1,
+            |h| {
+                descended = true;
+                child_of(h)
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err, DISABLED_WINDOW);
+        assert!(!descended, "must refuse disabled root before descending");
+
+        // Enabled root, disabled intermediate container, enabled child control:
+        // refuses at the disabled container and never reaches the child.
+        let mut reached_leaf = false;
+        let err = resolve_enabled_target_child(
+            1,
+            40,
+            |_| true,
+            |h| h != 2,
+            |h| {
+                if h == 3 {
+                    reached_leaf = true;
+                }
+                child_of(h)
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err, DISABLED_WINDOW);
+        assert!(!reached_leaf, "must refuse disabled parent before reaching child");
+
+        // Disabled leaf control itself is refused.
+        assert_eq!(
+            resolve_enabled_target_child(1, 40, |_| true, |h| h != 3, child_of),
+            Err(DISABLED_WINDOW)
+        );
+
+        // Unowned root or unowned child is refused with off_target_window.
+        assert_eq!(
+            resolve_enabled_target_child(1, 40, |h| h != 1, |_| true, child_of),
+            Err("off_target_window")
+        );
+        assert_eq!(
+            resolve_enabled_target_child(1, 40, |h| h != 3, |_| true, child_of),
+            Err("off_target_window")
+        );
+
+        // Failed child lookup or cycle exceeding depth bound is refused.
+        assert_eq!(
+            resolve_enabled_target_child(1, 40, |_| true, |_| true, |_| None),
+            Err("off_target_window")
+        );
+        assert_eq!(
+            resolve_enabled_target_child(1, 4, |_| true, |_| true, |h| Some(h + 1)),
+            Err("off_target_window")
+        );
     }
 
     #[test]
