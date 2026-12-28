@@ -44,8 +44,17 @@ def test_cli_then_brain_works_on_a_fresh_home(home):
     # Check Windows home resolution even on POSIX runners.
     assert ntpath.expanduser("~") == str(home)
     TaskStore(home / ".freefall" / "tasks.sqlite").close()
-    endpoint = "control-8765.json" if sys.platform == "win32" else "control-8765.sock"
-    assert socket_path(8765) == home / ".freefall" / endpoint
+    if sys.platform == "win32":
+        assert socket_path(8765) == home / ".freefall" / "control-8765.json"
+    else:
+        # AF_UNIX paths cap at ~104 bytes: a deep HOME (sandbox/tmp_path)
+        # falls back to a short hashed name, or a short /tmp dir — either
+        # way the path must fit and sit in a 0700 directory.
+        path = socket_path(8765)
+        assert path.parent.name == ".freefall" or path.parent.name.startswith("ff-")
+        assert path.suffix == ".sock"
+        assert len(str(path).encode()) <= 104
+        assert owner_only(path.parent, 0o700)
 
 
 def test_brain_makes_a_new_data_dir_private(home):
@@ -111,7 +120,12 @@ def test_access_by_others(owner, aces, expected):
 def test_home_with_spaces_gets_a_private_data_dir(home):
     assert " " in str(home)
     path = socket_path(8765)
-    assert " " in str(path) and path.parent == home / ".freefall"
+    candidate = home / ".freefall" / "c-0000000000000000.sock"
+    if len(str(candidate).encode()) <= 100:
+        assert " " in str(path) and path.parent == home / ".freefall"
+    else:
+        assert path.parent.name.startswith("ff-") and len(str(path).encode()) <= 104
+        assert owner_only(path.parent, 0o700)
     TaskStore(home / ".freefall" / "tasks.sqlite").close()
     assert owner_only(home / ".freefall", 0o700)
 
