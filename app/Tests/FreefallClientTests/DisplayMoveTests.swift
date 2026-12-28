@@ -25,12 +25,13 @@ import Testing
         var snapshots = 0
     }
 
-    func capturer() throws -> (ScreenCapturer, Box) {
+    func capturer(_ pick: (inout CaptureOptions) -> Void = { _ in }) throws -> (ScreenCapturer, Box) {
         let box = Box()
         var options = CaptureOptions()
         options.mode = .app
         options.targetApp = String(getpid())
         options.cropToTarget = false
+        pick(&options)
         let c = ScreenCapturer(options: options, clock: SessionClock()) { box.frames.append($0) }
         c.bound = try #require(ProcessIdentity.of(getpid()))
         c.display = Self.first
@@ -61,6 +62,18 @@ import Testing
     }
 
     func drain(_ c: ScreenCapturer) { c.queue.sync {} }
+
+    /// The session picks a display for screen mode. That pick must not stop a
+    /// capture that has an app from following it.
+    @Test func theSessionsDisplayPickDoesNotStopTheCaptureFollowingItsApp() throws {
+        var config = SessionConfig()
+        config.captureMode = .screen
+        config.targetApp = String(getpid())
+        let (c, box) = try capturer { $0 = ClientSession(config: config).configCapture() }
+        box.windows = [Self.onSecond]
+        try frame(c)
+        #expect(box.requests == [2])
+    }
 
     @Test func movingTheWindowRetargetsTheFilterAndNoOldDisplayFrameIsSent() throws {
         let (c, box) = try capturer()

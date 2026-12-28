@@ -91,6 +91,21 @@ public enum Command: Equatable, Sendable {
         }
     }
 
+    /// Lines that press nothing and aim at nothing on the live screen, so they
+    /// run while capture is down too: a held key or button can always be let
+    /// go, and inspect and copy use the picture the brain already has. Not
+    /// `wait`: its answer must not reach the brain before a new picture does.
+    /// A case added later is refused then until it is listed here.
+    public var needsNoPicture: Bool {
+        switch self {
+        case .release, .releaseMouse, .open, .inspect, .copyRegion,
+             .say, .done, .note, .taskAdd, .taskActivate, .taskDone, .clearInk:
+            return true
+        default:
+            return false
+        }
+    }
+
     public var verb: String {
         switch self {
         case .move: return "move"
