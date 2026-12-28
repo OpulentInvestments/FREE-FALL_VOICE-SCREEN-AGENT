@@ -1383,8 +1383,16 @@ class Session:
         sink = WireSink(self, scripted=planning and scripted(spec), provider=model.name if model else spec)
         sync_held(sink.held, self.state.get("held", []))
         guide = self.mode == "guide"
+        fallback_providers = []
+        if model is None and not provider:
+            for fb_spec in getattr(cfg, "fallback", []) or []:
+                try:
+                    fallback_providers.append(get_provider(fb_spec, cfg))
+                except Exception:
+                    continue  # no key / bad spec: skip with the run log as the record
         b = SessionBrain(
             provider=model or get_provider(spec, cfg),
+            fallback_providers=fallback_providers or None,
             decider=decision,
             ring=self.ring,
             executor=sink,
