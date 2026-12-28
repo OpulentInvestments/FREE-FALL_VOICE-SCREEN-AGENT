@@ -1560,6 +1560,7 @@ class Session:
                 app=app,
                 # Only the Mac client opens a "~/" path.
                 home=Path.home() if resolve_platform(self.platform) == "macos" else None,
+                window_focus="window.focus" in self.capabilities and not self.local,
             )
             if intent is None and (name := instant.button_name(text)) is not None:
                 # "press Save": the one control of that name, else the planner as before.
@@ -1969,6 +1970,11 @@ class Session:
         "open_scheme_refused": "only HTTP, HTTPS and mailto drafts are supported",
         "open_invalid_url": "check the link or mail address",
         "open_not_found": "no app or folder by that name",
+        "window_not_found": "no matching open window. Which app or title should I look for?",
+        "window_ambiguous": "several windows match. Which app or more specific title should I look for?",
+        "window_accessibility": "enable Freefall in System Settings > Privacy & Security > Accessibility to focus a window",
+        "window_requires_drive": "switch to Drive to bring a window forward",
+        "window_focus_failed": "macOS could not focus the matching window",
         "off_target_app": "this session only acts in its target app",
         "stale_target": "the screen changed; try again",
         "mode_unavailable": "that mode is not available",
@@ -2450,6 +2456,17 @@ class Session:
                 )
                 code = error_code(why)
                 hint = None
+                if code in {
+                    "window_ambiguous",
+                    "window_not_found",
+                    "window_accessibility",
+                    "window_requires_drive",
+                    "window_focus_failed",
+                }:
+                    # Ask the user in words, not only as an error line.
+                    message = self.INSTANT_ERRORS[code]
+                    self.tasks.note(message, t.id)
+                    await self.emit("say", text=message)
                 if code == "open_not_found":
                     from .dispatch import did_you_mean
 
