@@ -19,6 +19,7 @@ import json
 import re
 import sys
 import time
+from collections.abc import Coroutine
 from dataclasses import dataclass, field
 from io import BytesIO
 from typing import Any
@@ -111,109 +112,6 @@ HEARD_TAIL = (
     "refused: those words are your own question as it played, without its first words, so they may be its echo; "
     "nothing runs until the user speaks again (ask them to say yes or no)"
 )
-
-_WIKI_FILLER = {
-    "go",
-    "to",
-    "on",
-    "the",
-    "die",
-    "der",
-    "das",
-    "ein",
-    "eine",
-    "einen",
-    "zur",
-    "zu",
-    "auf",
-    "aufmachen",
-    "oeffne",
-    "öffne",
-    "geh",
-    "gehe",
-    "open",
-    "please",
-}
-
-
-def wikipedia_url_hint(text: str) -> str:
-    """A direct article URL for a spoken Wikipedia request, or "" if none.
-
-    The planner used to open the Wikipedia home page and report done, because
-    it navigated by clicks. Handing it the exact article URL lets it open the
-    page the user named in one step.
-    """
-    if "http" in text.lower() or "wikipedia" not in text.lower():
-        return ""
-    if "\n" in text.strip():
-        return ""  # an added line would break up a task list
-    clean = text.split("\n")[0].strip().rstrip(".!?")
-    words = clean.replace("-", " ").replace("–", " ").split()
-    idx = next((i for i, w in enumerate(words) if w.lower().strip(".,!?") == "wikipedia"), -1)
-    if idx < 0:
-        return ""
-    after = [w.strip(".,!?") for w in words[idx + 1 :]]
-    while after and after[0].lower() in {"seite", "page", "von", "of", "zu", "about"}:
-        after = after[1:]
-    # "... von One Piece im Safari-Browser": the article ends where the
-    # words about the browser or the place begin.
-    for i, w in enumerate(after):
-        if w.lower() in {"im", "in", "auf", "mit", "bei", "on", "with", "using", "bitte", "please"}:
-            after = after[:i]
-            break
-    # Speech can put the verb last ("... von One Piece. gehe").
-    while after and after[-1].lower() in _WIKI_FILLER:
-        after = after[:-1]
-    article_words = after
-    if not article_words:
-        before = [w.strip(".,!?") for w in words[:idx]]
-        while before and before[0].lower() in _WIKI_FILLER:
-            before = before[1:]
-        article_words = before[-4:] if before else []
-    article = " ".join(article_words).strip()
-    if not article or article.lower() in {"seite", "page", "wikipedia"} or len(article) > 80:
-        return ""
-    lang = "en" if "page" in [w.lower() for w in words] else "de"
-    from urllib.parse import quote
-
-    slug = "_".join(article.split())
-    return f"https://{lang}.wikipedia.org/wiki/{quote(slug, safe='_-')}"
-
-
-def full_delegate_text(delegated: str, heard: str) -> str:
-    """The user's full utterance when the delegation is only a fragment of it.
-
-    The voice model sometimes delegates a clipped tail of what was said
-    ("…ikipedia-Seite.") while the final transcript on the agent holds the
-    whole sentence. The planner can only do what it receives, so prefer the
-    heard words whenever the delegation sits inside them.
-    """
-    text = " ".join(str(delegated or "").split())
-    heard = " ".join(str(heard or "").split())
-    if not text:
-        return heard
-    # Only a clipped delegation ("ikipedia-Seite.") is replaced. A clean
-    # request the voice model wrote itself stays as it is: the transcript can
-    # hold several things the user said, and gluing them together gave the
-    # planner requests like "how are you ... open the page".
-    # Its line breaks stay too: they are what makes a numbered task list.
-    if not heard or not text[0].islower():
-        return str(delegated).strip()
-    low_text = text.lower()
-    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", heard) if p.strip()]
-    for part in reversed(parts):
-        low_part = part.lower()
-        for drop in range(0, 4):
-            core = low_text[drop:].rstrip(".!?")
-            if len(core) < 4 or len(part) <= len(text):
-                continue
-            # The clipped head may start inside a word, the end must not, and
-            # a few letters prove nothing: "undo" matched "Redo the last edit."
-            # through "do".
-            if re.search(re.escape(core) + r"(?!\w)", low_part):
-                return part
-    return str(delegated).strip()
-
 
 TOOLS = [
     ToolSpec(
@@ -461,7 +359,7 @@ class LiveAgent:
         self.metrics = LiveMetrics()
         self.refs: dict[str, Found] = {}
         self.tasks: set[asyncio.Task] = set()
-        self.queued: set[str] = set()  # queued delegations, until their task ends
+        self.delegated: dict[str, asyncio.Task] = {}  # request -> its watcher, until its task ends
         self._tool_tasks: dict[str, asyncio.Task] = {}
         self._cancelled_calls: set[str] = set()
         # Answers to finished calls by id (the newest 64): a call the
@@ -1209,40 +1107,28 @@ class LiveAgent:
         if op == "delegate":
             if not text.strip():
                 return {"ok": False, "error": "delegate needs text"}
-            text = full_delegate_text(text, getattr(self, "user_text", ""))
-            url = wikipedia_url_hint(text)
-            if url:
-                text = f"{text}\nOpen this exact URL directly first: {url}"
             try:
                 # The live model wrote this text: never a user task for memory.
                 t = await s.start(text, user=False)
             except ValueError as exc:
-                # A planner job already holds the turn ("open Safari" still
-                # looping, say): the new request used to die here as a bare
-                # "busy" error the voice model could only apologise for, and
-                # no task was ever created for it. Queue it behind the job
-                # instead. A busy Live act batch is short and stays a refusal.
-                if not self._planner_jobs() or getattr(s, "acting", False):
+                # Queue a planner request behind the running job. A busy Live
+                # act batch is short and stays a refusal, and so do instant
+                # commands and routines: they run now or never.
+                if not self._planner_jobs() or s.acting or not s.plain_request(text):
                     return {"ok": False, "error": str(exc)}
-                # The voice model can send a request again while it waits or runs: one is enough.
-                key = " ".join(text.split()).rstrip(".!?").casefold()
-                if key not in self.queued:
-                    self.queued.add(key)
-                    watcher = asyncio.create_task(self._queued_delegate(text.strip()))
-                    self.tasks.add(watcher)
-                    watcher.add_done_callback(self.tasks.discard)
-                    watcher.add_done_callback(lambda _: self.queued.discard(key))
+                if self._delegate_key(text) in self.delegated:
+                    # The voice model can send a request again while it waits or runs.
+                    return {"ok": True, "note": "this request is already running or queued; it was not added again"}
+                self._track_delegate(text, self._queued_delegate(text, self._turn_tasks()))
                 return {
                     "ok": True,
                     "queued": True,
                     "note": (
                         "another task is still running; this one is queued and will start "
-                        "when it ends. Tell the user it is queued, not started yet."
+                        "if that task finishes. Tell the user it is queued, not started yet."
                     ),
                 }
-            watcher = asyncio.create_task(self._watch_delegate(t["task_id"], t.get("list")))
-            self.tasks.add(watcher)
-            watcher.add_done_callback(self.tasks.discard)
+            self._track_delegate(text, self._watch_delegate(t["task_id"], t.get("list")))
             return {
                 "ok": True,
                 "task_id": t["task_id"],
@@ -1264,37 +1150,73 @@ class LiveAgent:
         jobs = (getattr(self.s, "job", None), getattr(self.s, "list_job", None))
         return [j for j in jobs if j is not None and not j.done()]
 
-    async def _queued_delegate(self, text: str) -> None:
-        """Start a delegation that arrived while a planner job held the turn,
-        then report its end like a delegate that started right away."""
+    @staticmethod
+    def _delegate_key(text: str) -> str:
+        return " ".join(text.split()).rstrip(".!?").casefold()
+
+    def _track_delegate(self, text: str, watch: Coroutine[Any, Any, None]) -> None:
+        """Run the watcher of a delegation and know its request until it ends."""
+        key = self._delegate_key(text)
+        watcher = asyncio.create_task(watch)
+        self.tasks.add(watcher)
+        self.delegated[key] = watcher
+
+        def ended(task: asyncio.Task) -> None:
+            self.tasks.discard(task)
+            if self.delegated.get(key) is task:
+                del self.delegated[key]
+
+        watcher.add_done_callback(ended)
+
+    def _turn_tasks(self) -> list[tuple]:
+        """The entries (task id first) of the task or task list that holds the
+        turn. A running list can still grow, so its own list, not a copy."""
         s = self.s
+        return s.list[1] if s.list is not None else [(s.current,)]
 
-        def stopped() -> bool:
-            return self.closed or self.heard_stop or getattr(s, "stopping", False)
-
-        while not stopped():
-            running = self._planner_jobs()
-            if not running:
-                break
-            # Wake when they end. Cancelling the watcher must not cancel them.
-            await asyncio.wait(running)
-        else:
-            return
+    async def _queued_delegate(self, text: str, behind: list[tuple]) -> None:
+        """Start a delegation that arrived while a planner job held the turn,
+        then report its end like a delegate that started right away. It is
+        dropped unless every task it waited behind finished normally."""
+        s = self.s
+        try:
+            while True:
+                if running := self._planner_jobs():
+                    # Wake when they end. Cancelling the watcher must not cancel them.
+                    await asyncio.wait(running)
+                if any(entry[0] in s.stopped for entry in behind):
+                    await self._note_dropped("the running task did not finish")
+                    return
+                if not self._planner_jobs():
+                    break
+                behind = self._turn_tasks()  # another request took the turn first
+            if self.closed or self.heard_stop or s.stopping:
+                await self._note_dropped("Freefall was stopped")
+                return
+        except asyncio.CancelledError:
+            # Stop, Esc twice or a takeover cancels the watcher.
+            await self._note_dropped("Freefall was stopped")
+            raise
         try:
             t = await s.start(text, user=False)
         except Exception:
             # A Live action may have taken the turn. A start can also fail
             # while describing a job it already created. Never replay it here.
-            if stopped():
-                return
             note = "Could not confirm whether a queued task started. Do not repeat it automatically."
             self.metrics.errors.append(note)
-            try:
-                await self.backend.send_text(f"[Freefall note] {note}")
-            except Exception:
-                self.metrics.errors.append("Could not send the queued task notice.")
+            await self._send_note(note)
             return
         await self._watch_delegate(t["task_id"], t.get("list"))
+
+    async def _note_dropped(self, why: str) -> None:
+        if not self.closed:  # nobody is left to tell
+            await self._send_note(f"Queued request dropped: {why}.")
+
+    async def _send_note(self, note: str) -> None:
+        try:
+            await self.backend.send_text(f"[Freefall note] {note}")
+        except Exception:
+            self.metrics.errors.append("Could not send the queued task notice.")
 
     async def _watch_delegate(self, task_id: int, listed: list[int] | None = None) -> None:
         """Wait for the delegated task, or the whole task list it started;

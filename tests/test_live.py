@@ -1231,9 +1231,7 @@ def test_delegate_while_a_planner_job_runs_is_queued_not_dropped():
             async with asyncio.timeout(3):
                 while len(started) < 2:
                     await asyncio.sleep(0.02)
-            assert len(started) == 2 and started[0] == started[1]
-            assert started[0].startswith("go to the One Piece Wikipedia page")
-            assert "https://en.wikipedia.org/wiki/One_Piece" in started[0]
+            assert started == ["go to the One Piece Wikipedia page"] * 2
         finally:
             await s.close()
 
@@ -1243,8 +1241,8 @@ def test_delegate_while_a_planner_job_runs_is_queued_not_dropped():
 @pytest.mark.parametrize(
     ("requests", "expected"),
     [
-        (["Open the dictionary", "Open the calculator"], ["Open the dictionary", "Open the calculator"]),
-        (["Open the dictionary", "open the dictionary."], ["Open the dictionary"]),
+        (["Read the first label", "Read the second label"], ["Read the first label", "Read the second label"]),
+        (["Read the first label", "read the first label."], ["Read the first label"]),
     ],
 )
 def test_queued_delegates_run_in_order_and_a_repeat_only_once(requests, expected):
@@ -1274,11 +1272,11 @@ def test_queued_delegates_run_in_order_and_a_repeat_only_once(requests, expected
             agent._watch_delegate = watch
             s.job = asyncio.get_running_loop().create_future()
             for text in requests:
-                assert (await agent.tool_task("delegate", text))["queued"]
+                assert (await agent.tool_task("delegate", text))["ok"]
             await finish_job()
             assert started == expected[:1]
             # Sent once more while it runs: still the same request.
-            assert (await agent.tool_task("delegate", requests[0]))["queued"]
+            assert "already running" in (await agent.tool_task("delegate", requests[0]))["note"]
             for _ in expected:
                 await finish_job()
             assert started == expected
@@ -1359,6 +1357,156 @@ def test_queued_delegate_waits_for_the_whole_running_task_list():
     asyncio.run(run())
 
 
+def running_task(s, outcome):
+    t = s.tasks.add("Open Safari", activate=True)
+    s.current = t.id
+    release = asyncio.Event()
+
+    async def job():
+        await release.wait()
+        if outcome != "done":
+            s.stopped.add(t.id)
+            s.tasks.note(f"not finished ({outcome})", t.id)
+        s.tasks.done(t.id)
+        s.current = None
+
+    s.job = asyncio.create_task(job())
+    return t, release
+
+
+@pytest.mark.parametrize("outcome", ["error", "timeout", "stopped"])  # "stopped": a takeover
+def test_queued_delegate_is_dropped_when_the_running_task_did_not_finish(outcome):
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        agent.backend.send_text = AsyncMock()
+        try:
+            _, release = running_task(s, outcome)
+            assert (await agent.tool_task("delegate", "Read the second label"))["queued"]
+            s.start = AsyncMock(return_value={"task_id": 99, "state": "active"})
+            release.set()
+            async with asyncio.timeout(2):
+                await asyncio.gather(*agent.tasks, return_exceptions=True)
+            s.start.assert_not_awaited()
+            sent = [c.args[0] for c in agent.backend.send_text.await_args_list]
+            assert len(sent) == 1 and "dropped" in sent[0].lower(), sent
+        finally:
+            await s.close()
+
+    asyncio.run(run())
+
+
+def test_queued_delegate_starts_after_a_normal_finish():
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        agent.backend.send_text = AsyncMock()
+        agent._watch_delegate = AsyncMock()
+        try:
+            _, release = running_task(s, "done")
+            assert (await agent.tool_task("delegate", "Read the second label"))["queued"]
+            s.start = AsyncMock(return_value={"task_id": 99, "state": "active"})
+            release.set()
+            async with asyncio.timeout(2):
+                await asyncio.gather(*agent.tasks, return_exceptions=True)
+            s.start.assert_awaited_once()
+        finally:
+            await s.close()
+
+    asyncio.run(run())
+
+
+def test_stop_drops_a_queued_delegate_with_one_line():
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        s.live = agent
+        agent.backend.send_text = AsyncMock()
+        try:
+            running_task(s, "done")
+            assert (await agent.tool_task("delegate", "Read the second label"))["queued"]
+            s.start = AsyncMock(return_value={"task_id": 99, "state": "active"})
+            await asyncio.sleep(0.02)
+            await s.stop(notify=False)
+            await asyncio.sleep(0.05)
+            s.start.assert_not_awaited()
+            sent = [c.args[0] for c in agent.backend.send_text.await_args_list]
+            assert len(sent) == 1 and "dropped" in sent[0].lower(), sent
+        finally:
+            s.live = None
+            await s.close()
+
+    asyncio.run(run())
+
+
+def test_a_repeat_of_the_running_delegation_is_not_queued():
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        started = []
+
+        async def fake_start(text, user=False):
+            if s.job is not None and not s.job.done():
+                raise ValueError("busy, stop the active task first")
+            started.append(text)
+            s.job = asyncio.get_running_loop().create_future()
+            return {"task_id": len(started), "state": "active"}
+
+        async def watch(task_id, listed=None):
+            await asyncio.wait([s.job])
+
+        try:
+            s.start = fake_start
+            agent._watch_delegate = watch
+            assert (await agent.tool_task("delegate", "Read the second label"))["ok"]
+            await agent.tool_task("delegate", "read the second label.")
+            s.job.set_result(None)
+            await asyncio.sleep(0.05)
+            if not s.job.done():
+                s.job.set_result(None)
+            await asyncio.sleep(0.05)
+            assert started == ["Read the second label"], started
+        finally:
+            await agent.close()
+            await s.close()
+
+    asyncio.run(run())
+
+
+def test_delegate_text_reaches_the_planner_unchanged():
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        agent._watch_delegate = AsyncMock()
+        s.start = AsyncMock(return_value={"task_id": 1, "state": "active"})
+        agent.user_text = "Go to the One Piece Wikipedia page."
+        try:
+            await agent.tool_task("delegate", "go to the One Piece Wikipedia page")
+            assert s.start.await_args.args[0] == "go to the One Piece Wikipedia page"
+            await agent.tool_task("delegate", "ikipedia page.")
+            assert s.start.await_args.args[0] == "ikipedia page."
+        finally:
+            await agent.close()
+            await s.close()
+
+    asyncio.run(run())
+
+
+def test_an_instant_command_is_not_queued_behind_a_running_task():
+    async def run():
+        s, _ = local_session()
+        agent = LiveAgent(s, FakeLiveBackend(), None, None)
+        try:
+            running_task(s, "done")
+            reply = await agent.tool_task("delegate", "scroll down")
+            assert not reply.get("queued"), reply
+        finally:
+            await agent.close()
+            await s.close()
+
+    asyncio.run(run())
+
+
 def test_cancelling_a_queued_delegate_leaves_the_running_job_alone():
     async def run():
         s, _ = local_session()
@@ -1379,50 +1527,6 @@ def test_cancelling_a_queued_delegate_leaves_the_running_job_alone():
             await asyncio.gather(*agent.cancel_tools(), return_exceptions=True)
             assert not s.job.done()
             assert not s.tasks.recent(8)
-        finally:
-            await s.close()
-
-    asyncio.run(run())
-
-
-def test_delegate_fragment_uses_the_full_heard_sentence_and_url():
-    from freefall.live.agent import full_delegate_text, wikipedia_url_hint
-
-    # A task list keeps its lines and gets no extra one.
-    listed = "1. open the One Piece Wikipedia page\n2. open Safari"
-    assert full_delegate_text(listed, "One Piece.") == listed
-    assert wikipedia_url_hint(listed) == ""
-    # A clean request is never glued to other things the user said.
-    heard = "Bro, hörst du mich? Wie sieht die Arbeit aus. Öffne die One-Piece-Seite in Safari."
-    assert full_delegate_text("Öffne die One-Piece-Seite in Safari", heard) == "Öffne die One-Piece-Seite in Safari"
-    # A clipped one takes only the sentence it was cut from.
-    assert full_delegate_text("ne-Piece-Seite in Safari.", heard) == "Öffne die One-Piece-Seite in Safari."
-    # A few shared letters ("do" in "Redo") are not a clipped request.
-    assert full_delegate_text("undo", "Redo the last edit.") == "undo"
-
-    """A clipped delegation tail ("...ikipedia-Seite.") must not starve the
-    planner of the article name. The full heard sentence wins, and a spoken
-    Wikipedia request carries the exact article URL so the planner opens it
-    directly instead of the home page."""
-
-    async def run():
-        s, _ = local_session()
-        started = []
-        try:
-            await s.live_start()
-
-            async def fake_start(text, user=False):
-                started.append(text)
-                s.job = asyncio.create_task(asyncio.sleep(0))
-                return {"task_id": 7, "state": "active"}
-
-            s.start = fake_start
-            s.describe = lambda t: {"state": "done", "notes": ["page open"]}
-            s.live.user_text = "Geh auf die Wikipedia-Seite von One Piece."
-            out = await s.live.tool_task("delegate", "ikipedia-Seite.")
-            assert out["ok"], out
-            assert started and started[0].startswith("Geh auf die Wikipedia-Seite von One Piece.")
-            assert "https://de.wikipedia.org/wiki/One_Piece" in started[0]
         finally:
             await s.close()
 
