@@ -4,6 +4,7 @@ import Combine
 import FreefallClient
 import FreefallCore
 import Security
+import Speech
 
 /// One executed line and its six clocks (ms), for the popover and History.
 struct Step: Identifiable, Codable, Equatable {
@@ -228,7 +229,10 @@ final class AppState: ObservableObject {
     }
     @Published var showBuddy: Bool { didSet { defaults.set(showBuddy, forKey: "showBuddy"); overlay.model.visible = showBuddy } }
     @Published var followCursor: Bool { didSet { defaults.set(followCursor, forKey: "followCursor"); overlay.model.followPointer = followCursor } }
-    @Published var speed: Double { didSet { defaults.set(speed, forKey: "speed") } }
+    @Published var speed: Double {
+        didSet { defaults.set(speed, forKey: "speed"); session?.stepInterval = stepInterval }
+    }
+    private var stepInterval: Double { speed < 0.5 ? 0.65 : (speed < 1 ? 0.1 : 0) }
     @Published var letModelSeeFreefall: Bool { didSet { defaults.set(letModelSeeFreefall, forKey: "seeFreefall") } }
     /// Settings > Privacy: black out password manager windows in every frame (on by default).
     @Published var hidePasswordManagers: Bool {
@@ -386,6 +390,7 @@ final class AppState: ObservableObject {
 
     func playTestReply(_ text: String = AppState.testReplyText) {
         guard Freefall.voiceOutput else { return }
+        handsFree?.reply()
         testVoice?.stop()
         var s = speechSettings
         s.enabled = true
@@ -532,6 +537,31 @@ final class AppState: ObservableObject {
     var quietSessions = false
     var pendingText: [PendingText] = []
     var forcedMode: InputMode?
+    var handsFree: HandsFree?
+    @Published var conversationActive = false
+    var closeCommandBox: () -> Void = {}
+    static let conversationKey = Shortcut(keyCode: 3, modifiers: [.control, .shift])
+
+    func toggleConversation() {
+        if conversationActive || live || listening || current != nil || handsFree?.awaitingTask == true {
+            stop()
+        } else {
+            closeCommandBox()
+            handsFree?.toggleSession()
+        }
+    }
+
+    func silenceSession() {
+        handsFree?.pause()
+        wantsLive = false
+        if live { endLive(notify: true) }
+        if listening {
+            mic.stop()
+            endAudioCapture()
+            listening = false
+        }
+        session?.stopSpeaking()
+    }
     var session: ClientSession?
     let mic: any MicrophoneStreaming
     var audioSeq: UInt32 = 0
@@ -661,6 +691,7 @@ final class AppState: ObservableObject {
             d.removeObject(forKey: "disclosureAccepted")
         }
         if talkMoved { talkMovedNote = SystemShortcuts.movedNote() }
+        overlay.model.replyColors = ReplyColors(d.dictionary(forKey: "replyColors") as? [String: String] ?? [:])
         Theme.Buddy.speed = cursorSpeed  // didSet does not run in init
         overlay.drawing.setVisibleToModel(drawingsVisible)
         if !drawingOn { overlay.drawing.store.setPaused(true) }
@@ -898,9 +929,16 @@ final class AppState: ObservableObject {
     func recordStatus(_ permissions: InputReadiness.Permissions? = nil) {
         let account = BrainLaunch.provider(named: provider).keyAccount
         let key = account.map { keyIsSaved($0) ? "saved" : "missing" } ?? "not-needed"
-        recordReadiness(InputReadiness.Status(checkedAt: Date(), appPath: Bundle.main.bundlePath,
+        var report = InputReadiness.Status(checkedAt: Date(), appPath: Bundle.main.bundleURL.resolvingSymlinksInPath().path,
                                               permissions: permissions ?? currentPermissions(), provider: provider,
-                                              modelKey: key, talkShortcutProblem: shortcutNote))
+                                              modelKey: key, talkShortcutProblem: shortcutNote)
+        report.speechRecognition = switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: "allowed"
+        case .denied: "denied"
+        case .restricted: "restricted"
+        default: "not-asked"
+        }
+        recordReadiness(report)
     }
 
     /// Plain-words check before a real run: does the picked provider have a key?
@@ -1205,6 +1243,21 @@ final class AppState: ObservableObject {
     /// so tests can drive a session that never connects anywhere.
     func wire(_ s: ClientSession) {
         let url = s.config.brainURL  // scrubbed from what the UI and the log show
+        s.onCaptureRecovered = { [weak self, weak s] in
+            guard let self, self.session === s else { return }
+            self.recordStatus()
+            if self.answerIsProblem && self.answer == InputReadiness.screenRecording().full {
+                self.answer = nil
+                self.answerIsProblem = false
+                if self.overlay.model.state == .error { self.overlay.model.set(state: .idle) }
+            }
+        }
+        s.stepInterval = stepInterval
+        s.onUnclearFocus = { [weak self] summary in
+            self?.handsFree?.unclearFocus(summary) ?? false
+        }
+        s.onSessionStop = { [weak self] in self?.silenceSession() }
+        s.onVoiceCancel = { [weak self] in self?.handsFree?.end() }
         s.events.connected = { [weak self, weak s] created in
             guard let self, let s, self.session === s else { return }
             self.status = .connected
@@ -1289,6 +1342,7 @@ final class AppState: ObservableObject {
             }
         }
         s.events.say = { [weak self] text in
+            self?.handsFree?.reply(text)
             self?.demoSaid = text
             self?.showAnswer(text)
         }
@@ -1305,9 +1359,15 @@ final class AppState: ObservableObject {
         }
         s.events.commandDone = { [weak self] c, out in
             if c.line.hasPrefix("type ") { self?.insertFinished(ok: out.ok, dryRun: c.mode == InputMode.dryRun.rawValue) }
+            self?.handsFree?.commandFinished(out)
             self?.commandDone(c, out)
         }
         s.events.error = { [weak self] e in
+            self?.handsFree?.taskError(e.message)
+            if e.code == "capture_start", self?.currentPermissions().screenRecordingWorks == false {
+                self?.showProblem(InputReadiness.screenRecording().full)
+                return
+            }
             if e.code == "insert" || e.code == "bad_event" { self?.insertFinished(ok: false, dryRun: false) }
             // The overlay shows the short line (ClientSession); when that
             // line could not say it all, the card has the whole reason.
@@ -1335,6 +1395,14 @@ final class AppState: ObservableObject {
         if let problem = checkReadiness(for: .typed) {
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
             return  // the draft stays, so the request can be sent again once it is fixed
+        }
+        if listening && !live {
+            showProblem("Release the talk shortcut before sending typed text.")
+            return
+        }
+        if live && (status != .connected || !disclosureAccepted || session == nil) {
+            showProblem("Live disconnected. Reconnect before sending this message.")
+            return
         }
         draft = ""  // before the wait below, which may put the request back
         // Drive: the app that was in front before the command box opened
@@ -1366,7 +1434,7 @@ final class AppState: ObservableObject {
                     self.sendAsk(session, t, replay)
                 }
             } else {
-                session.sendText(t, replay: replay)  // also resumes input after a stop
+                deliverAsk(session, t, replay)  // also resumes input after a stop
             }
         } else {
             if let back { returnFocus(to: back) {} }
@@ -1397,12 +1465,28 @@ final class AppState: ObservableObject {
     var ownPID: pid_t = ProcessInfo.processInfo.processIdentifier
     var processIdentity: (pid_t) -> ProcessIdentity? = { ProcessIdentity.of($0) }
     var activateApp: (pid_t) -> Bool = { NSRunningApplication(processIdentifier: $0)?.activate() ?? false }
-    /// Closes the command box, popover or floating window (set by the app delegate).
-    var closeCommandBox: () -> Void = {}
     /// Sends an ask after a fresh state report, with focus read again in the
     /// app now in front. Replaced in tests.
-    lazy var sendAsk: (ClientSession, String, Bool) -> Void = { session, text, replay in
-        session.reportStateNow { [weak session] in session?.sendText(text, replay: replay) }
+    lazy var sendAsk: (ClientSession, String, Bool) -> Void = { [weak self] session, text, replay in
+        session.reportStateNow { [weak self, weak session] in
+            guard let self, let session else { return }
+            self.deliverAsk(session, text, replay)
+        }
+    }
+    /// Hand a typed request to the connected session: Live or replay as
+    /// before; with hands-free on, through the conversation so the next turn
+    /// needs no wake word again.
+    private func deliverAsk(_ session: ClientSession, _ text: String, _ replay: Bool) {
+        if live && !replay {
+            session.sendText(text, toLive: true)
+        } else if let handsFree, !replay, !listening {
+            if conversationActive { closeCommandBox() }
+            if current != nil { session.redirect() }
+            session.stopSpeaking()
+            handsFree.typed(text, session: session)
+        } else {
+            session.sendText(text, replay: replay)
+        }
     }
     /// How long the app may take to come forward, and how often it is checked.
     var focusReturnWait: TimeInterval = 1.0
@@ -1592,6 +1676,7 @@ final class AppState: ObservableObject {
     }
 
     func stop() {
+        silenceSession()
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
         cancelFirstLook("Stopped before it finished.")
@@ -1628,12 +1713,16 @@ final class AppState: ObservableObject {
             self.audioWatchLock.unlock()
             guard current == gen else { return }
             if requiresLive && !self.live { return }
-            self.audioSeq &+= 1
-            self.session?.sendAudio(c, seq: self.audioSeq)
+            self.sendTalkChunk(c)
             self.noteAudio(gen, at: self.audioClock())
         }
         stopAudioWatch?()
         stopAudioWatch = startAudioWatch { [weak self] in self?.checkMicrophoneAudio() }
+    }
+
+    func sendTalkChunk(_ chunk: Data) {
+        audioSeq &+= 1
+        session?.sendAudio(chunk, seq: audioSeq)
     }
 
     private func endAudioCapture() {
@@ -1718,6 +1807,7 @@ final class AppState: ObservableObject {
     /// Live on: the mic streams continuously to the live model, which watches
     /// the screen and acts through the same safety gate and modes.
     func setLive(_ on: Bool) {
+        handsFree?.end()
         if on == live { return }
         liveError = nil
         if !on { wantsLive = false; endLive(notify: true); return }
@@ -1772,6 +1862,8 @@ final class AppState: ObservableObject {
             return
         }
         if session == nil || status != .connected { connect() }
+        if current != nil { session?.redirect() }
+        handsFree?.suspendForInput()
         session?.resumeInput()
         mic.deviceID = chosenMicrophone
         session?.beginTalk()
@@ -1791,7 +1883,8 @@ final class AppState: ObservableObject {
         mic.stop()
         endAudioCapture()
         listening = false
-        session?.endAudio()
+        let retry = handsFree?.pushEnded()
+        session?.endAudio(retryDictation: retry, answerTo: handsFree?.answerTo)
         overlay.model.set(state: .thinking)
     }
 
@@ -1913,6 +2006,12 @@ final class AppState: ObservableObject {
     // MARK: - Task bookkeeping
 
     func taskUpdated(_ t: TaskUpdated) {
+        if t.state == "done", t.startedByUser, let colors = t.reply_colors {
+            overlay.model.replyColors.apply(colors)
+            defaults.set(overlay.model.replyColors.names, forKey: "replyColors")
+            overlay.model.say(colors["reset"] == "yes" ? "Default colors restored." : "Reply colors updated.")
+        }
+        handsFree?.update(t)
         TaskBook.update(t, session: brainSession, mode: effectiveMode.rawValue, in: &tasks)
         // Task ids restart with each brain session; this set is cleared on connect.
         if MemoryPolicy.remembers(t, memoryOn: companion.memoryEnabled, firstRun: forcedMode != nil),

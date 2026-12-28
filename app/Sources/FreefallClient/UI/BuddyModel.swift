@@ -111,6 +111,7 @@ public final class BuddyModel: ObservableObject {
     @Published public var state: BuddyState = .idle
     @Published public var labelText: String = ""
     @Published public private(set) var pose = Pose()
+    @Published public var replyColors = ReplyColors()
     @Published public var bubble: Bubble?
     @Published public var confirm: Confirm?
     @Published public var micLevel: Double = 0
@@ -261,7 +262,7 @@ public final class BuddyModel: ObservableObject {
 
     /// Who answered the confirmation pill; logged with every approval.
     public enum ConfirmSource: String, Sendable {
-        case click, key
+        case click, key, voice
         case accessibility = "accessibility action"
         case program  // Freefall itself: a time-out, a state change, a demo
     }
