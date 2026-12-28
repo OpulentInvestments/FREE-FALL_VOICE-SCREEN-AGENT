@@ -5,9 +5,21 @@ enum class AgentMode {
     BRAIN_WS
 }
 
+enum class AgentPhase(val label: String) {
+    IDLE("Ready"),
+    OBSERVING("Observing"),
+    THINKING("Thinking"),
+    ACTING("Working"),
+    WAITING_APPROVAL("Waiting for you"),
+    LISTENING("Listening"),
+    ERROR("Error")
+}
+
 enum class ProviderPreset(val label: String, val defaultUrl: String, val defaultModel: String) {
-    NVIDIA("NVIDIA", "https://integrate.api.nvidia.com/v1", "meta/llama-3.2-90b-vision-instruct"),
     GEMINI("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"),
+    NVIDIA("NVIDIA", "https://integrate.api.nvidia.com/v1", "meta/llama-3.2-90b-vision-instruct"),
+    OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", "google/gemini-2.0-flash-001"),
+    DEEPSEEK("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
     POCKETPAL("PocketPal", "http://127.0.0.1:8080/v1", "local-model"),
     CUSTOM("Custom", "https://api.openai.com/v1", "")
 }
