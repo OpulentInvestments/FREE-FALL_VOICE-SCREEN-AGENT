@@ -186,6 +186,22 @@ object StandaloneAgentCoordinator {
             log("Starting standalone run (${store.modelId}) -> \"$goal\"")
             log("Drive=$allowDrive, ConfirmEach=$confirmEach")
 
+            // Fast local path for simple single-intent navigation commands
+            if (allowDrive && !confirmEach) {
+                val fastAction = tryFastLocalAction(context, goal)
+                if (fastAction != null) {
+                    val desc = describeAction(fastAction)
+                    updateState(AgentPhase.ACTING, desc, null)
+                    log("Fast action: $desc")
+                    val ok = executeAction(context, a11y, fastAction, emptyList(), screenW, screenH)
+                    val msg = if (ok) "Completed: $desc" else "Failed: $desc"
+                    log(msg)
+                    speakIfEnabled(context, msg)
+                    updateState(AgentPhase.IDLE, "Ready", null)
+                    return
+                }
+            }
+
             for (step in 1..maxSteps) {
                 if (!running.get()) break
                 updateState(AgentPhase.OBSERVING, "Step $step/$maxSteps: Observing", null)
@@ -272,6 +288,27 @@ object StandaloneAgentCoordinator {
         } finally {
             clearTarget()
             running.set(false)
+        }
+    }
+
+    private fun tryFastLocalAction(context: Context, goal: String): StandaloneAction? {
+        val g = goal.trim().lowercase()
+        return when {
+            g == "go back" || g == "back" -> StandaloneAction.PressKey("back")
+            g == "go home" || g == "home" -> StandaloneAction.PressKey("home")
+            g == "open recents" || g == "recents" -> StandaloneAction.PressKey("recents")
+            g == "open notifications" || g == "notifications" -> StandaloneAction.PressKey("notifications")
+            g == "open quick settings" || g == "quick settings" -> StandaloneAction.PressKey("quick_settings")
+            g == "scroll down" -> StandaloneAction.Scroll("down")
+            g == "scroll up" -> StandaloneAction.Scroll("up")
+            (g.startsWith("open ") || g.startsWith("launch ")) &&
+                !g.contains(" and ") && !g.contains(" then ") && !g.contains(",") -> {
+                val appQuery = goal.trim().substringAfter(' ').trim()
+                if (appQuery.isNotEmpty() && AppLauncherHelper.resolvePackage(context, appQuery) != null) {
+                    StandaloneAction.OpenApp(appQuery)
+                } else null
+            }
+            else -> null
         }
     }
 

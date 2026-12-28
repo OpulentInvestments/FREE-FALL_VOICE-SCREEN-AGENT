@@ -220,6 +220,8 @@ class FreefallOverlayService : Service(), StandaloneAgentCoordinator.Listener {
             setTextColor(FreefallTheme.ink)
             setHintTextColor(FreefallTheme.ink3)
             textSize = 13f
+            maxLines = 1
+            isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT
             setPadding(16, 10, 16, 10)
             background = FreefallTheme.pillDrawable(FreefallTheme.surface, FreefallTheme.hairline, 16f)
@@ -284,11 +286,14 @@ class FreefallOverlayService : Service(), StandaloneAgentCoordinator.Listener {
     private fun makeMiniBtn(label: String, bg: Int, fg: Int): Button = Button(this).apply {
         text = label
         setTextColor(fg)
-        textSize = 11f
+        textSize = 11.5f
         isAllCaps = false
+        isSingleLine = true
         minWidth = 0
+        minimumWidth = 0
         minHeight = 0
-        setPadding(20, 10, 20, 10)
+        minimumHeight = 0
+        setPadding(22, 10, 22, 10)
         background = FreefallTheme.pillDrawable(bg, Color.TRANSPARENT, 16f)
     }
 

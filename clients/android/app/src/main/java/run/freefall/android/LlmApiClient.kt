@@ -43,7 +43,17 @@ class LlmApiClient {
                 val id = data.optJSONObject(i)?.optString("id", "").orEmpty().trim()
                 if (id.isNotEmpty()) ids += id
             }
-            return ids.distinct().sorted()
+            return ids.distinct().sortedWith(compareBy<String> { id ->
+                val lower = id.lowercase()
+                when {
+                    lower.contains("embed") || lower.contains("guard") || lower.contains("safety") ||
+                        lower.contains("retriever") || lower.contains("parse") || lower.contains("detector") ||
+                        lower.contains("calibration") -> 2
+                    lower.contains("vision") || lower.contains("vlm") || lower.contains("gemma-3") ||
+                        lower.contains("omni") || lower.contains("flash") || lower.contains("gpt-4") -> 0
+                    else -> 1
+                }
+            }.thenBy { it })
         }
     }
 
