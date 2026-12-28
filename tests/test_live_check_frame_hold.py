@@ -125,3 +125,31 @@ def test_tool_check_succeeds_on_fresh_frame_after_hold_clears():
         assert agent.metrics.decisions == 1
 
     asyncio.run(asyncio.wait_for(run(), 5))
+
+
+def test_tool_check_waits_for_post_action_frame_after_earlier_hold():
+    async def run():
+        s, agent, decider = _make_agent()
+        # Ring retains the pre-hold frame from generation 0 after hold clears.
+        s.note_frames_held("password field")
+        s.note_frames_held(None)
+        pre_act_t = s.clock.now() + 1.0
+        pre_act = Frame(jpeg(), 1280, 831, pre_act_t, meta={"hold_generation": s._frame_generation})
+        s.ring.push(pre_act)
+        agent.last_act_t = pre_act_t
+
+        post_act = Frame(jpeg(), 1280, 831, pre_act_t + 0.2, meta={"hold_generation": s._frame_generation})
+
+        async def push_post_action():
+            await asyncio.sleep(0.05)
+            s.ring.push(post_act)
+
+        pusher = asyncio.create_task(push_post_action())
+        res = await agent.tool_check("Is it done?")
+        await pusher
+
+        assert res == {"ok": True, "answer": "yes", "probability": 0.9}
+        assert decider.calls == [post_act]
+        assert agent.metrics.decisions == 1
+
+    asyncio.run(asyncio.wait_for(run(), 5))
