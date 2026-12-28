@@ -635,6 +635,18 @@ def test_comparison_and_generic_meeting_questions_can_use_both_schedules():
         ),
         ("项目甲截止日期是周一。", "项目甲交付截止日期改到周三。", "项目甲截止日期是哪天？", "项目甲截止日期"),
         ("甲项目会议定在周一。", "甲项目会议时间改到周五。", "甲项目会议是周几？", "甲项目会议"),
+        (
+            "Our project A deadline is Monday.",
+            "Our project A’s due date is Friday.",
+            "When is the deadline for project A?",
+            "project A deadline",
+        ),
+        (
+            "Our design team's meeting is Monday.",
+            "Our design team meeting is Friday.",
+            "When is the design team's meeting?",
+            "design team’s meeting",
+        ),
     ],
 )
 def test_field_aliases_let_corrections_and_pins_supersede_the_older_spelling(first, change, question, pin):
@@ -653,6 +665,43 @@ def test_field_aliases_let_corrections_and_pins_supersede_the_older_spelling(fir
     history.unpin(pin)
     history.append("next", "ok")
     assert not history.recall.notes
+
+
+@pytest.mark.parametrize("gap", [0, 8])
+def test_purging_a_possessive_correction_cannot_revive_the_old_value(monkeypatch, tmp_path, gap):
+    question = "Who is the owner of project A?"
+    sent = chat(
+        monkeypatch,
+        tmp_path,
+        [
+            "/recall on",
+            "Our project A's owner is Lina.",
+            *(["next"] * gap),
+            "Our project A owner is Noor.",
+            "/purge Noor",
+            *(["next"] * 8),
+            question,
+        ],
+    )
+    assert sent[-1][-1] == question
+
+
+def test_possessive_project_budget_keeps_short_ids_separate():
+    recall = Recall()
+    recall.enabled = True
+    recall.retire("Our project A's budget is 430.", {})
+    recall.retire("Our project B’s budget is 870.", {})
+    assert recall.select("What is the budget for project A?") == [(1, "Our project A's budget is 430.")]
+    assert recall.select("What is project B's budget?") == [(2, "Our project B’s budget is 870.")]
+
+
+def test_possessive_inside_a_name_is_not_a_field_separator():
+    recall = Recall()
+    recall.enabled = True
+    recall.retire("Our King's Cross meeting is Monday.", {})
+    recall.retire("Our King Cross meeting is Wednesday.", {})
+    recall.supersede("King Cross meeting")
+    assert recall.notes == ["Our King's Cross meeting is Monday."]
 
 
 def test_purging_one_project_budget_never_substitutes_a_different_project(monkeypatch, tmp_path):

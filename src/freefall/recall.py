@@ -112,7 +112,8 @@ def _subject(text: str, attribute: re.Match[str]) -> set[str]:
     suffix = re.match(r"\s+(?:does|for|of)\s+([^?.,]+)", text[attribute.end() :], re.I)
     if suffix:
         prefix = suffix[1]
-    subject = _FILLER.sub(" ", prefix)
+    # Keep "project A's budget" identifiable as project A before tokenization.
+    subject = _FILLER.sub(" ", re.sub(r"(?<=\w)['’]s\s*$", "", prefix, flags=re.I))
     # "project" and 项目 are filler. Keep a one-character project ID
     # before tokenization drops it, but leave 本项目 and "a project" generic.
     if "项目" in prefix or re.search(r"\bproject\s+\w\b", prefix, re.I):
@@ -251,6 +252,10 @@ _QUESTION_END = re.compile(
 
 def _field_key(label: str) -> str:
     """Use the same field spelling for corrections, pin removal and lookup."""
+    # Lookup already accepts "project A's deadline" and "project A deadline".
+    # Drop only the possessive before the field, never one inside a name.
+    if ("'" in label or "’" in label) and (match := _NAMED_FIELD.fullmatch(label.strip())) and not match[3]:
+        label = f"{match[1]} {match[2]}"
     label = re.sub(r"\bdue\s+date$", "deadline", label.strip(), flags=re.I)
     label = re.sub(r"\bcode-name$", "codename", label, flags=re.I)
     label = re.sub(r"交付截止日期$", "截止日期", label)
