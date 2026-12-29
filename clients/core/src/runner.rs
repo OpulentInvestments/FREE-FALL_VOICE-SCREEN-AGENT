@@ -573,6 +573,10 @@ fn wait_for_task<T: Transport>(
 mod tests {
     use super::*;
 
+    fn encode(kind: &str, session: Option<&str>, ts: f64, id: u64, data: &impl serde::Serialize) -> String {
+        crate::protocol::encode(kind, session, ts, id, data).unwrap()
+    }
+
     #[test]
     fn log_lines_prefix_each_line_and_count_repeats() {
         // public #907: a hidden Private-mode target logs one refusal per
@@ -596,7 +600,7 @@ mod tests {
 
     #[test]
     fn a_session_with_an_owner_token_needs_the_brains_matching_proof() {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::{Incoming, mem_pair};
         use serde_json::{Value, json};
 
@@ -643,7 +647,7 @@ mod tests {
 
     #[test]
     fn nothing_the_brain_sends_before_its_proof_is_acted_on() {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::{Incoming, mem_pair};
         use serde_json::{Value, json};
 
@@ -717,7 +721,7 @@ mod tests {
     /// A WebSocket brain on a free loopback port that answers
     /// `session.created` with `created` and ends any task at once.
     fn stub_brain(created: serde_json::Value) -> (String, std::thread::JoinHandle<Received>) {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use tungstenite::Message;
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -878,7 +882,7 @@ mod tests {
     /// when a pong takes longer than PONG_WITHIN. It answers like
     /// [`stub_brain`].
     fn ping_brain(created: serde_json::Value) -> (String, std::thread::JoinHandle<Pinged>) {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use tungstenite::Message;
         use tungstenite::protocol::CloseFrame;
         use tungstenite::protocol::frame::coding::CloseCode;
@@ -1008,7 +1012,7 @@ mod tests {
         // The keepalive reads only hold what arrives: a command sent while
         // the question is open must not run (nor any element table go out)
         // when the user says no.
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::{Incoming, mem_pair};
         use serde_json::json;
 
@@ -1210,7 +1214,7 @@ mod tests {
 
     #[test]
     fn a_refused_request_ends_at_once_with_the_brains_words() {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::mem_pair;
         use serde_json::json;
 
@@ -1257,7 +1261,7 @@ mod tests {
 
     #[test]
     fn refresh_only_while_the_task_is_pending() {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::mem_pair;
         use serde_json::json;
 
@@ -1299,7 +1303,7 @@ mod tests {
 
     #[test]
     fn only_the_requests_own_task_ends_the_run() {
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::mem_pair;
         use serde_json::{Value, json};
 
@@ -1377,7 +1381,7 @@ mod tests {
     // or its timeout, so a second of idle time needs no wall-clock sleep.
     fn frame_times(mode: Mode, batches: &[(u64, &[&str])], done: u64) -> Vec<u128> {
         use crate::privacy::AxNode;
-        use crate::protocol::{encode, ev};
+        use crate::protocol::ev;
         use crate::transport::Incoming;
         use serde_json::json;
         use std::cell::Cell;
