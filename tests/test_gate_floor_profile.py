@@ -2119,3 +2119,17 @@ def test_script_schemes_typed_into_the_address_bar_still_ask(url):
 def test_a_script_address_typed_then_a_separate_return_still_asks():
     got = asyncio.run(_turns([["press cmd+l", 'type "javascript:alert(1)"', "press return"]], focus=[OMNIBOX]))
     assert got[-1].action == "confirm" and "javascript" in got[-1].reason, got[-1]
+
+
+def test_serve_gate_profile_flag_and_config_override(tmp_path):
+    from freefall.cli import _config_from_args, build_parser
+
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text('gate_profile = "floor"\n', encoding="utf-8")
+    parser = build_parser()
+    floor_args = parser.parse_args(["serve", "--gate-profile", "floor"])
+    assert _config_from_args(floor_args).gate_profile == "floor"
+    main_args = parser.parse_args(["serve", "--config", str(cfg_path), "--gate-profile", "main"])
+    assert _config_from_args(main_args).gate_profile == "main"
+    default_args = parser.parse_args(["serve", "--config", str(cfg_path)])
+    assert _config_from_args(default_args).gate_profile == "floor"

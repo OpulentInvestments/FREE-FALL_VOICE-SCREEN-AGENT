@@ -129,6 +129,12 @@ struct SettingsView: View {
                     Text("Off: Freefall asks only before quitting an app or closing a window or tab.").font(T.callout).foregroundStyle(P.ink2)
                 }
             }
+            Toggle(isOn: $state.floorGateProfile) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agent / MCP floor safety profile")
+                    Text("Skips confirmations on unnamed clicks and routine typing; still asks before sending, deleting, paying or entering a password.").font(T.callout).foregroundStyle(P.ink2)
+                }
+            }
             Stepper(value: $state.countdown, in: 1...10) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack { Text("Countdown"); Spacer(); Text("\(state.countdown) s").font(T.mono.monospacedDigit()).foregroundStyle(P.ink2) }

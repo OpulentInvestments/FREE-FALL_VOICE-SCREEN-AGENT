@@ -222,6 +222,15 @@ final class AppState: ObservableObject {
     /// on). Off: Freefall asks only before quitting an app or closing a window
     /// or tab. Sent to the brain in session.create.
     @Published var confirmRisky: Bool { didSet { defaults.set(confirmRisky, forKey: "confirmRisky"); captureChanged(oldValue != confirmRisky) } }
+    /// Settings > Safety: `gate_profile = "floor"` stops asking on unnamed
+    /// clicks and routine typing for unattended agents/MCP while keeping asks
+    /// for sends, deletes, purchases, payments, and credentials.
+    @Published var floorGateProfile: Bool {
+        didSet {
+            defaults.set(floorGateProfile, forKey: "floorGateProfile")
+            if oldValue != floorGateProfile { brainSettingsChanged() }
+        }
+    }
     @Published var countdown: Int {
         didSet {
             let clamped = min(10, max(1, countdown))
@@ -638,6 +647,9 @@ final class AppState: ObservableObject {
         }
         driveConsent = d.bool(forKey: "driveConsent")
         confirmRisky = d.object(forKey: "confirmRisky") as? Bool ?? true
+        let floorConfigured = BrainLaunch.isFloorGateConfigured(env: ProcessInfo.processInfo.environment,
+                                                                configText: Self.readBrainConfigText())
+        floorGateProfile = d.object(forKey: "floorGateProfile") as? Bool ?? floorConfigured
         let storedCountdown = d.object(forKey: "countdown") as? Int ?? 3
         countdown = min(10, max(1, storedCountdown))
         showBuddy = d.object(forKey: "showBuddy") as? Bool ?? true
@@ -704,7 +716,12 @@ final class AppState: ObservableObject {
     /// The voice is set to stay on this Mac: the Whisper server or a speech
     /// model downloaded in Settings > Voice. Live, which streams the mic, stays off.
     var voiceKeptLocal: Bool { voiceLocal || !speechModel.isEmpty }
-    var brainArguments: [String] { BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments }
+    var brainArguments: [String] {
+        let configuredFloor = BrainLaunch.isFloorGateConfigured(env: ProcessInfo.processInfo.environment,
+                                                                configText: brainConfigText)
+        return BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, model: speechModel).serveArguments
+            + BrainLaunch.gateProfileArguments(floor: floorGateProfile, configuredFloor: configuredFloor)
+    }
 
     /// What the connected brain says about its speech-to-text
     /// (`session.created.voice_local`); nil before it says so or for an older brain.
@@ -774,10 +791,12 @@ final class AppState: ObservableObject {
         return Disclosure.deciderSpec(env: ProcessInfo.processInfo.environment, configText: brainConfigText)
     }
 
-    var brainConfigText: String? {
+    static func readBrainConfigText() -> String? {
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/config.toml")
         return try? String(contentsOf: config, encoding: .utf8)
     }
+
+    var brainConfigText: String? { Self.readBrainConfigText() }
 
     /// A vendor's custom base URL as the brain will read it (environment, then
     /// its config file); nil for the company's own API. The onboarding key

@@ -230,6 +230,13 @@ public enum Disclosure {
         return configValue(section: "", key: "decider", configText: configText)
     }
 
+    /// The safety gate profile the brain the app starts will read:
+    /// FREEFALL_GATE_PROFILE, else the top-level `gate_profile` in config.toml.
+    public static func gateProfile(env: [String: String], configText: String?) -> String? {
+        if let v = env["FREEFALL_GATE_PROFILE"], !v.isEmpty { return v }
+        return configValue(section: "", key: "gate_profile", configText: configText)
+    }
+
     /// One `key = "value"` of the brain's TOML config, in `section` ("" is the
     /// top level); a dotted `section.key` at the top level counts too.
     static func configValue(section wanted: String, key wantedKey: String, configText: String?) -> String? {

@@ -189,4 +189,20 @@ struct ProviderSwitchConsentTests {
         #expect(!s.live && s.liveDetail == nil && s.overlay.model.state != .listening)
         #expect(calls.specs.isEmpty)
     }
+
+    @Test func togglingFloorGateProfileRestartsBrainWithServeArgument() {
+        let (s, calls) = localUser()
+        var restartedArgs: [[String]] = []
+        s.ensureBrain = { [unowned s] _, done in
+            restartedArgs.append(s.brainArguments)
+            done(.started)
+        }
+        s.floorGateProfile = false
+        calls.running = true
+        calls.stops = 0
+        s.floorGateProfile = true
+        #expect(calls.stops == 1)
+        #expect(restartedArgs.last?.suffix(2) == ["--gate-profile", "floor"])
+        #expect(s.defaults.object(forKey: "floorGateProfile") as? Bool == true)
+    }
 }
