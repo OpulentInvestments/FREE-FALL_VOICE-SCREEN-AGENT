@@ -42,12 +42,12 @@ struct TaskRecord: Identifiable, Codable, Equatable {
 
     var historyStatus: (glyph: Step.Status, label: String) {
         switch state {
-        case "active": return (.active, "In progress")
-        case "queued": return (.todo, "Queued")
-        case "done": return (.done, "Completed")
-        case "stopped": return (.failed, "Stopped")
-        case "interrupted": return (.failed, "Interrupted")
-        default: return (.todo, "Unknown status")
+        case "active": return (.active, L10n.text("In progress"))
+        case "queued": return (.todo, L10n.text("Queued"))
+        case "done": return (.done, L10n.text("Completed"))
+        case "stopped": return (.failed, L10n.text("Stopped"))
+        case "interrupted": return (.failed, L10n.text("Interrupted"))
+        default: return (.todo, L10n.text("Unknown status"))
         }
     }
 }
@@ -160,7 +160,7 @@ final class AppState: ObservableObject {
                 active.close()
                 session = nil
                 status = .off
-                cancelFirstLook("Stopped: the mode changed.")
+                cancelFirstLook(L10n.text("Stopped: the mode changed."))
                 // The mode is fixed per session, so open a new one now. Waiting
                 // for the next request left the app "Not connected", and
                 // Live, which sends none, streaming its open mic to nothing.
@@ -400,7 +400,7 @@ final class AppState: ObservableObject {
     /// "Play a test reply" (onboarding and Settings > Voice): one fixed line in
     /// the picked voice. No microphone, no brain. The cloud voice sends only
     /// this line to OpenAI, and only with its key saved; otherwise it plays on this Mac.
-    static let testReplyText = "Hi, I'm Freefall. Hold the talk keys and tell me what to do."
+    static let testReplyText = L10n.text("Hi, I'm Freefall. Hold the talk keys and tell me what to do.")
     var testVoice: SpeechEngine?
 
     func playTestReply(_ text: String = AppState.testReplyText) {
@@ -567,7 +567,7 @@ final class AppState: ObservableObject {
     private var stopAudioWatch: (() -> Void)?
     private var audioGeneration = 0
     private var audioWarningShowing = false
-    static let noAudioWarning = "No microphone audio"
+    static let noAudioWarning = L10n.text("No microphone audio")
     var confirmStarted: [String: Date] = [:]
     /// The brain session task and command ids belong to (set on connect).
     var brainSession: String?
@@ -944,7 +944,7 @@ final class AppState: ObservableObject {
     var missingKey: String? {
         let p = BrainLaunch.provider(named: provider)
         guard let account = p.keyAccount, !KeychainStore.has(account: account) else { return nil }
-        return "\(p.name) needs a key. Paste it in Settings > Models."
+        return L10n.text("\(p.name) needs a key. Paste it in Settings > Models.")
     }
 
     /// The active task of this session. A record left "active" by an
@@ -1014,7 +1014,7 @@ final class AppState: ObservableObject {
         askWiderScopeOnce()
         let check = brainURLCheck
         guard case .ok(let url) = check else {
-            let why = BrainLaunch.refusal(check) ?? "Enter a valid ws:// or wss:// address in Settings > Brain."
+            let why = BrainLaunch.refusal(check) ?? L10n.text("Enter a valid ws:// or wss:// address in Settings > Brain.")
             status = .unreachable(why)
             brainNote = why
             failPending(why)
@@ -1024,7 +1024,7 @@ final class AppState: ObservableObject {
         if firstLook, !OnboardingFlow.firstLookAllowed(autoStartBrain: autoStartBrain, brainURL: url.absoluteString,
                                                        sessionOpen: false) {
             status = .off
-            failPending("The first look needs Freefall to start its own brain on this Mac (Settings > Brain).")
+            failPending(L10n.text("The first look needs Freefall to start its own brain on this Mac (Settings > Brain)."))
             return
         }
         status = .connecting
@@ -1036,7 +1036,7 @@ final class AppState: ObservableObject {
             openSession(at: url)
             return
         }
-        brainNote = brain.running ? nil : "Starting the brain"
+        brainNote = brain.running ? nil : L10n.text("Starting the brain")
         ensureBrain(url.absoluteString) { [weak self] outcome in
             // A newer connect() owns the session now; this completion is stale.
             guard let self, self.connectionAttempt == attempt else { return }
@@ -1083,7 +1083,7 @@ final class AppState: ObservableObject {
     private func endLiveWithoutSession() {
         guard live else { return }
         endLive(notify: false)
-        overlay.model.showError("No brain to talk to: Live is off")
+        overlay.model.showError(L10n.text("No brain to talk to: Live is off"))
     }
 
     /// A key or the model changed: restart the brain we started so it picks them up.
@@ -1346,7 +1346,7 @@ final class AppState: ObservableObject {
             // Not the brain: say which switch Drive needs (public #2862).
             if why == InputReadiness.driveNeedsInputMonitoring {
                 let problem = InputReadiness.inputMonitoring()
-                self.notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
+                self.notify(CompanionNotice(short: L10n.label(problem.short), full: L10n.label(problem.full)), state: .error)
             }
         }
         s.events.liveState = { [weak self, weak s] l in
@@ -1359,8 +1359,8 @@ final class AppState: ObservableObject {
                     self.liveError = error
                     // A session that ran and then closed (the provider ended it
                     // after minutes of work) did start: say it stopped.
-                    let short = error.hasPrefix("Live needs") ? "Live needs an API key"
-                        : self.liveRan ? "Live stopped" : "Live did not start"
+                    let short = error.hasPrefix("Live needs") ? L10n.text("Live needs an API key")
+                        : self.liveRan ? L10n.text("Live stopped") : L10n.text("Live did not start")
                     self.overlay.model.showError(short)
                 }
             }
@@ -1420,7 +1420,7 @@ final class AppState: ObservableObject {
         // Name a missing permission now, instead of sending a request no frame can follow.
         if let problem = checkReadiness(for: .typed) {
             if firstTaskPending { firstTaskFix = FirstTask.fix(for: problem.id) }  // said in the card, with its button
-            notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
+            notify(CompanionNotice(short: L10n.label(problem.short), full: L10n.label(problem.full)), state: .error)
             return  // the draft stays, so the request can be sent again once it is fixed
         }
         draft = ""  // before the wait below, which may put the request back
@@ -1471,8 +1471,8 @@ final class AppState: ObservableObject {
     /// (another app kept it), so typing would go to that app: say so.
     func keyboardMissed() {
         SessionLog.write("command box open without the keyboard (another app kept it)")
-        notify(CompanionNotice(short: "Typing is not reaching Freefall",
-                               full: "The app in front kept the keyboard. Click the Freefall box, then type."),
+        notify(CompanionNotice(short: L10n.text("Typing is not reaching Freefall"),
+                               full: L10n.text("The app in front kept the keyboard. Click the Freefall box, then type.")),
                state: .error)
     }
 
@@ -1584,7 +1584,7 @@ final class AppState: ObservableObject {
     /// the picked model, or the scripted Demo model when no key is set.
     func runDemo() {
         if let missing = missingKey {
-            demo = .failed(missing + " Or go back and pick the Demo model.")
+            demo = .failed(missing + L10n.text(" Or go back and pick the Demo model."))
             return
         }
         demo = .running
@@ -1681,7 +1681,7 @@ final class AppState: ObservableObject {
             guard t.task_id == firstLookTaskID, t.state == "done" || t.state == "stopped" else { return }
             firstLookMS = firstLookStarted.map { Int(((audioClock() - $0) * 1000).rounded()) }
             firstLookState = t.state == "done" ? .done(planned: 0, said: "")
-                : .failed(t.notes?.last ?? "The first look stopped before it finished.")
+                : .failed(t.notes?.last ?? L10n.text("The first look stopped before it finished."))
             endFirstLook()
             return
         }
@@ -1691,7 +1691,7 @@ final class AppState: ObservableObject {
         let key = TaskBook.run(session: brainSession, task: t.task_id)
         let planned = tasks.first { $0.run == key }?.steps.count ?? 0
         demo = t.state == "done" ? .done(planned: planned, said: demoSaid)
-            : .failed(t.notes?.last ?? "The dry run stopped before it finished.")
+            : .failed(t.notes?.last ?? L10n.text("The dry run stopped before it finished."))
         forcedMode = nil
         connect()
     }
@@ -1699,7 +1699,7 @@ final class AppState: ObservableObject {
     func stop() {
         pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
-        cancelFirstLook("Stopped before it finished.")
+        cancelFirstLook(L10n.text("Stopped before it finished."))
     }
 
     /// Ends a first look that did not finish (Stop, a mode change).
@@ -1787,8 +1787,8 @@ final class AppState: ObservableObject {
     /// No PCM for this long (the warning came at `MicrophoneAudioWatch`'s
     /// 2 s, then 10 s more): the capture is stopped, with a clear message.
     static let micStopAfter: TimeInterval = MicrophoneAudioWatch.defaultTimeout + 10
-    static let liveMicStopped = "Microphone stopped: Live is off"
-    static let talkMicStopped = "Microphone stopped: no sound"
+    static let liveMicStopped = L10n.text("Microphone stopped: Live is off")
+    static let talkMicStopped = L10n.text("Microphone stopped: no sound")
 
     /// Called while capture is active: warns once no PCM arrived for the
     /// watchdog's timeout, keeps the warning on the pill while the stall goes
@@ -1849,11 +1849,11 @@ final class AppState: ObservableObject {
         beginAudioCapture(requiresLive: true)
         do { try mic.start() } catch {
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError(L10n.text("Microphone unavailable"))
             return
         }
         live = true
-        liveDetail = "Starting"
+        liveDetail = L10n.text("Starting")
         liveRan = false
         if let session, status == .connected { session.startLive(provider: LiveProviders.forApp(liveProvider)) } else if status != .connecting { connect() }
         overlay.model.set(state: .listening)
@@ -1878,7 +1878,7 @@ final class AppState: ObservableObject {
         let permissions = currentPermissions()
         if let problem = readinessProblem(permissions, for: .spoken) {
             recordStatus(permissions)
-            notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
+            notify(CompanionNotice(short: L10n.label(problem.short), full: L10n.label(problem.full)), state: .error)
             return
         }
         // Talk records only on a connected session: audio from before the
@@ -1887,9 +1887,9 @@ final class AppState: ObservableObject {
         guard let session, status == .connected else {
             if status != .connecting { connect() }
             if case .unreachable = status {
-                overlay.model.showError("Open Freefall to retry the connection.")
+                overlay.model.showError(L10n.text("Open Freefall to retry the connection."))
             } else {
-                overlay.model.showError("Connecting. Talk again when ready.")
+                overlay.model.showError(L10n.text("Connecting. Talk again when ready."))
             }
             return
         }
@@ -1907,7 +1907,7 @@ final class AppState: ObservableObject {
             listening = true
         } catch {
             endAudioCapture()
-            overlay.model.showError("Microphone unavailable")
+            overlay.model.showError(L10n.text("Microphone unavailable"))
         }
         recordStatus(permissions)
     }
@@ -1929,7 +1929,7 @@ final class AppState: ObservableObject {
         mic.onChunk = nil
         mic.stop()
         listening = false
-        overlay.model.showError("Connection changed. Recording discarded.")
+        overlay.model.showError(L10n.text("Connection changed. Recording discarded."))
     }
 
     // MARK: - Companion: microphone, answer, memory
@@ -1995,7 +1995,7 @@ final class AppState: ObservableObject {
 
     func copyAnswer() {
         guard let answer else { return }
-        answerNote = AnswerActions.copy(answer, to: pasteboard) ? "Copied" : "Could not copy"
+        answerNote = AnswerActions.copy(answer, to: pasteboard) ? L10n.text("Copied") : L10n.text("Could not copy")
     }
 
     /// Type the answer into the focused field of the app the user was in.
@@ -2005,14 +2005,14 @@ final class AppState: ObservableObject {
     func insertAnswer(after delay: TimeInterval = 0.35) {
         guard let answer else { return }
         guard let session, status == .connected else {
-            answerNote = "Not connected to the brain."
+            answerNote = L10n.text("Not connected to the brain.")
             return
         }
         NSApp.deactivate()
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.session === session else { return }
             self.insertPending = session.insertAnswer(answer)
-            self.answerNote = self.insertPending ? "Inserting" : "Nothing to insert"
+            self.answerNote = self.insertPending ? L10n.text("Inserting") : L10n.text("Nothing to insert")
         }
     }
 
@@ -2022,7 +2022,7 @@ final class AppState: ObservableObject {
     func insertFinished(ok: Bool, dryRun: Bool) {
         guard insertPending else { return }
         insertPending = false
-        answerNote = !ok ? "Insert did not run" : dryRun ? "Dry run: planned, nothing typed" : "Inserted"
+        answerNote = !ok ? L10n.text("Insert did not run") : dryRun ? L10n.text("Dry run: planned, nothing typed") : L10n.text("Inserted")
     }
 
     /// Task ids of this session already in memory (ids restart per brain session).

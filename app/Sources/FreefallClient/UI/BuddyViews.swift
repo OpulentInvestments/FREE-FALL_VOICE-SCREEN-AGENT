@@ -1,3 +1,4 @@
+import FreefallCore
 import AppKit
 import SwiftUI
 
@@ -160,13 +161,13 @@ public struct LabelPill: View {
             Circle().fill(state.dot).frame(width: 6, height: 6)
                 .opacity(state == .listening ? 0.55 + 0.45 * cos(2 * .pi * time / 1.2) : 1)
             labelText
-                .accessibilityLabel("Freefall, \(text)")
+                .accessibilityLabel(L10n.text("Freefall, \(text)"))
             // The word, not only an icon: the way out is obvious (Esc twice
             // does the same through onStop).
             Button(action: onStop) {
                 HStack(spacing: 4) {
                     RoundedRectangle(cornerRadius: 1.5).fill(Theme.Palette.ink).frame(width: 7, height: 7)
-                    Text("Stop").font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
+                    Text(L10n.text("Stop")).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink)
                 }
                 .padding(.horizontal, 8)
                 .frame(minWidth: Self.stopHit, minHeight: Self.stopHit)
@@ -174,7 +175,7 @@ public struct LabelPill: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Stop Freefall")
+            .accessibilityLabel(L10n.text("Stop Freefall"))
             .background(GeometryReader { g in
                 Color.clear.preference(key: StopFrameKey.self, value: g.frame(in: .named("overlay")))
             })
@@ -246,15 +247,15 @@ public struct ConfirmPill: View {
                 Text("\(secs)").font(Theme.Typography.monoStrong).foregroundStyle(Theme.Palette.ink)
             }
             .frame(width: 22, height: 22)
-            Text(summary).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
-            Text("in \(secs) s").font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
+            Text(L10n.confirmation(summary)).font(Theme.Typography.label).foregroundStyle(Theme.Palette.ink).lineLimit(1)
+            Text(L10n.text("in \(secs) s")).font(Theme.Typography.callout.monospacedDigit()).foregroundStyle(Theme.Palette.ink2)
             Rectangle().fill(Theme.Palette.hairlineStrong).frame(width: 0.5, height: 18)
-            Button("Cancel", action: onCancel)
+            Button(L10n.text("Cancel"), action: onCancel)
                 .buttonStyle(PillTextButton(color: Theme.Palette.ink, filled: true))
                 .keyboardShortcut(.cancelAction)
             // No Return shortcut: a Return still on its way from the agent's
             // own typed line must never approve. Esc still cancels.
-            Button("Now") { onApprove(Self.buttonSource()) }
+            Button(L10n.text("Now")) { onApprove(Self.buttonSource()) }
                 .buttonStyle(PillTextButton(color: Theme.Palette.canopy, filled: false))
                 .opacity(armed ? 1 : 0.4)
         }
@@ -264,9 +265,9 @@ public struct ConfirmPill: View {
         .floatingSurface(Capsule(), material: .ultraThinMaterial)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Freefall wants to \(summary.lowercased()) in \(secs) seconds")
-        .accessibilityAction(named: "Cancel", onCancel)
-        .accessibilityAction(named: "Do it now") { onApprove(.accessibility) }
+        .accessibilityLabel(L10n.text("Freefall wants to \(L10n.spokenSummary(summary)) in \(secs) seconds"))
+        .accessibilityAction(named: L10n.text("Cancel"), onCancel)
+        .accessibilityAction(named: L10n.text("Do it now")) { onApprove(.accessibility) }
     }
 
     /// A click, or a key on the focused button (full keyboard access).
