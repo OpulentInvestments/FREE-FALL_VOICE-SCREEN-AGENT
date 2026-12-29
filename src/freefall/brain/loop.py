@@ -61,6 +61,7 @@ from ..commands import (
 from ..decide import base as dq
 from ..decide import failure as decider_failure
 from ..decide.base import Decider
+from ..injection import scrub_lines
 from ..decide.local import BACKS_OUT
 from ..instant import is_browser
 from .. import named_press
@@ -8316,6 +8317,10 @@ class Brain:
         if (sent_note := self._sent_note()) is not None:
             self.feedback.append(sent_note)
         self._renumber_stale_hints(table)
+        # The model never sees an invisible carrier in a label: elements.py
+        # keeps them (the Rust line parser and the parity fixture say so),
+        # the prompt path drops them here.
+        element_lines = scrub_lines(table.lines(self.space, focused=self._focus_row(table))) if table else None
         request_t = self.clock.now()
         obs_t = max(frame.t, frame.meta.get("verified_t", frame.t))
         # feedback clock: this request includes the frames that showed earlier effects
@@ -8353,7 +8358,7 @@ class Brain:
             hints=[*self.hints, *(live_hints := self.state_hints())],
             dry_run=self.cfg.dry_run,
             space=self.space,
-            elements=table.lines(self.space, focused=self._focus_row(table)) if table else None,
+            elements=element_lines,
             elements_truncated=bool(table and table.truncated),
             elements_app=table.app if table else None,
             guide=self.cfg.guide,
