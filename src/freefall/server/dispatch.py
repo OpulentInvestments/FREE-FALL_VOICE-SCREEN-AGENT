@@ -1206,8 +1206,9 @@ class SessionBrain(Brain):
         only the real pointer and keyboard can do that step. The same check
         as the "No visible screen change" feedback; AX lines never count."""
         cmd, via = self._last_mutating_cmd, self._last_mutating_via
+        paging = cmd is not None and self._is_bare_paging_or_scroll(cmd)
         no_change = await super()._settle()
-        if no_change and cmd is not None and via == "pid-events" and self.cfg.background:
+        if no_change and cmd is not None and not paging and via == "pid-events" and self.cfg.background:
             self._no_effect_posts += 1
             if (
                 self._no_effect_posts >= NO_EFFECT_ASKS
