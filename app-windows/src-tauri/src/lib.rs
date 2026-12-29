@@ -31,6 +31,7 @@ struct BootstrapSnapshot {
     brain: BrainStatus,
     providers: Vec<ProviderStatus>,
     drive_consent_accepted: bool,
+    screen_consented_providers: Vec<String>,
 }
 
 #[tauri::command]
@@ -40,16 +41,22 @@ fn get_bootstrap(state: State<'_, AppState>) -> Result<BootstrapSnapshot, AppErr
         .lock()
         .map_err(|_| AppError::BrainStart("verrou interne indisponible".into()))?
         .status();
-    let consent = state
-        .runner
-        .lock()
-        .map_err(|_| AppError::Runner("verrou interne indisponible".into()))?
-        .is_drive_consent_accepted();
+    let (consent, screen_consented_providers) = {
+        let runner = state
+            .runner
+            .lock()
+            .map_err(|_| AppError::Runner("verrou interne indisponible".into()))?;
+        (
+            runner.is_drive_consent_accepted(),
+            runner.screen_consented_providers(),
+        )
+    };
 
     Ok(BootstrapSnapshot {
         brain: brain_status,
         providers: list_provider_statuses(),
         drive_consent_accepted: consent,
+        screen_consented_providers,
     })
 }
 
@@ -95,12 +102,25 @@ fn accept_drive_consent(accepted: bool, state: State<'_, AppState>) -> Result<bo
 }
 
 #[tauri::command]
+fn accept_screen_consent(
+    provider_id: String,
+    accepted: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, AppError> {
+    let mut runner = state
+        .runner
+        .lock()
+        .map_err(|_| AppError::Runner("verrou interne indisponible".into()))?;
+    runner.set_screen_consent(&provider_id, accepted)
+}
+
+#[tauri::command]
 fn run_task(
     app: AppHandle,
     request: TaskRequest,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    let (port, token) = {
+    let (port, provider_id, token) = {
         let mut brain = state
             .brain
             .lock()
@@ -109,14 +129,18 @@ fn run_task(
         if !st.running {
             return Err(AppError::BrainNotRunning);
         }
-        (brain.port(), brain.owner_token().map(str::to_string))
+        (
+            brain.port(),
+            brain.provider().to_string(),
+            brain.owner_token().map(str::to_string),
+        )
     };
 
     let runner = state
         .runner
         .lock()
         .map_err(|_| AppError::Runner("verrou interne indisponible".into()))?;
-    runner.launch(app, port, token.as_deref(), request)
+    runner.launch(app, port, &provider_id, token.as_deref(), request)
 }
 
 #[tauri::command]
@@ -201,6 +225,7 @@ pub fn run() {
             start_brain,
             stop_brain,
             accept_drive_consent,
+            accept_screen_consent,
             run_task,
             emergency_stop,
         ]);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Lock, Play, Power, Settings, Square, Terminal } from "lucide-react";
 import {
   acceptDriveConsent,
+  acceptScreenConsent,
   emergencyStop,
   getBootstrap,
   onTaskFinished,
@@ -16,6 +17,7 @@ import {
   type TaskLogEvent,
 } from "./api/ipc";
 import { DriveConsentModal } from "./components/DriveConsentModal";
+import { ScreenConsentModal } from "./components/ScreenConsentModal";
 import { SettingsPanel } from "./components/SettingsPanel";
 
 const MODES: { id: ExecutionMode; label: string }[] = [
@@ -31,6 +33,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
+  const [showScreenConsentModal, setShowScreenConsentModal] = useState(false);
   const [selectedProvider, setSelectedProvider] = useState("demo");
   const [mode, setMode] = useState<ExecutionMode>("dry-run");
   const [privateApp, setPrivateApp] = useState("");
@@ -131,16 +134,15 @@ export function App() {
     }
   }
 
-  async function handleRun(e: React.FormEvent) {
-    e.preventDefault();
-    if (!snapshot || running || !prompt.trim()) return;
+  async function executeCurrentTask(currentSnapshot: BootstrapSnapshot) {
     setError(null);
     setLogs([]);
     setRunning(true);
     try {
-      if (!snapshot.brain.running) {
-        const brain = await startBrain(selectedProvider);
-        setSnapshot({ ...snapshot, brain });
+      let activeBrain = currentSnapshot.brain;
+      if (!activeBrain.running || activeBrain.provider !== selectedProvider) {
+        activeBrain = await startBrain(selectedProvider);
+        setSnapshot((prev) => (prev ? { ...prev, brain: activeBrain } : prev));
       }
       await runTask({
         prompt: prompt.trim(),
@@ -151,6 +153,44 @@ export function App() {
     } catch (err) {
       setRunning(false);
       setError(typeof err === "string" ? err : "Impossible de lancer la tâche demandée.");
+    }
+  }
+
+  async function handleRun(e: React.FormEvent) {
+    e.preventDefault();
+    if (!snapshot || running || !prompt.trim()) return;
+
+    if (mode === "background" && !privateApp.trim()) {
+      setError("Le mode Fond agit sur une seule application : indiquez son nom dans « Application ciblée » (ex. notepad).");
+      return;
+    }
+
+    if (mode === "drive" && !snapshot.driveConsentAccepted) {
+      setShowConsentModal(true);
+      return;
+    }
+
+    if (!useFakeScreen && !snapshot.screenConsentedProviders.includes(selectedProvider)) {
+      setShowScreenConsentModal(true);
+      return;
+    }
+
+    await executeCurrentTask(snapshot);
+  }
+
+  async function handleAcceptScreenConsent() {
+    if (!snapshot || consentBusy) return;
+    setConsentBusy(true);
+    try {
+      const screenConsentedProviders = await acceptScreenConsent(selectedProvider, true);
+      const updated: BootstrapSnapshot = { ...snapshot, screenConsentedProviders };
+      setSnapshot(updated);
+      setShowScreenConsentModal(false);
+      await executeCurrentTask(updated);
+    } catch {
+      setError("Impossible d'enregistrer votre accord de partage d'écran. Réessayez.");
+    } finally {
+      setConsentBusy(false);
     }
   }
 
@@ -181,6 +221,9 @@ export function App() {
       setError(typeof e === "string" ? e : "Échec de suppression dans le coffre Windows.");
     }
   }
+
+  const activeProviderInfo = snapshot?.providers.find((p) => p.id === selectedProvider);
+  const backgroundNeedsTarget = mode === "background" && !privateApp.trim();
 
   return (
     <main className="app-shell">
@@ -221,8 +264,8 @@ export function App() {
       {error && (
         <div className="banner-error" role="alert">
           <span>{error}</span>
-          <button type="button" className="btn" onClick={() => void loadBootstrap()}>
-            Réessayer
+          <button type="button" className="btn" onClick={() => setError(null)}>
+            Fermer
           </button>
         </div>
       )}
@@ -276,10 +319,15 @@ export function App() {
               <input
                 type="text"
                 className="input"
-                placeholder="App privée (optionnel, ex. notepad)"
+                placeholder={
+                  mode === "background"
+                    ? "Application ciblée requise (ex. notepad)"
+                    : "Application ciblée (optionnel, ex. notepad)"
+                }
                 value={privateApp}
                 onChange={(e) => setPrivateApp(e.target.value)}
                 disabled={running}
+                aria-required={mode === "background"}
                 aria-label="Restreindre à une seule application Windows"
               />
               <label className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
@@ -294,7 +342,11 @@ export function App() {
             </div>
 
             <div className="field-row">
-              <button type="submit" className="btn btn-primary" disabled={running || !prompt.trim()}>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={running || !prompt.trim() || backgroundNeedsTarget}
+              >
                 <Play size={14} aria-hidden="true" />
                 {running ? "Exécution sécurisée..." : "Exécuter"}
               </button>
@@ -343,6 +395,17 @@ export function App() {
         <DriveConsentModal
           onAccept={() => void handleAcceptConsent()}
           onCancel={() => setShowConsentModal(false)}
+          submitting={consentBusy}
+        />
+      )}
+
+      {showScreenConsentModal && (
+        <ScreenConsentModal
+          providerLabel={activeProviderInfo?.label ?? selectedProvider}
+          isLocalProvider={!activeProviderInfo?.requiresKey}
+          privateApp={privateApp}
+          onAccept={() => void handleAcceptScreenConsent()}
+          onCancel={() => setShowScreenConsentModal(false)}
           submitting={consentBusy}
         />
       )}

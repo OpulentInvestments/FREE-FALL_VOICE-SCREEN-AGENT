@@ -53,6 +53,10 @@ impl BrainSupervisor {
         self.owner_token.as_deref().map(String::as_str)
     }
 
+    pub fn provider(&self) -> &str {
+        &self.provider
+    }
+
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -186,17 +190,25 @@ fn resolve_python_executable() -> Result<PathBuf, AppError> {
             return Ok(p);
         }
     }
+
+    let mut roots: Vec<PathBuf> = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
+        roots.extend(cwd.ancestors().take(7).map(PathBuf::from));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        roots.extend(exe.ancestors().take(8).map(PathBuf::from));
+    }
+
+    for root in roots {
         for candidate in [
-            cwd.join(".venv").join("Scripts").join("python.exe"),
-            cwd.join("..").join(".venv").join("Scripts").join("python.exe"),
-            cwd.join("..").join("..").join(".venv").join("Scripts").join("python.exe"),
-            cwd.join("brain").join("python").join("python.exe"),
+            root.join(".venv").join("Scripts").join("python.exe"),
+            root.join("brain").join("python").join("python.exe"),
         ] {
             if candidate.is_file() {
                 return Ok(candidate);
             }
         }
     }
+
     Ok(PathBuf::from("python"))
 }

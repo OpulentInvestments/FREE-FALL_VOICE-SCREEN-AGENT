@@ -38,7 +38,7 @@ pub const PROVIDERS: &[ProviderSpec] = &[
         id: "gemini",
         label: "Google Gemini",
         env_var: "GEMINI_API_KEY",
-        default_model: "gemini:gemini-2.5-pro",
+        default_model: "gemini:gemini-3.5-flash-lite",
     },
     ProviderSpec {
         id: "ollama",
@@ -163,8 +163,7 @@ fn write_secret(env_var: &str, secret: &Zeroizing<String>) -> Result<(), AppErro
     };
 
     // SAFETY: `target`, `user`, and `bytes` remain alive and valid for the duration of `CredWriteW`.
-    unsafe { CredWriteW(&cred, 0) }
-        .map_err(|e| AppError::CredentialStore(format!("code {}", e.code().0)))?;
+    unsafe { CredWriteW(&cred, 0) }.map_err(|_| AppError::CredentialStore)?;
     Ok(())
 }
 
@@ -185,7 +184,7 @@ fn read_secret(env_var: &str) -> Result<Option<Zeroizing<String>>, AppError> {
         if e.code() == ERROR_NOT_FOUND.to_hresult() {
             return Ok(None);
         }
-        return Err(AppError::CredentialStore(format!("code {}", e.code().0)));
+        return Err(AppError::CredentialStore);
     }
     if cred_ptr.is_null() {
         return Ok(None);
@@ -217,7 +216,7 @@ fn remove_secret(env_var: &str) -> Result<(), AppError> {
     let res = unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, Some(0)) };
     if let Err(e) = res {
         if e.code() != ERROR_NOT_FOUND.to_hresult() {
-            return Err(AppError::CredentialStore(format!("code {}", e.code().0)));
+            return Err(AppError::CredentialStore);
         }
     }
     Ok(())
@@ -225,7 +224,7 @@ fn remove_secret(env_var: &str) -> Result<(), AppError> {
 
 #[cfg(not(windows))]
 fn write_secret(_env_var: &str, _secret: &Zeroizing<String>) -> Result<(), AppError> {
-    Err(AppError::CredentialStore("Windows uniquement".into()))
+    Err(AppError::CredentialStore)
 }
 
 #[cfg(not(windows))]

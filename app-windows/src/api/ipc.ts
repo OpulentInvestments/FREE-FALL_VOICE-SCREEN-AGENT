@@ -22,6 +22,7 @@ export const BootstrapSnapshotSchema = z.object({
   brain: BrainStatusSchema,
   providers: z.array(ProviderStatusSchema),
   driveConsentAccepted: z.boolean(),
+  screenConsentedProviders: z.array(z.string()),
 });
 
 export const TaskLogEventSchema = z.object({
@@ -76,6 +77,11 @@ export async function stopBrain(): Promise<BrainStatus> {
 export async function acceptDriveConsent(accepted: boolean): Promise<boolean> {
   const raw = await invoke<unknown>("accept_drive_consent", { accepted });
   return z.boolean().parse(raw);
+}
+
+export async function acceptScreenConsent(providerId: string, accepted: boolean): Promise<string[]> {
+  const raw = await invoke<unknown>("accept_screen_consent", { providerId, accepted });
+  return z.array(z.string()).parse(raw);
 }
 
 export async function runTask(request: TaskRequestPayload): Promise<void> {
