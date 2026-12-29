@@ -6,9 +6,17 @@ import Testing
 @MainActor struct GuideSpokenAnswerRegressionTests {
     private let reply = "2 + 2 is 4."
 
+    // The release switch also applies to injected speakers. Run the same
+    // fixtures with voiceOutput on to exercise the local speech path.
+    private func expected(_ lines: [String]) -> [String] {
+        Freefall.voiceOutput ? lines : []
+    }
+
     private func session(mode: InputMode = .guide) -> (ClientSession, FakeSpeech) {
         var cfg = SessionConfig()
         cfg.mode = mode
+        cfg.captureEnabled = false
+        cfg.inputTap = false
         let s = ClientSession(config: cfg)
         let fake = FakeSpeech()
         s.speaker = fake
@@ -33,18 +41,18 @@ import Testing
     @Test func writtenAnswerIsSpokenExactlyOnce() {
         let (s, fake) = session()
         answer(s)
-        #expect(fake.spoken == [reply])
+        #expect(fake.spoken == expected([reply]))
         say(s, reply)
-        #expect(fake.spoken == [reply])
+        #expect(fake.spoken == expected([reply]))
     }
 
     @Test func explicitSayBeforeAnswerIsNotRepeated() {
         let (s, fake) = session()
         say(s, reply)
         answer(s)
-        #expect(fake.spoken == [reply])
+        #expect(fake.spoken == expected([reply]))
         say(s, "Here is another detail.")
-        #expect(fake.spoken == [reply, "Here is another detail."])
+        #expect(fake.spoken == expected([reply, "Here is another detail."]))
     }
 
     @Test func repeatedAnswerOnNewOrReactivatedTaskSpeaksAgain() {
@@ -56,7 +64,7 @@ import Testing
         task(s, "2", state: "done")
         task(s, "1")
         answer(s, id: "c")
-        #expect(fake.spoken == [reply, reply, reply])
+        #expect(fake.spoken == expected([reply, reply, reply]))
     }
 
     @Test func repeatedTaskUpdateDoesNotResetDeduplication() {
@@ -64,7 +72,7 @@ import Testing
         answer(s)
         task(s, "1")
         say(s, reply)
-        #expect(fake.spoken == [reply])
+        #expect(fake.spoken == expected([reply]))
     }
 
     @Test func stoppedLiveAndInactiveTasksStaySilent() {
@@ -95,7 +103,7 @@ import Testing
         answer(dry, mode: "dry-run")
         #expect(dryVoice.spoken.isEmpty)
         say(dry, reply)
-        #expect(dryVoice.spoken == [reply])
+        #expect(dryVoice.spoken == expected([reply]))
     }
 
     @Test func refusedAnswerDoesNotSpeak() {
@@ -113,6 +121,11 @@ import Testing
         s.speaker = cloud
         answer(s)
         say(s, "Explicit local fixture.")
+        guard Freefall.voiceOutput else {
+            cloud.stop()
+            #expect(requests.value.isEmpty)
+            return
+        }
         await GuideTests().waitUntil { !requests.value.isEmpty }
         cloud.stop()
         #expect(requests.value.count == 1)
