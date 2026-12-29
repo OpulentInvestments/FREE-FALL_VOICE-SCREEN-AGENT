@@ -11,7 +11,7 @@ import time
 from ctypes import wintypes
 
 from .._win32 import OUR_TAG, ensure_dpi_aware
-from .events import OSEvent
+from .events import OSEvent, grapheme_clusters
 
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
@@ -274,16 +274,16 @@ class WindowsBackend:
             # records dropped and repeated characters in Windows 11 Notepad while
             # SendInput accepted every record. A surrogate pair stays in one call.
             text = (e.text or "").replace("\r\n", "\n")
-            for n, ch in enumerate(text):
+            for n, cluster in enumerate(grapheme_clusters(text)):
                 if n:
                     time.sleep(TYPE_GAP_S)
                 inputs = []
-                vk = VK_NAMES["return"] if ch in ("\n", "\r") else VK_NAMES["tab"] if ch == "\t" else None
+                vk = VK_NAMES["return"] if cluster in ("\n", "\r") else VK_NAMES["tab"] if cluster == "\t" else None
                 if vk is not None:
                     inputs.extend(self._vk_inputs(vk, up=False))
                     inputs.extend(self._vk_inputs(vk, up=True))
                 else:
-                    units = ch.encode("utf-16-le")
+                    units = cluster.encode("utf-16-le")
                     for i in range(0, len(units), 2):
                         code_unit = units[i] | (units[i + 1] << 8)
                         inputs.append(_key_input(scan=code_unit, flags=KEYEVENTF_UNICODE))
