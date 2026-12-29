@@ -647,6 +647,24 @@ def test_comparison_and_generic_meeting_questions_can_use_both_schedules():
             "When is the design team's meeting?",
             "design team’s meeting",
         ),
+        (
+            "Our project A's deadline is Monday.",
+            "Our due date for project A is Friday.",
+            "When is the deadline for project A?",
+            "project A deadline",
+        ),
+        (
+            "The owner of project B is Lina.",
+            "The project B owner is Noor.",
+            "Who is the owner of project B?",
+            "owner of project B",
+        ),
+        (
+            "Our budget for the sales team is 320.",
+            "Our sales team budget is 910.",
+            "What is the budget for the sales team?",
+            "sales team budget",
+        ),
     ],
 )
 def test_field_aliases_let_corrections_and_pins_supersede_the_older_spelling(first, change, question, pin):
@@ -684,6 +702,30 @@ def test_purging_a_possessive_correction_cannot_revive_the_old_value(monkeypatch
         ],
     )
     assert sent[-1][-1] == question
+
+
+@pytest.mark.parametrize("gap", [0, 8])
+def test_purge_after_rewording_the_field_keeps_only_unrelated_deadlines(monkeypatch, tmp_path, gap):
+    sent = chat(
+        monkeypatch,
+        tmp_path,
+        [
+            "/recall on",
+            "My project A deadline is Tuesday.",
+            "Our project B deadline is Saturday.",
+            "Our project A deadline is Monday.",
+            *(["next"] * gap),
+            "Our deadline for project A is Friday.",
+            "/purge Friday",
+            *(["next"] * 8),
+            "When is our project A deadline?",
+            "When is my project A deadline?",
+            "When is our project B deadline?",
+        ],
+    )
+    assert sent[-3][-1] == "When is our project A deadline?"
+    assert "Tuesday" in sent[-2][-1]
+    assert "Saturday" in sent[-1][-1]
 
 
 def test_possessive_project_budget_keeps_short_ids_separate():

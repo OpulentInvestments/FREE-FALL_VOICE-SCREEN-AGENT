@@ -252,11 +252,19 @@ _QUESTION_END = re.compile(
 
 def _field_key(label: str) -> str:
     """Use the same field spelling for corrections, pin removal and lookup."""
+    label = label.strip()
+    # Use the lookup grammar for "our deadline for project A" as well as
+    # "our project A deadline". Keep the owner and any extra qualifiers.
+    if re.search(r"\s(?:of|for)\s", label, re.I):
+        match = _NAMED_FIELD.fullmatch(label)
+        if match and match[3] and match[1].strip().lower() in {"", "my", "our", "the"}:
+            subject = re.sub(r"^the\s+", "", match[3], flags=re.I)
+            label = f"{match[1]} {subject} {match[2]}".strip()
     # Lookup already accepts "project A's deadline" and "project A deadline".
     # Drop only the possessive before the field, never one inside a name.
-    if ("'" in label or "’" in label) and (match := _NAMED_FIELD.fullmatch(label.strip())) and not match[3]:
+    if ("'" in label or "’" in label) and (match := _NAMED_FIELD.fullmatch(label)) and not match[3]:
         label = f"{match[1]} {match[2]}"
-    label = re.sub(r"\bdue\s+date$", "deadline", label.strip(), flags=re.I)
+    label = re.sub(r"\bdue\s+date$", "deadline", label, flags=re.I)
     label = re.sub(r"\bcode-name$", "codename", label, flags=re.I)
     label = re.sub(r"交付截止日期$", "截止日期", label)
     label = re.sub(r"(例会|周会|会议)时间$", r"\1", label)
