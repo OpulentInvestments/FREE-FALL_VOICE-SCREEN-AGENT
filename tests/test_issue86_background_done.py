@@ -16,7 +16,7 @@ from freefall.server.session import Session
 from freefall.types import Frame
 
 from brain_host import as_brain_host
-from test_brain import make
+from test_brain import _screen_moves_after_each_action, make
 
 
 def keys_down(backend):
@@ -94,49 +94,54 @@ def test_spotlight_still_runs_outside_background_mode():
 def test_same_app_matching():
     assert same_app("Google Chrome", "Google Chrome")
     assert same_app("Chrome", "Google Chrome")
-    assert same_app("Chrome", "Google Chrome", confirmed_app=True)
+    assert same_app("Chrome", "Google Chrome", kind="app")
     assert same_app("Downloads", "Finder")  # a folder opens in Finder
     assert not same_app("Google Chrome", "Safari")
+    assert same_app("Finder.app", "Finder", kind="app")
+    assert same_app("com.apple.Finder", "Finder", kind="app")
+    assert not same_app("com.apple.finder.app", "Finder", kind="app")
+    assert not same_app("Path Finder", "Finder", kind="app")
 
 
 @pytest.mark.parametrize(
     "target, observed, front, expected",
     [
         ("Safari", {"open": "app"}, "Finder", "unverified"),
-        ("Path Finder", {"open": "app"}, "Finder", "unverified"),
         ("Calculator", {"open": "app", "opened_app": "Rechner"}, "Finder", "unverified"),
         ("Calculator", {"open": "app", "opened_app": "Rechner"}, "Rechner", "done"),
-        ("Calculator", {"opened_app": "Rechner"}, "Rechner", "done"),
-        ("Finder.app", {"open": "app"}, "Finder", "done"),
-        ("com.apple.Finder", {"open": "app"}, "Finder", "done"),
-        ("com.apple.finder.app", {"open": "app"}, "Finder", "unverified"),
         ("Downloads", {"open": "folder"}, "Finder", "done"),
-        ("Safari", None, "Finder", "done"),
-        ("Safari", {"open": "unknown"}, "Finder", "done"),
-        ("Safari", "app", "Finder", "done"),
+        ("Safari", {}, "Finder", "done"),  # legacy client: no target kind
     ],
 )
 def test_drive_verifies_open_against_frontmost_app(monkeypatch, target, observed, front, expected):
     as_brain_host(monkeypatch, "macos")
 
     async def run():
-        cfg = Config(provider="fake", decider="fake", max_turns=2, app_response_timeout_s=0.05, app_notes=False)
+        cfg = Config(
+            provider="fake",
+            decider="fake",
+            max_turns=2,
+            app_response_timeout_s=0.05,
+            app_notes=False,
+            drive_allowed=True,
+        )
         s = Session(cfg, ws=AsyncMock())
         try:
             await s.create(dict(mode="drive", modes=["drive"], drive_consent=True, platform="macos"))
             s.ring.push(Frame(b"test", 80, 60, 0))
             s.state["frontmost_app"] = front
-            ack = {"ok": True, "observed": observed} if observed is not None else {"ok": True}
-            s.request = AsyncMock(side_effect=[ack, {"ok": True}])
+            s.request = AsyncMock(side_effect=[{"ok": True, "observed": observed}, {"ok": True}])
             # If early verification refuses the open, the next turn tries explicit done.
             brain = s.brain(model=FakeProvider(script=[f'open "{target}"\n', 'done "opened"\n']))
+            _screen_moves_after_each_action(brain)
             brain.decider.answers.update(risk=0, step_done=0.95)
-            return await brain.run(f"Open {target} and bring it to the front")
+            return await brain.run(f"Open {target}")
         finally:
             await s.close()
 
     result = asyncio.run(run())
     assert result.status == expected
+    assert result.verified_p == (0.95 if expected == "done" else 0.0)
     assert result.turns == (1 if expected == "done" else 2)
 
 
