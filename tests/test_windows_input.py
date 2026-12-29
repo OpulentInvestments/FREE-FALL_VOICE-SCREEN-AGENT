@@ -540,3 +540,91 @@ def test_unicode_newlines_and_tabs_use_virtual_keys(monkeypatch):
     assert dispatched[7].ki.wVk == W.VK_NAMES["tab"] and dispatched[7].ki.dwFlags == W.KEYEVENTF_KEYUP
     assert dispatched[8].ki.wScan == ord("c") and dispatched[8].ki.dwFlags == W.KEYEVENTF_UNICODE
     assert [d.ki.wScan for d in dispatched[10:]] == [0xD83D, 0xD83D, 0xDE00, 0xDE00]
+
+
+def test_unicode_prefers_vkkeyscan_for_bmp_and_falls_back_for_emoji(monkeypatch):
+    from freefall.act import windows as W
+    from freefall.act.events import OSEvent
+
+    dispatched = []
+    scanned = []
+
+    def fake_vk_scan(ch, hkl):
+        scanned.append((ch, hkl))
+        if ch == "a":
+            return 0x41  # plain 'A' VK
+        if ch == "A":
+            return 0x0141  # Shift + 'A' VK
+        if ch == "@":
+            return 0x0632  # AltGr (Ctrl+Alt) + '2' on Spanish layout
+        return -1
+
+    b = W.WindowsBackend.__new__(W.WindowsBackend)
+    b._user32 = SimpleNamespace(
+        GetForegroundWindow=lambda: 123,
+        GetWindowThreadProcessId=lambda hwnd, pid: 456,
+        GetKeyboardLayout=lambda tid: 0x040A,
+        VkKeyScanExW=fake_vk_scan,
+        MapVirtualKeyW=lambda vk, mode: 0x1E,
+    )
+    b._dispatch = dispatched.extend
+    monkeypatch.setattr(W.time, "sleep", lambda _: None)
+
+    b.post(OSEvent("unicode", text="aA@😀"))
+
+    # VkKeyScanExW is called for BMP characters only, never for non-BMP emojis.
+    assert scanned == [("a", 0x040A), ("A", 0x040A), ("@", 0x040A)]
+    # 'a' -> 2 VK events; 'A' -> 4 VK events; '@' (AltGr shift_state=6) -> 2 UTF-16 events; '😀' -> 4 UTF-16 events.
+    assert len(dispatched) == 12
+    assert [d.ki.wVk for d in dispatched[:2]] == [0x41, 0x41]
+    assert [d.ki.wVk for d in dispatched[2:6]] == [W.VK_NAMES["shift"], 0x41, 0x41, W.VK_NAMES["shift"]]
+    assert [d.ki.wScan for d in dispatched[6:8]] == [ord("@"), ord("@")]
+    assert all(d.ki.wVk == 0 and (d.ki.dwFlags & W.KEYEVENTF_UNICODE) for d in dispatched[6:8])
+    assert [d.ki.wScan for d in dispatched[8:]] == [0xD83D, 0xD83D, 0xDE00, 0xDE00]
+
+
+def test_unicode_falls_back_to_utf16_when_caps_lock_is_on(monkeypatch):
+    from freefall.act import windows as W
+    from freefall.act.events import OSEvent
+
+    dispatched = []
+    scanned = []
+
+    def fake_vk_scan(ch, hkl):
+        scanned.append((ch, hkl))
+        return {"a": 0x41, "A": 0x0141, "1": 0x31, "!": 0x0131}.get(ch, -1)
+
+    b = W.WindowsBackend.__new__(W.WindowsBackend)
+    b._user32 = SimpleNamespace(
+        GetForegroundWindow=lambda: 123,
+        GetWindowThreadProcessId=lambda hwnd, pid: 456,
+        GetKeyboardLayout=lambda tid: 0x08040804,
+        GetKeyState=lambda vk: 1 if vk == W.VK_NAMES["capslock"] else 0,
+        VkKeyScanExW=fake_vk_scan,
+        MapVirtualKeyW=lambda vk, mode: 0x1C if vk == W.VK_NAMES["return"] else 0x0F,
+    )
+    b._dispatch = dispatched.extend
+    monkeypatch.setattr(W.time, "sleep", lambda _: None)
+
+    b.post(OSEvent("unicode", text="aA1!\r\n\t😀"))
+
+    # Caps Lock is on: skip VkKeyScanExW so letter case is never inverted (aA1! stays aA1!).
+    assert scanned == []
+    # a, A, 1, ! -> UTF-16 KEYEVENTF_UNICODE; CRLF -> 1 Return pair; Tab -> 1 Tab pair; 😀 -> surrogate pair.
+    assert [d.ki.wScan for d in dispatched[:8]] == [
+        ord("a"), ord("a"), ord("A"), ord("A"), ord("1"), ord("1"), ord("!"), ord("!"),
+    ]
+    assert all(d.ki.wVk == 0 and (d.ki.dwFlags & W.KEYEVENTF_UNICODE) for d in dispatched[:8])
+    assert [d.ki.wVk for d in dispatched[8:12]] == [
+        W.VK_NAMES["return"], W.VK_NAMES["return"], W.VK_NAMES["tab"], W.VK_NAMES["tab"],
+    ]
+    assert [d.ki.wScan for d in dispatched[12:]] == [0xD83D, 0xD83D, 0xDE00, 0xDE00]
+
+    # When Caps Lock is off, the same backend uses VkKeyScanExW virtual keys for aA1!.
+    dispatched.clear()
+    b._user32.GetKeyState = lambda vk: 0
+    b.post(OSEvent("unicode", text="aA1!"))
+    assert [ch for ch, _ in scanned] == ["a", "A", "1", "!"]
+    assert all(not (d.ki.dwFlags & W.KEYEVENTF_UNICODE) for d in dispatched)
+
+
