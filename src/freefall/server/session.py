@@ -527,6 +527,7 @@ class Session:
         # (audio/early.py); one per recording, handed to listen() at the end.
         # It only transcribes: nothing is planned or run before the release.
         self.early = None
+        self._early_cleanup = set()
         # Set while an instant open in Background runs its one line: the
         # client brings that app forward (WireSink, `activate`).
         self.activate_open = False
@@ -974,11 +975,19 @@ class Session:
     def guard_tripped(self):
         return self.frame_guard is not None and bool(self.frame_guard.tripped)
 
+    def _cancel_early(self, early):
+        task = early.cancel()
+        if task is not None and not task.done():
+            # A discarded recording can still be closing when Stop arrives.
+            cleanup = asyncio.gather(task, return_exceptions=True)
+            self._early_cleanup.add(cleanup)
+            cleanup.add_done_callback(self._early_cleanup.discard)
+
     def drop_audio(self):
         """Discard the push to talk recording so far, and its early transcription."""
         self.audio.clear()
         if self.early is not None:
-            self.early.cancel()
+            self._cancel_early(self.early)
             self.early = None
 
     def speech(self):
@@ -1204,6 +1213,10 @@ class Session:
                 self.request_pointer = _point(d.get("pointer"))
                 early, self.early = self.early, None
                 self.transcription = asyncio.create_task(self.listen(bytes(self.audio), early))
+                # Stop can cancel listen() before it starts and takes ownership
+                # of the early run. After take(), cancel() is a no-op.
+                if early is not None:
+                    self.transcription.add_done_callback(lambda _: self._cancel_early(early))
                 self.audio.clear()
             case "input.text.append":
                 replay = d.get("replay", False)
@@ -2954,10 +2967,21 @@ class Session:
             cancelled = [job for job in jobs if not job.done()]
             for job in cancelled:
                 job.cancel()
+
+            # Register the join now, before yielding. Otherwise all jobs may
+            # already be done while listen's cleanup callback is still queued.
+            jobs_done = asyncio.gather(*jobs, return_exceptions=True)
+
+            async def wait_for_jobs():
+                await jobs_done
+                # Give any unclaimed run the same shutdown deadline as the jobs.
+                if self._early_cleanup:
+                    await asyncio.gather(*self._early_cleanup, return_exceptions=True)
+
             # Cancel all before waiting so the planner cannot send another
             # command while the speech recognizer closes, and a Live batch
             # has let go of the turn before the next request is accepted.
-            waits = [asyncio.gather(*jobs, return_exceptions=True)]
+            waits = [wait_for_jobs()]
             if tools:
                 # A cancelled Live tool lets go of the turn first, then sends
                 # its "stopped by the user" reply. A stalled provider socket can
