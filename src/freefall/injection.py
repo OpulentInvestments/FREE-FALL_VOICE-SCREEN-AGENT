@@ -22,7 +22,7 @@ reaches the model.
 from __future__ import annotations
 
 
-__all__ = ["scrub", "is_invisible"]
+__all__ = ["scrub", "scrub_lines", "is_invisible"]
 
 # Ranges of characters that are invisible (or almost) and only ever used to
 # smuggle or hide content. Kept explicit rather than "all of category Cf":
@@ -59,3 +59,9 @@ def scrub(text: str) -> str:
         else:
             out.append(" ")
     return " ".join("".join(out).split())
+
+
+def scrub_lines(lines: list[str]) -> list[str]:
+    """`scrub` every element line the planner will be shown, one for one, in
+    order."""
+    return [scrub(line) for line in lines]

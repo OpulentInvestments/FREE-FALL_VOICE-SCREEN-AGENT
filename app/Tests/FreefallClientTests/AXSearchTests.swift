@@ -5,6 +5,15 @@ import Testing
 @testable import FreefallCore
 
 @Suite struct AXSearchTests {
+    /// Case real-046: the Sound pane's Output volume slider had no row, only
+    /// its Decrease and Increase buttons. A slider is listed, and its value
+    /// (a number) is shown as text.
+    @Test func aSliderIsListedWithItsValue() {
+        #expect(AXSearch.roles.contains("AXSlider"))
+        #expect(AXNode.text(NSNumber(value: 0.5)) == "0.5")
+        #expect(AXNode.text(NSNumber(value: 1)) == "1")
+    }
+
     @Test func targetSetButNotFoundReadsNoApp() {
         // Whatever app is frontmost, a missing target never falls back to it.
         let missing = "freefall-no-such-app-\(UUID().uuidString)"
@@ -47,7 +56,7 @@ import Testing
         #expect(ClientSession.reportedFrontmost(name: "Mail", pid: 10, hasTarget: false, targetPID: nil) == "Mail")
     }
 
-    /// Dev #353 review: in Background mode keys go to the app last acted on.
+    /// In Background mode keys go to the app last acted on.
     /// The bundle id is sent only while that app is the one in front.
     @Test func theBundleIdIsSentOnlyWhileKeysGoToTheAppInFront() {
         let notes = "com.apple.Notes"
