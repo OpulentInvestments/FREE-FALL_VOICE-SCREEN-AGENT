@@ -7311,8 +7311,6 @@ class Brain:
             else:
                 active = self.tasks.active()
                 note_task_id = active.id if active else None
-        if cmd.verb == "task":
-            self._task_cmd(cmd)
         elif cmd.verb == "say":
             self.print(f'say: "{cmd.args["text"]}"')
             self.said.append(cmd.args["text"])
@@ -7804,6 +7802,8 @@ class Brain:
             self.feedback.append(COPY_IS_PICTURE.format(line=cmd.as_written, keys=f"{mod}+c"))
         if cmd.verb == "note" and res.error is None:
             self.tasks.note_for(note_task_id, cmd.args["text"])
+        if cmd.verb == "task" and res.error is None:
+            self._task_cmd(cmd)
         if cmd.verb == "open" and res.error is None:
             # A URL names a resource, not the browser or mail app that handles it.
             if SCHEME.match(cmd.args["text"].strip()):

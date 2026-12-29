@@ -24,6 +24,7 @@ from freefall.server import Hub
 from freefall.server.session import HEADER, Session
 from freefall.server.dispatch import WireGate, WireSink, stale
 from freefall.commands import parse_line
+from freefall.types import Frame
 
 # Use a shortcut that triggers the real platform's confirmation rule.
 # A Mac delete shortcut the gate always asks about; the tests using it run as a
@@ -558,6 +559,53 @@ def test_sdk_tools():
             assert not (await c.call_tool("freefall_stop", {})).isError
             assert "stopped" in (await c.call_tool("freefall_task_status", {"id": key})).content[0].text
             assert "hello" in (await c.call_tool("freefall_tasks", {})).content[0].text
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "before, op, state, outcome",
+    [
+        ("stopped", "activate", "active", None),
+        ("stopped", "done", "done", "completed"),
+        ("needs_input", "done", "done", "completed"),
+    ],
+)
+@pytest.mark.parametrize("accepted", [True, False])
+def test_act_on_finished_task(before, op, state, outcome, accepted):
+    from test_mcp_task_outcome import finish
+
+    async def run():
+        s = Session(Config(provider="fake", decider="fake"), ws=object())
+        s.emit = AsyncMock()
+        s.request = AsyncMock(return_value={"ok": True} if accepted else {"ok": False, "error": "refused"})
+        try:
+            s.current = s.tasks.add("other").id
+            await s.call("stop")
+            task = s.tasks.add("target", activate=True)
+            s.current = task.id
+            if before == "stopped":
+                await s.call("stop")
+            s.ring.push(Frame(frame()[HEADER.size :], 128, 96, s.clock.now() + 1))
+            if before == "needs_input":
+                await finish(s, task, "asked", "Which file?")
+            other, target = await s.call("tasks")
+            assert other["state"] == "stopped" and target["outcome"] == before
+            s.emit.reset_mock()
+
+            line = f"task {op} {task.id}"
+            result = await s.call("act", lines=[line])
+            assert result == [f"{line} (ok)" if accepted else f"{line} (error: refused)"]
+            assert s.tasks.get(task.id).status == (state if accepted else "done")
+            status = dict(target, state=state, outcome=outcome) if accepted else target
+            assert await s.call("task_status", id=task.id) == status
+            assert await s.call("tasks") == [other, status]
+            # Only a change visible to the app emits an update. Clearing needs_input alone doesn't.
+            updates = [c.kwargs for c in s.emit.await_args_list if c.args == ("task.updated",)]
+            app_status = {k: status[k] for k in ("task_id", "title", "state", "notes", "origin")}
+            assert updates == ([app_status] if status["state"] != target["state"] else [])
+        finally:
+            await s.close()
 
     asyncio.run(run())
 

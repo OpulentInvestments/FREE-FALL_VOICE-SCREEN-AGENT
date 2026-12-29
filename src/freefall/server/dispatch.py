@@ -436,8 +436,6 @@ class WireSink(Executor):
                 self.held_says.append(cmd.args["text"])
             else:
                 await s.emit("say", text=cmd.args["text"])
-        if cmd.verb == "task":
-            await s.publish_tasks()
         if s.local:
             s.sent_cmd_id = s.cmd_id  # runs here, in the brain: not withdrawn
             res = await super().execute(cmd, frame)
@@ -1684,6 +1682,14 @@ class SessionBrain(Brain):
     async def _start_retry(self, cmd, frame) -> None:
         await self._start_cmd(cmd, frame)
 
+    def _task_cmd(self, cmd):
+        super()._task_cmd(cmd)
+        if cmd.args["op"] in ("activate", "done"):
+            # A new, acknowledged state supersedes a stop or unanswered question.
+            s = self.executor.s
+            s.stopped.discard(cmd.args["id"])
+            s.asked.discard(cmd.args["id"])
+
     async def _dispatch(self, cmd, timing, frame, assessment=None, plan=None):
         if await self.asks_drive_first(cmd, timing, frame, assessment):
             return
@@ -1844,7 +1850,7 @@ class SessionBrain(Brain):
                 self.killswitch.trigger(
                     timing.extra.get("stop_reason") or refusal_reason(cmd, error, timing.extra.get("deny_reason"))
                 )
-        elif cmd.verb == "note":
+        elif cmd.verb in ("note", "task"):
             await s.publish_tasks()
         elif cmd.verb in MUTATING:
             if self._turn_no >= 1:
