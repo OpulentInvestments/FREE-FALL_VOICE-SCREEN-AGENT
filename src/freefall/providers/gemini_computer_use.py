@@ -1,6 +1,6 @@
 """Google Gemini Computer Use provider (`streamGenerateContent` SSE over httpx).
 
-Calls a Gemini computer-use model (default `gemini-4-neon`) with the native
+Calls a Gemini computer-use model (default `gemini-3.5-flash-lite`) with the native
 `computerUse` tool enabled for `ENVIRONMENT_DESKTOP`, maps the model's
 normalized 0-999 grid coordinates into screenshot pixel space, and streams
 Freefall line commands as each action arrives.
@@ -22,7 +22,7 @@ from .gemini import output_budget
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 from .gemini import _drop_thinking_for_retry, default_thinking, is_thinking_rejection, stream_error_text
 
-DEFAULT_MODEL = "gemini-4-neon"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_ENVIRONMENT = "ENVIRONMENT_DESKTOP"
 GRID_SIZE = 1000
@@ -66,15 +66,14 @@ _GEMINI_KEY_ALIASES: dict[str, str] = {
 }
 
 
+def _normalize_newlines(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def quote_arg(text: str) -> str:
     """Encode text as a double-quoted single-line argument for `commands.py`."""
     escaped = (
-        text.replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\r\n", "\n")
-        .replace("\r", "\n")
-        .replace("\n", "\\n")
-        .replace("\t", "\\t")
+        _normalize_newlines(text).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
     )
     return f'"{escaped}"'
 
@@ -264,6 +263,9 @@ def action_to_lines(
             lines.append("press delete")
         text = data.get("text")
         if isinstance(text, str) and text:
+            # Normalize before splitting: a CRLF cut between two commands would
+            # otherwise be quoted as two line breaks.
+            text = _normalize_newlines(text)
             for idx in range(0, len(text), MAX_TYPE_CHARS):
                 lines.append(f"type {quote_arg(text[idx : idx + MAX_TYPE_CHARS])}")
         if data.get("press_enter"):
