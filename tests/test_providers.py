@@ -751,3 +751,10 @@ def test_openrouter_gemini_patch_cliff_payload():
     notch = _synthetic_frame(1280, 832)
     url = other.payload(msgs, [notch], 256)["messages"][-1]["content"][0]["image_url"]["url"]
     assert url == notch.data_url()
+
+
+def test_agy_plans_with_no_key_and_no_model():
+    # agy: uses the signed-in Antigravity CLI: no API key, and the part after
+    # the colon is a thinking level, not a model.
+    assert get_provider("agy:", Config()).name == "agy:low"
+    assert get_provider("antigravity:high", Config()).name == "agy:high"

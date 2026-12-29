@@ -121,8 +121,8 @@ MODES = {"dry-run", "background", "drive", "guide"}
 DRIVE_TURNED_OFF = "Drive was turned off before this task was done. Left undone: the rest of the task."
 GUIDE_HISTORY = 6  # earlier question/answer pairs a Guide follow-up sees
 # Planners with a local process to start before the first request (Codex's
-# app-server). HTTP providers already reuse one pooled connection.
-WARM_VENDORS = {"chatgpt", "codex"}
+# app-server, `agy acp`). HTTP providers already reuse one pooled connection.
+WARM_VENDORS = {"chatgpt", "codex", "agy", "antigravity"}
 TASK_HISTORY = 6  # earlier requests and how they ended, for follow-ups ("that game", "under that")
 HISTORY_TTL_S = 30 * 60  # an earlier task is context for half an hour
 MAX_MEMORY_CHARS = 2000
@@ -831,7 +831,7 @@ class Session:
         the companies it names: on its memory sync (memory.set) and when the
         user starts to talk (the first audio of a request). Never from
         session.created, frames or client.state. The planner's own warm-up
-        (warm_provider: Codex's app-server) starts once per session; the model
+        (warm_provider: Codex's app-server, `agy acp`) starts once per session; the model
         server connections (warm_connections) open with at most one round at
         a time, again at each request, so a pause past KEEPALIVE_S is covered."""
         if self.warming is None and split_spec(self.cfg.provider)[0] in WARM_VENDORS:
@@ -878,9 +878,10 @@ class Session:
     async def warm_provider(self):
         """Get the configured planner ready while the user is still speaking:
         for Codex, start its app-server now (shared, so a request that comes
-        first waits for this start instead of a second one). Only that local
-        process starts; nothing about the screen is sent. Any failure is left
-        for the first request to report, as before."""
+        first waits for this start instead of a second one); for Antigravity,
+        `agy acp` and one empty session. Only that local process starts;
+        nothing about the screen is sent. Any failure is left for the first
+        request to report, as before."""
         try:
             await get_provider(self.cfg.provider, self.cfg).warm()
         except asyncio.CancelledError:
