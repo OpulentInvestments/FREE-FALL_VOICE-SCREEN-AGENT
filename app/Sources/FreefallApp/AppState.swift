@@ -459,6 +459,7 @@ final class AppState: ObservableObject {
     @Published var label: BuddyState = .idle
     @Published var tasks: [TaskRecord] = []
     @Published var draft = ""
+    var promptHistory = PromptHistory()
     @Published var listening = false
     @Published var live = false
     @Published var liveDetail: String?
@@ -1411,6 +1412,18 @@ final class AppState: ObservableObject {
         s.closeCommandBox = { [weak self] in self?.closeCommandBox() }
     }
 
+    /// Only plain arrows browse. Let the editor handle selection and IME candidates.
+    func recallPrompt(key: UInt16, modifiers: NSEvent.ModifierFlags, composing: Bool) -> Bool {
+        guard !composing, modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+        let text: String?
+        if key == Keys.codes["up"] { text = promptHistory.older(from: draft) }
+        else if key == Keys.codes["down"] { text = promptHistory.newer() }
+        else { return false }
+        guard let text else { return false }
+        draft = text
+        return true
+    }
+
     /// `replay`: History's "Replay in Dry-run". The title may have been written
     /// by the model or the Live model, so the brain starts it as a model task
     /// (origin "model") and it never becomes a remembered task or preference.
@@ -1423,6 +1436,7 @@ final class AppState: ObservableObject {
             notify(CompanionNotice(short: problem.short, full: problem.full), state: .error)
             return  // the draft stays, so the request can be sent again once it is fixed
         }
+        if replay { promptHistory.reset() } else { promptHistory.record(t) }
         draft = ""  // before the wait below, which may put the request back
         if firstTaskPending { firstTaskWatch = (t, nil, effectiveMode == .dryRun, answer) }
         firstTaskPending = false  // a task was asked: the first-task card is done
@@ -2042,6 +2056,7 @@ final class AppState: ObservableObject {
     }
 
     func clearMemory() {
+        promptHistory = PromptHistory()
         try? memory.clear()
         sendMemory()
         objectWillChange.send()
