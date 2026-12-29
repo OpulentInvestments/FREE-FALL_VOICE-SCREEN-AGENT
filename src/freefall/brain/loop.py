@@ -2915,6 +2915,9 @@ class Brain:
         self._click_type_noted = False
         self._prev_actions: list[str] = []
         self._repeat_streak = 0
+        self._turn_changes0: int | None = None  # ring.changes right before this turn's first action executed
+        self._turn_executed = False  # an action line has executed this turn
+        self._turn_confirm_changes = 0  # ring.changes increments during later confirmations/refocuses in this turn
         self._refused_streak = 0  # turns in a row that ran nothing because every line was refused
         # No-progress guard (STILL_TURNS_LIMIT): every line this turn
         # dispatched, the lines of the turn before, and the still turns in a row.
@@ -7376,6 +7379,7 @@ class Brain:
         hold_at = self._hold_points.pop(id(cmd), None) if mouse and cmd.verb == "hold" else None
         held = set(self.gate.held)  # restored if a stop skips this line after finalize
         typed_state = (getattr(self.gate, "typed_line", ""), getattr(self.gate, "typed_overflow", False))
+        pre_gate_changes = getattr(self.ring, "changes", None)
         if mouse and cmd.verb == "hold" and hold_at is None:
             # With no known point, a refused release could not move back to
             # where the button went down: refuse the hold instead.
@@ -7499,6 +7503,7 @@ class Brain:
         # Per-step verify reads the app before the refocus checks, so nothing
         # runs between those checks and the send (readback.py).
         await self._readback_before(cmd)
+        had_refocus = self._refocus_due
         refocus_error = await self._after_focus_click(cmd) or await self._refocus(cmd)
         if self._stopping():
             # Stopped while the gate ran (a decider call, a confirmation):
@@ -7515,6 +7520,17 @@ class Brain:
         moving = None if refocus_error else await self._before_moving_line(cmd, frame, left_click)
         changes0 = getattr(self.ring, "changes", None)  # counted, not timed: see _settle
         seq0 = getattr(self.ring, "seq", None)
+        is_action = cmd.verb in MUTATING or cmd.verb in draw.ALL_DRAW_VERBS
+        if is_action and not refocus_error:
+            if not self._turn_executed:
+                self._turn_changes0 = changes0
+            elif (
+                (verdict.confirmed or had_refocus)
+                and pre_gate_changes is not None
+                and changes0 is not None
+                and changes0 > pre_gate_changes
+            ):
+                self._turn_confirm_changes += changes0 - pre_gate_changes
         # A capped table may miss rows that are still there, so it is no
         # baseline for _table_shows_effect (port of public #3409).
         latest = getattr(self.elements, "latest", None)
@@ -7559,6 +7575,7 @@ class Brain:
             await self._start_retry(cmd, frame)
             context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
             again = await self.gate.assess(cmd, frame, context, allow_fast=False, **(plan or {}))
+            retry_pre_changes = getattr(self.ring, "changes", None)
             verdict = await self._finalize(
                 cmd,
                 self._joined_act_verdict(
@@ -7592,6 +7609,18 @@ class Brain:
                 self._restore_gate(held, typed_state)
                 res = ExecResult(cmd, error=refocus_error)
             else:
+                changes0 = getattr(self.ring, "changes", None)
+                seq0 = getattr(self.ring, "seq", None)
+                if is_action:
+                    if not self._turn_executed:
+                        self._turn_changes0 = changes0
+                    elif (
+                        verdict.confirmed
+                        and retry_pre_changes is not None
+                        and changes0 is not None
+                        and changes0 > retry_pre_changes
+                    ):
+                        self._turn_confirm_changes += changes0 - retry_pre_changes
                 # The screen as it was before the line went out (RowRedraw).
                 self._frame_before_send = self.ring.newest()
                 res = await self.executor.execute(
@@ -7611,6 +7640,7 @@ class Brain:
             self._secure_focus = True  # Space and Return there ask too
             self._restore_gate(held, typed_state)
             await self._start_retry(cmd, frame)
+            retry_pre_changes = getattr(self.ring, "changes", None)
             verdict = await self._finalize(cmd, Verdict("confirm", SECURE_FOCUS_REASON, force=True))
             timing.extra["verdict"] = verdict.action
             if verdict.action == "deny":
@@ -7628,6 +7658,13 @@ class Brain:
                 self._restore_gate(held, typed_state)
                 res = ExecResult(cmd, error=refocus_error)
             else:
+                changes0 = getattr(self.ring, "changes", None)
+                seq0 = getattr(self.ring, "seq", None)
+                if is_action:
+                    if not self._turn_executed:
+                        self._turn_changes0 = changes0
+                    elif retry_pre_changes is not None and changes0 is not None and changes0 > retry_pre_changes:
+                        self._turn_confirm_changes += changes0 - retry_pre_changes
                 # The screen as it was before the line went out (RowRedraw).
                 self._frame_before_send = self.ring.newest()
                 res = await self.executor.execute(
@@ -7736,6 +7773,8 @@ class Brain:
             if res.error is None and isinstance(getattr(res, "copied_text", None), str) and rec.lines:
                 rec.lines[-1].copied = res.copied_text
         if res.error is None:
+            if is_action:
+                self._turn_executed = True
             if cmd.verb in MUTATING:
                 self._ran_action = True
             elif cmd.verb in draw.ALL_DRAW_VERBS:
@@ -9874,11 +9913,11 @@ class Brain:
         self.feedback.append(note)
         self._log("inspect_note", turns=n)
 
-    def _after_repeat(self, changes0: int | None, result: RunResult) -> bool:
+    def _after_repeat(self, changes0: int | None, result: RunResult, *, no_change: bool = False) -> bool:
         """After a turn: the repeat guards, then the no-progress guard. True
         when the run is stuck."""
         self._inspect_check()
-        if self._repeat_check(changes0, result):
+        if self._repeat_check(changes0, result, no_change=no_change):
             self._prev_turn_lines = list(self._turn_lines)
             return True
         if self._still_check(changes0, result):
@@ -10060,7 +10099,7 @@ class Brain:
         app behind the window in front can change there and not on screen."""
         return self._table0 != self._table_now()
 
-    def _repeat_check(self, changes0: int | None, result: RunResult) -> bool:
+    def _repeat_check(self, changes0: int | None, result: RunResult, *, no_change: bool = False) -> bool:
         """After a turn: update the repeat streak, warn on the first repeat.
         True when the turn only tried to repeat itself again (every action
         was skipped): the run is stuck. A repeat counts only when the screen
@@ -10101,7 +10140,19 @@ class Brain:
         self._open_again_streak = 0
         # Counted, not timed: a changed frame pushed during the turn can carry
         # the same clock reading as the turn's start where the clock is coarse.
-        moved = changes0 is not None and getattr(self.ring, "changes", changes0) > changes0
+        base = self._turn_changes0 if self._turn_changes0 is not None else changes0
+        cur = getattr(self.ring, "changes", base)
+        effective = cur - self._turn_confirm_changes if cur is not None else None
+        moved = base is not None and effective is not None and effective > base
+        if no_change and (
+            len(acts) == 1
+            or (
+                self._changes_at_mutation is not None
+                and base is not None
+                and self._changes_at_mutation - self._turn_confirm_changes <= base
+            )
+        ):
+            moved = False
         # A changed screen does not excuse the same batch when the model said
         # done for it in both turns (a playing video or a sent chat message
         # keeps the screen moving), or when it only draws (a drawing is its
@@ -11324,6 +11375,9 @@ class Brain:
             self._turn_field, self._turn_field_set = None, False
             self._turn_event_input = False
             self._turn_actions, self._repeat_blocked = [], []
+            self._turn_changes0 = None
+            self._turn_executed = False
+            self._turn_confirm_changes = 0
             self._turn_keys, self._turn_refused = [], {}
             self._turn_not_run, self._turn_recover_skips = set(), 0
             if stale_pointer:
@@ -11726,7 +11780,7 @@ class Brain:
                         "the screen. Try another way (another control, keys, or the app's menus), or use say to "
                         "tell the user what is blocking you. Done again without a change ends the task as not done."
                     )
-                    if self._after_repeat(changes0, result):
+                    if self._after_repeat(changes0, result, no_change=bool(settled_no_change)):
                         break
                     self._done_summary = None
                     continue
@@ -11935,8 +11989,8 @@ class Brain:
                 result.status, result.summary = "done", summary
                 break
             # Let the screen react before the next observation.
-            await self._settle()
-            if self._after_repeat(changes0, result):
+            no_change = bool(await self._settle())
+            if self._after_repeat(changes0, result, no_change=no_change):
                 break
         if self.interrupted.is_set():
             # The loop ended with an interrupt still pending: no turn was left to
