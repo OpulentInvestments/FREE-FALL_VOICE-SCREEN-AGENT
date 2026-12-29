@@ -58,6 +58,13 @@ public final class BuddyModel: ObservableObject {
         }
     }
 
+    /// Which confirmation view currently owns hover/rest when both the pill
+    /// and the companion-off capsule are shown.
+    public enum ConfirmControl: UInt8, Equatable, Sendable {
+        case capsule = 0b01
+        case pill = 0b10
+    }
+
     public struct Confirm: Equatable {
         public var id: String
         public var summary: String
@@ -65,6 +72,8 @@ public final class BuddyModel: ObservableObject {
         public var start: Double
         public var pausedFor: Double = 0
         public var hoverStart: Double?
+        /// Which confirmation control the pointer is hovering, if any.
+        public var hoverControl: ConfirmControl? = nil
         /// When the user's pointer came to rest on the pill: set by a hover
         /// or move Freefall did not post, cleared when the pointer leaves or
         /// Freefall moves it. A click on Now needs `pointerRest` of it.
@@ -315,10 +324,14 @@ public final class BuddyModel: ObservableObject {
     /// never in the first `approveSettle` seconds, never from input Freefall
     /// posted, and a click or key only once the user's pointer has rested on
     /// the pill `pointerRest`.
-    public func answerConfirm(_ approved: Bool, source: ConfirmSource = .program) {
+    public func answerConfirm(_ approved: Bool, source: ConfirmSource = .program, from control: ConfirmControl? = nil) {
         guard let c = confirm else { return }
         if approved {
             let t = clock()
+            if source == .click, let control, c.hoverControl != control {
+                onLog?("confirmation \(id: c.id): approval by \(public: source.rawValue) ignored: the pointer was not resting on this control")
+                return
+            }
             if let why = Self.approvalRefusal(sinceShown: t - c.start, injected: injectedReason(), source: source,
                                               rested: c.restStart.map { t - $0 })
             {
@@ -333,28 +346,55 @@ public final class BuddyModel: ObservableObject {
         set(state: approved ? .working : .idle)
     }
 
-    /// The pointer is over the pill (`inside`, called on every move) or has
-    /// left it. Any hover pauses the countdown. The rest a click needs starts
-    /// only from a move Freefall did not post; a move it posts restarts it.
-    public func hoverConfirm(_ inside: Bool) {
+    /// The pointer is over the given control (`inside`, called on every move)
+    /// or has left it. Any hover pauses the countdown. The rest a click needs
+    /// starts only from a move Freefall did not post; a move it posts restarts
+    /// it. A late exit from a control another one has taken over is ignored.
+    public func hoverConfirm(_ inside: Bool, on control: ConfirmControl = .pill) {
         guard var c = confirm else { return }
         let t = clock()
         if inside {
+            if c.hoverControl != control {
+                if c.hoverControl != nil {
+                    if let h = c.hoverStart { c.pausedFor += t - h }
+                    c.hoverStart = t
+                    c.restStart = nil
+                }
+                c.hoverControl = control
+            }
             if c.hoverStart == nil { c.hoverStart = t }
             if injectedReason() != nil { c.restStart = nil } else if c.restStart == nil { c.restStart = t }
         } else {
-            if let h = c.hoverStart { c.pausedFor += t - h; c.hoverStart = nil }
-            c.restStart = nil
+            guard c.hoverControl == nil || c.hoverControl == control else { return }
+            endConfirmHover(&c, at: t)
         }
         if c != confirm { confirm = c }
     }
 
-    /// The overlay's 60 Hz poll: the pointer is or is not over the pill. Off
-    /// it, the rest ends even when AppKit never sent the hover exit (a fast
-    /// move off the pill), so a later click that crosses the pill never
-    /// counts at once.
-    public func pointerPolled(overPill: Bool) {
-        if !overPill { hoverConfirm(false) }
+    /// End any confirmation hover and rest, whichever control owns it.
+    func clearConfirmHover() {
+        guard var c = confirm else { return }
+        endConfirmHover(&c, at: clock())
+        if c != confirm { confirm = c }
+    }
+
+    private func endConfirmHover(_ c: inout Confirm, at t: Double) {
+        if let h = c.hoverStart { c.pausedFor += t - h; c.hoverStart = nil }
+        c.hoverControl = nil
+        c.restStart = nil
+    }
+
+    /// The overlay's 60 Hz poll: whether the pointer is over any clickable
+    /// control, and which confirmation control(s) it is on. Off the control
+    /// that owns the rest, the rest ends even when AppKit never sent the hover
+    /// exit (a fast move off the pill or onto the other control), so a later
+    /// click never counts at once.
+    public func pointerPolled(overPill: Bool, overControls mask: UInt8? = nil) {
+        if !overPill {
+            clearConfirmHover()
+        } else if let mask, let hc = confirm?.hoverControl, (mask & hc.rawValue) == 0 {
+            clearConfirmHover()
+        }
     }
 
     // Flights and raw mic input start before the next published pose.
