@@ -16,10 +16,13 @@ the model files are downloaded, each checked against its SHA-256.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import hashlib
 import importlib.metadata
+import json
 import os
 import platform
+import re
 import shutil
 import stat
 import sys
@@ -30,10 +33,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable
 
+from . import coreml_worker
+from .speech_worker import SpeechWorker
+
 if TYPE_CHECKING:
     import httpx
-
-from . import coreml_worker
 
 RATE = 16_000
 THREADS = 4  # more is slower for Parakeet on the machines measured
@@ -336,6 +340,34 @@ def installed(spec: str) -> bool:
     return True
 
 
+def _verified_file(path: Path, size: int, sha: str) -> bool:
+    """A previous install may already have the right file, even after a cancellation."""
+    try:
+        if not path.is_file() or path.stat().st_size != size:
+            return False
+        with path.open("rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() == sha
+    except OSError as exc:
+        raise LocalSpeechError(f"Cannot read the speech model: {exc.strerror or exc}") from exc
+
+
+# Windows: another installer or a virus scan can briefly hold the destination
+# open; retry only the rename, never the download (same pattern as catalog.py).
+SHARING_RETRY_S = (0.001, 0.004, 0.016, 0.032, 0.064)
+
+
+def _replace_file(src: Path, dst: Path) -> None:
+    for delay in SHARING_RETRY_S:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) not in (5, 32):
+                raise
+            time.sleep(delay)
+    os.replace(src, dst)
+
+
 def ca_problem() -> str | None:
     """httpx loads SSL_CERT_FILE, or else SSL_CERT_DIR, when it builds a
     client, so a path that is not there fails every download. One line that
@@ -415,7 +447,7 @@ def install(
                             progress(min(1.0, (done + got) / total))
                     if digest.hexdigest() != sha:
                         return False
-                    part.replace(target)
+                    _replace_file(part, target)
                     return True
                 finally:
                     part.unlink(missing_ok=True)
@@ -425,7 +457,14 @@ def install(
                     while chunk := f.read(CHUNK):
                         yield chunk
 
-            sources = [target, *(d / model.folder / remote for d in (other_copies() if copies is None else copies))]
+            # Do not copy a verified file onto itself. It may be open in a
+            # running recognizer and a second copy can need hundreds of MB.
+            if _verified_file(target, size, sha):
+                done += size
+                progress(done / total)
+                continue
+
+            sources = (d / model.folder / remote for d in (other_copies() if copies is None else copies))
             gone = 0
             revisions = (model.revision, *model.older)
             try:
@@ -501,6 +540,13 @@ class Model:
         opts.log_severity_level = 3
         self.np, self.spec = np, spec
         self.options = {"language": language(m.languages)} if m.languages else {}
+        # The codes a per-utterance language hint may name. Whisper exports
+        # carry one <|xx|> token per language they know (Turbo adds <|yue|>);
+        # onnx-asr refuses a code without one, so any other hint detects.
+        self.hint_languages = set(m.languages)
+        if m.kind == "whisper":
+            tokens = json.loads((model_dir(spec) / "added_tokens.json").read_text(encoding="utf-8"))
+            self.hint_languages = {t[2:-2] for t in tokens if re.fullmatch(r"<\|[a-z]{2,3}\|>", t)}
         self.asr = onnx_asr.load_model(
             m.kind, str(model_dir(spec)), quantization=m.variant, sess_options=opts, providers=["CPUExecutionProvider"]
         )
@@ -514,7 +560,7 @@ class Model:
         if len(wave) < RATE // 10:
             return ""
         # The loaded model is shared. Override its default only for this utterance.
-        options = {"language": language_hint} if language_hint in MODELS[self.spec].languages else self.options
+        options = {"language": language_hint} if language_hint in self.hint_languages else self.options
         return str(self.asr.recognize(wave, sample_rate=RATE, **options)).strip()
 
 
@@ -525,7 +571,7 @@ class _CoreMLModel:
 
     def __init__(self) -> None:
         self.worker: coreml_worker.Worker | None = None
-        self.onnx: Model | None = None
+        self.onnx: Model | SpeechWorker | None = None
         self.reason = "Core ML needs 0.1 to 15 seconds of mono PCM16 at 24 kHz."
         self.reported = ""
         try:
@@ -535,7 +581,13 @@ class _CoreMLModel:
         except coreml_worker.WorkerError:
             self.reason = "Could not start the Core ML helper."
 
+    def _drop_onnx(self) -> None:
+        if isinstance(self.onnx, SpeechWorker):
+            self.onnx.close()
+        self.onnx = None
+
     def close(self) -> None:
+        self._drop_onnx()
         if self.worker is not None:
             self.worker.close()
             self.worker = None
@@ -548,7 +600,8 @@ class _CoreMLModel:
                 try:
                     return self.worker.transcribe(pcm).strip()
                 except coreml_worker.WorkerError:
-                    self.close()
+                    self.worker.close()
+                    self.worker = None
                     self.reason = "The Core ML helper failed."
 
         # Retry the whole recording, never a truncated clip. An unsupported
@@ -560,12 +613,15 @@ class _CoreMLModel:
             why = _fallback_problem() if spec == DEFAULT else problem(spec)
             if why:
                 raise LocalSpeechError(f"{self.reason} Local fallback unavailable. {why}")
-            self.onnx = None  # keep at most one downloaded model alongside the helper
+            self._drop_onnx()  # keep at most one downloaded model alongside the helper
         try:
             if self.onnx is None:
-                self.onnx = Model(spec)
+                self.onnx = _load(spec)  # use the server's isolated worker when available
             text = self.onnx.transcribe(pcm, rate, language_hint) if pcm is not None else ""
         except Exception as exc:
+            if isinstance(self.onnx, SpeechWorker):
+                self._drop_onnx()  # discard any late reply without resetting Core ML
+                raise LocalSpeechError(WORKER_FAILED) from None
             raise LocalSpeechError(f"{self.reason} Check the local {spec} model and try again.") from exc
         if spec == DEFAULT and self.reason != self.reported:  # Session logs other fallbacks
             print(f"{COREML}: {self.reason} Using {spec} on this computer.", file=sys.stderr, flush=True)
@@ -573,8 +629,53 @@ class _CoreMLModel:
         return text
 
 
-_model: Model | _CoreMLModel | None = None
+_model: Model | SpeechWorker | _CoreMLModel | None = None
 _lock = threading.Lock()  # one load, and one utterance at a time
+_isolate = False  # set by preload: only the long-lived server needs the helper
+WORKER_FAILED = "On-device speech stopped. Please repeat."
+
+
+def language_fallback(spec: str, hint: str) -> str | None:
+    """The language Canary-style models use instead of an unsupported or
+    automatic hint: a code, "" when the speech helper holds it, or None when
+    the hint is used as given or the model detects the language itself."""
+    from .languages import normalize_language
+
+    model = MODELS.get(spec)
+    if model is None or not model.languages:
+        return None
+    if normalize_language(hint) in model.languages:
+        return None
+    # A warm model keeps the default it picked at load time, even after the
+    # user's language preferences change.
+    loaded = _model
+    if loaded is not None and loaded.spec == spec:
+        # The helper process keeps its decoder options; this one cannot read them.
+        return loaded.options["language"] if isinstance(loaded, Model) else ""
+    return language(model.languages)
+
+
+def wants_worker() -> bool:
+    """The Mac server loads its model in a helper process (speech_worker).
+    Windows cannot pass the helper its socket; a frozen build has no -m."""
+    return sys.platform == "darwin" and not getattr(sys, "frozen", False)
+
+
+def _unload() -> None:
+    global _model
+    old, _model = _model, None
+    if isinstance(old, (SpeechWorker, _CoreMLModel)):
+        old.close()
+
+
+def _load(spec: str):
+    if _isolate:
+        try:
+            return SpeechWorker(spec, models_root())
+        except (OSError, EOFError, ValueError) as exc:
+            # The in-process model then works, or raises the reason it cannot.
+            print(f"note: speech helper did not start ({type(exc).__name__}), loading {spec} here", file=sys.stderr)
+    return Model(spec)
 
 
 def _run(spec: str, pcm: bytes | None, rate: int = RATE, language_hint: str = "", *, fallback_for: str = "") -> str:
@@ -587,17 +688,24 @@ def _run(spec: str, pcm: bytes | None, rate: int = RATE, language_hint: str = ""
         if _model is None or _model.spec != spec:
             if why := problem(spec):
                 raise LocalSpeechError(why)
-            if isinstance(_model, _CoreMLModel):
-                _model.close()
-            _model = None  # free the other one first
-            _model = _CoreMLModel() if spec == COREML else Model(spec)
+            _unload()  # free the other one first
+            _model = _CoreMLModel() if spec == COREML else _load(spec)
         if isinstance(_model, _CoreMLModel):
             return _model.run(pcm, rate, language_hint)
-        return _model.transcribe(pcm, rate, language_hint) if pcm is not None else ""
+        if pcm is None:
+            return ""
+        if isinstance(_model, SpeechWorker):
+            try:
+                return _model.transcribe(pcm, rate, language_hint)
+            except (OSError, EOFError, ValueError):
+                _unload()  # never read this request's late reply as the next one's
+                raise LocalSpeechError(WORKER_FAILED) from None
+        return _model.transcribe(pcm, rate, language_hint)
 
 
 def preload(spec: str) -> None:
     """Load the model in the background, so the first request does not wait."""
+    global _isolate
 
     def load() -> None:
         try:
@@ -606,6 +714,9 @@ def preload(spec: str) -> None:
             print(f"{spec}: {exc.detail}", file=sys.stderr, flush=True)
 
     if problem(spec) is None:
+        if not _isolate and wants_worker():
+            _isolate = True
+            atexit.register(_unload)
         threading.Thread(target=load, name="speech-model", daemon=True).start()
 
 

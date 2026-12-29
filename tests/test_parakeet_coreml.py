@@ -234,3 +234,62 @@ def test_failed_fallback_keeps_diagnostics_local_and_sanitized(fallback):
         local_speech._run(COREML, PCM, 16_000)
     assert "private" not in error.value.detail
     assert local_speech._run(COREML, PCM, RATE) == "native"
+
+
+@pytest.fixture
+def isolated(fallback, monkeypatch):
+    """Record which ONNX workers the Mac server starts, reuses and closes."""
+    workers = []
+
+    class Worker:
+        def __init__(self, spec, root):
+            self.spec = spec
+            self.close = Mock()
+            self.transcribe = Mock(return_value="isolated")
+            workers.append(self)
+
+    monkeypatch.setattr(local_speech, "SpeechWorker", Worker)
+    monkeypatch.setattr(local_speech, "_isolate", True)
+    return workers
+
+
+def test_long_recordings_reuse_the_server_worker_and_keep_native_ready(isolated, fallback):
+    clip = PCM * 151
+    for _ in range(2):
+        assert local_speech._run(COREML, clip, RATE, "fr") == "isolated"
+    (worker,) = isolated
+    assert worker.spec == DEFAULT
+    assert worker.transcribe.call_args_list == [call(clip, RATE, "fr")] * 2
+    assert local_speech._run(COREML, PCM, RATE) == "native"
+    fallback.model.assert_not_called()
+    local_speech._unload()
+    worker.close.assert_called_once()
+    fallback.worker.close.assert_called_once()
+
+
+def test_dropped_onnx_fallback_is_replaced_without_restarting_coreml(isolated, fallback):
+    fallback.worker.transcribe.side_effect = coreml_worker.WorkerError()
+    assert local_speech._run(COREML, PCM, RATE) == "isolated"
+    isolated[0].transcribe.side_effect = EOFError()
+    with pytest.raises(LocalSpeechError, match="repeat"):
+        local_speech._run(COREML, PCM, RATE)
+    isolated[0].close.assert_called_once()
+    assert local_speech._run(COREML, PCM * 2, RATE) == "isolated"
+    isolated[1].transcribe.assert_called_once_with(PCM * 2, RATE, "")
+    fallback.start.assert_called_once()
+    fallback.model.assert_not_called()
+
+
+def test_switching_fallback_releases_previous_worker_but_keeps_native(isolated, fallback, monkeypatch):
+    canary = "canary:180m-flash"
+    monkeypatch.setattr(local_speech, "installed", lambda spec: spec in (DEFAULT, canary))
+    assert local_speech._run(COREML, PCM, 16_000) == "isolated"
+    assert local_speech._run(canary, PCM, RATE, "fr", fallback_for=COREML) == "isolated"
+    first, second = isolated
+    first.close.assert_called_once()
+    assert second.spec == canary
+    second.transcribe.assert_called_once_with(PCM, RATE, "fr")
+    assert local_speech._run(COREML, PCM, RATE) == "native"
+    fallback.start.assert_called_once()
+    local_speech._unload()
+    second.close.assert_called_once()
