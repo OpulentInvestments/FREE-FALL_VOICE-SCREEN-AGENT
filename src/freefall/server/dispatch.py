@@ -1305,6 +1305,12 @@ class SessionBrain(Brain):
         name = self.executor.s.state.get("frontmost_app")
         return name if isinstance(name, str) else None
 
+    def front_off_display(self):
+        """client.state front_off_display: only without a target app (frames
+        then follow the target's own windows), and only while reported."""
+        s = self.executor.s
+        return s.state.get("front_off_display") is True and not s.target_app
+
     def state_hints(self) -> list[str]:
         """Read each turn: the client's latest report (client.state) as one
         untrusted line, without ax_focus (app text, for the gate only) and
