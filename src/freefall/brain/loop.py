@@ -35,7 +35,7 @@ from ..capture.ring import shows_after
 from ..act.mapping import Mapping
 from ..clock import ActionTiming, SessionClock, timing_header
 from .. import draw
-from ..elements import PROMPT_VALUE_CHARS, SECRET_FIELD_NAME, SECURE_ROLES, ElementTable
+from ..elements import ACTIONABLE, PROMPT_VALUE_CHARS, SECRET_FIELD_NAME, SECURE_ROLES, ElementTable
 from ..commands import (
     ELEMENT_VERBS,
     GUIDE_VERBS,
@@ -112,11 +112,13 @@ from ..safety.gate import (
     charge_signal,
     clickable,
     edits_in_place,
-    line_act_kinds,
+    empties_bin_target,
     focused_button,
     has_line_break,
     leaves_field_at,
+    line_act_kinds,
     pastes,
+    plain_line,
     presses_focus,
     presses_return,
     prompt_label,
@@ -600,6 +602,27 @@ TEXT_ROLES = {
     "combobox",
     "password",
 }
+# macOS non-secure text roles whose field a bare `type` after a click or
+# element focus is promoted to `type #N`: other roles keep the bare line
+# (secure fields, comboboxes, and the Rust clients' roles, which have no
+# key-event fallback for `type #N`).
+MAC_TYPE_ROLES = frozenset({"AXTextField", "AXTextArea", "AXSearchField"})
+CONTAINING_ACTIONABLE = frozenset({"AXCell", "AXRow", "cell", "row"})
+PROMOTE_BLOCKING_ROLES = (ACTIONABLE - CONTAINING_ACTIONABLE) | {"AXMenuBarItem"}
+# Client refusal codes returned by `el_type` strictly before posting any text.
+# `stale_target` is ambiguous: the Mac client can write an AX value, fail to
+# verify it, and then refuse with `stale_target`, so ambiguous failures keep
+# gate typed state intact.
+PROMOTED_NO_INPUT_CODES = frozenset(
+    {
+        "element_disabled",
+        "off_target_element",
+        "off_target_window",
+        "read_only_field",
+        SECURE_FIELD,
+        AX_FOCUS_FAILED,
+    }
+)
 # A client refused a line with `secure_field`: the focus is a password field,
 # or the client could not read it (it fails closed).
 SECURE_FOCUS_REASON = "always asks: credentials: the focused field is a password field, or could not be read"
@@ -3006,6 +3029,9 @@ class Brain:
         # the press and click edge rules share one windows-only query per frame.
         self._edge_windows: tuple[int, list[list[int]] | None] | None = None
         self._focus_at: dict[int, list[dict]] = {}  # what had focus when each streamed line was planned
+        # A promoted `type #N` line's original bare `type` (Planner-only, turn-local).
+        self._promoted_from: dict[int, Command] = {}
+        self._promoted_aborted = False
         self._spoke = False  # a say or answer line ran in this run
         self._answer_said = False  # an answer line, or a say that is not a plan (PLAN_SAY), ran
         self._admit_sent_back = False  # a done whose summary admits failure went back to the planner once
@@ -3013,6 +3039,7 @@ class Brain:
         self._done_sent_back = False  # a written done went back to the planner once (done_proof.written_done_check)
         self._compose_told: set[str] = set()  # compose openers refused once (_compose_again)
         self._held_confirm = False  # this turn holds a line the gate will ask about (_note_held_confirm)
+        self._deferred_pending = False  # this turn queued unassessed lines behind the dispatcher
         self._sent_claim_told = False  # a not-sent claim went back once (done_proof.sent_evidence)
         self._sent_back_why: str | None = None  # the reason it went back with
         self._play_state_at_send_back = False  # done_proof.play_state held on the table it went back on
@@ -3386,7 +3413,7 @@ class Brain:
             return None
         if (why := self._compose_still_open(task)) is not None:
             return why
-        if not self._held_confirm:
+        if not (self._held_confirm or self._deferred_pending):
             return self._send_not_run(task)
         rec = table_proof.record_for(self)
         for r in rec.lines:
@@ -4402,6 +4429,286 @@ class Brain:
         pick = min(hits, key=lambda h: (h[0], h[1]))[2] if hits else None
         return [hit] if pick is None or pick is hit else [hit, pick]
 
+    def _table_changed(self, table: ElementTable | None) -> bool:
+        """True when `table` is no longer the active, readable, newest table
+        (including resized replacement tables or a resized newer frame)."""
+        if table is None or self.table is not table or self._table_blind() or self._newer_table() is not None:
+            return True
+        latest = getattr(self.elements, "latest", None) if self.elements is not None else None
+        if latest is not None and latest is not table and latest.table != table.table:
+            return True
+        newest = self.ring.newest() if getattr(self, "ring", None) is not None else None
+        return newest is not None and not table.fits(newest.width, newest.height)
+
+    def _point_is_unambiguous(self, table: ElementTable, n: int, el: dict, x: int, y: int) -> bool:
+        """True when `el` is the sole unambiguous element at `(x, y)` (neither
+        smaller/equal controls, overlapping text fields, offscreen elements,
+        partial/other-layer row overlaps, nor actionable controls overlap it)."""
+        if not (el["x"] <= x < el["x"] + el["w"] and el["y"] <= y < el["y"] + el["h"]):
+            return False
+        if self._gate_hits(x, y) != [el]:
+            return False
+        area = el["w"] * el["h"]
+        ex1, ey1 = el["x"] + el["w"], el["y"] + el["h"]
+
+        def _ambiguous(other: dict) -> bool:
+            if other.get("covered"):
+                return False
+            if not (other["x"] <= x < other["x"] + other["w"] and other["y"] <= y < other["y"] + other["h"]):
+                return False
+            role = other.get("role")
+            if secure_field(other):
+                return True
+            if other["w"] * other["h"] <= area:
+                return True
+            if role in TEXT_ROLES or role in PROMOTE_BLOCKING_ROLES:
+                return True
+            if role in CONTAINING_ACTIONABLE:
+                contains = (
+                    other["x"] <= el["x"]
+                    and other["y"] <= el["y"]
+                    and other["x"] + other["w"] >= ex1
+                    and other["y"] + other["h"] >= ey1
+                )
+                return not (contains and other.get("layer") == el.get("layer"))
+            return False
+
+        for m, other in table.elements.items():
+            if m != n and _ambiguous(other):
+                return False
+        for off in table.offscreen:
+            if _ambiguous(off):
+                return False
+        return True
+
+    def _promoted_stale(self, cmd: Command) -> bool:
+        """True when a promoted `type #N` no longer stands safely (left
+        Background mode, table changed/resized/blind, element missing, focus
+        switched, unconfirmed password focus reported, or keys/mouse held)."""
+        if not cmd.args.get("promoted"):
+            return False
+        if not self.cfg.background:
+            return True
+        table = self.table
+        if self._table_changed(table) or table is None or table.table != cmd.args.get("table"):
+            return True
+        if table.get(cmd.args.get("el")) is not cmd.args.get("element"):
+            return True
+        if self._focus_unknown_after_switch() or self._focus_report_pending():
+            return True
+        if self._planned_held or self.gate.held_keys() or self.gate.mouse_held():
+            return True
+        if not cmd.args.get("secure_confirmed"):
+            if self._secure_focus or self._reported_secure_focus() is not None:
+                return True
+            if (cf := self.client_focus()) is not None and secure_field(cf):
+                return True
+        return False
+
+    def _overlap_margin(self, table: ElementTable) -> tuple[int, int]:
+        """Screenshot pixels around an element's centre to validate for the
+        fallback click: `ElementCheck.tolerance` allows 1pt of frame shift on
+        each side (moving the live centre up to 1.5pt), plus pixel rounding.
+        Scaled from the frame's display geometry so Retina or zoomed captures
+        map that drift to the right number of screenshot pixels."""
+        px_per_pt_x = px_per_pt_y = 1.0
+        ring = getattr(self, "ring", None)
+        frame = ring.newest() if ring is not None else None
+        if frame is not None and (frame.width, frame.height) == (table.width, table.height):
+            w_pt = h_pt = None
+            d = frame.display
+            if d is not None and d.width_pt > 0 and d.height_pt > 0:
+                w_pt, h_pt = d.width_pt, d.height_pt
+            else:
+                region = frame.meta.get("region")
+                if (
+                    isinstance(region, list)
+                    and len(region) == 4
+                    and all(
+                        isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+                        for v in region[2:]
+                    )
+                ):
+                    w_pt, h_pt = float(region[2]), float(region[3])
+                else:
+                    session = getattr(getattr(self, "executor", None), "s", None)
+                    displays = getattr(session, "displays", None)
+                    info = displays.get(frame.meta.get("display")) if isinstance(displays, dict) else None
+                    if isinstance(info, dict):
+                        tw, th = info.get("width_pt"), info.get("height_pt")
+                        if all(
+                            isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0
+                            for v in (tw, th)
+                        ):
+                            w_pt, h_pt = float(tw), float(th)
+            if w_pt and h_pt:
+                px_per_pt_x, px_per_pt_y = table.width / w_pt, table.height / h_pt
+        return (
+            max(2, math.ceil(1.5 * px_per_pt_x) + 1),
+            max(2, math.ceil(1.5 * px_per_pt_y) + 1),
+        )
+
+    # Bare `type` -> `type #N` promotion applies only when ALL hold: macOS,
+    # Background mode (`cfg.background`; false in Drive), not Guide; a plain
+    # one-line bare `type` immediately after a succeeded single left click or
+    # `press #N`/`focus #N`; an unambiguous enabled, unclipped, non-password
+    # AXTextField/AXTextArea/AXSearchField in the fresh (unchanged, readable,
+    # non-truncated) table, with no blocking/overlapping control at the click
+    # or field centre and no held keys/mouse, unknown/pending focus report,
+    # or stale target.
+    def _type_target_for(self, cmd: Command) -> tuple[ElementTable, int, dict] | None:
+        """The macOS text field a successful click, press or focus just
+        targeted, if an immediately following bare `type` may be promoted to
+        `type #N` into it. None when the line cannot name one safely."""
+        if self.cfg.guide or not self.cfg.background or resolve_platform(self.cfg.platform) != "macos":
+            return None
+        table = self.table
+        if self._table_changed(table):
+            return None
+        assert table is not None
+        if table.truncated:
+            # A capped table may omit a control sitting over the field's centre;
+            # the client's fallback click there could activate it unassessed.
+            return None
+        if self._focus_unknown_after_switch() or self._secure_focus or self._reported_secure_focus() is not None:
+            return None
+        if (cf := self.client_focus()) is not None and secure_field(cf):
+            return None
+        if self._planned_held or self.gate.held_keys() or self.gate.mouse_held():
+            return None
+        v, a = cmd.verb, cmd.args
+        if v == "click":
+            if "x" not in a or a.get("button", "left") != "left" or a.get("count", 1) != 1:
+                return None
+            x, y = a["x"], a["y"]
+            hits = [
+                (el["w"] * el["h"], n, el)
+                for n, el in table.elements.items()
+                if not el.get("covered") and el["x"] <= x < el["x"] + el["w"] and el["y"] <= y < el["y"] + el["h"]
+            ]
+            if not hits:
+                return None
+            _, n, el = min(hits, key=lambda h: (h[0], h[1]))
+            # Validate the 3x3 pixel neighborhood around the click so display-to-shot
+            # rounding cannot resolve a boundary click to an adjacent field.
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    if not self._point_is_unambiguous(table, n, el, x + dx, y + dy):
+                        return None
+        elif v in ("el_press", "el_focus"):
+            n, el = a.get("el"), a.get("element")
+            if a.get("table") != table.table or not isinstance(n, int) or table.get(n) is not el:
+                return None
+        else:
+            return None
+        if not isinstance(el, dict):
+            return None
+        if el.get("role") not in MAC_TYPE_ROLES or secure_field(el):
+            return None
+        if el.get("covered") or el.get("enabled") is False:
+            return None
+        if el.get("w", 0) <= 0 or el.get("h", 0) <= 0:
+            return None
+        # The Mac client clips element rects to the display edge; exclude
+        # potentially clipped fields whose unclipped AX centre can differ.
+        if el["x"] < 0 or el["y"] < 0 or el["x"] + el["w"] >= table.width - 2 or el["y"] + el["h"] >= table.height - 2:
+            return None
+        # macOS `type #N` may fall back to clicking the element's centre if AX
+        # focus fails, and `ElementCheck.tolerance` permits 1pt of frame shift:
+        # validate a neighborhood around the centre so neither rounding nor
+        # permitted frame drift can land on an adjacent control.
+        cx, cy = el["x"] + el["w"] // 2, el["y"] + el["h"] // 2
+        mx, my = self._overlap_margin(table)
+        for dx in range(-mx, mx + 1):
+            for dy in range(-my, my + 1):
+                if not self._point_is_unambiguous(table, n, el, cx + dx, cy + dy):
+                    return None
+        return table, n, el
+
+    def _promoted_posted_nothing(self, cmd: Command, error: str | None) -> bool:
+        """True when a promoted `type #N` error proves no text was posted."""
+        if not cmd.args.get("promoted") or not error:
+            return False
+        if self._promoted_aborted:
+            return True
+        code = error.split(":", 1)[0].strip()
+        if code == "stale_target":
+            # A client `stale_target` reply can arrive after AX value write
+            # failed verification, so never clear typed gate state (even if a
+            # frame hold arrived after dispatch).
+            return False
+        return code in PROMOTED_NO_INPUT_CODES or self._posted_nothing(cmd, error)
+
+    def _promote_type(self, cmd: Command, target: tuple[ElementTable, int, dict]) -> Command | None:
+        """The bare `type` as `type #N`, when its adjacent click, press or
+        focus target still stands and the text is one plain line; else None."""
+        if cmd.verb != "type" or not plain_line(cmd.args["text"]):
+            return None
+        if self.cfg.guide or not self.cfg.background or resolve_platform(self.cfg.platform) != "macos":
+            return None
+        table, n, el = target
+        if self._table_changed(table) or table.get(n) is not el:
+            return None
+        if (
+            self._focus_unknown_after_switch()
+            or self._focus_report_pending()
+            or self._secure_focus
+            or self._reported_secure_focus() is not None
+        ):
+            return None
+        if (cf := self.client_focus()) is not None and secure_field(cf):
+            return None
+        if self._planned_held or self.gate.held_keys() or self.gate.mouse_held():
+            return None
+        text = cmd.args["text"]
+        return Command(
+            "el_type",
+            {"el": n, "element": el, "table": table.table, "text": text, "promoted": True},
+            f"type #{n} {quote(text)}",
+            cmd.index,
+            source=cmd.as_written,
+        )
+
+    @staticmethod
+    def _strictest(a: Verdict, b: Verdict | None) -> Verdict:
+        if b is None:
+            return a
+        rank = {"allow": 0, "confirm": 1, "deny": 2}
+        if (rank.get(b.action, 2), b.force) > (rank.get(a.action, 2), a.force):
+            if b.risk is None and a.risk is not None:
+                return replace(b, risk=a.risk, decision_ms=a.decision_ms, backend=a.backend)
+            return b
+        return a
+
+    def _escalate_promoted(self, cmd: Command, context: str, plan: dict, base: Verdict) -> Verdict:
+        """The bare `type` verdict `base`, escalated by the element checks of
+        the promoted `type #N` line it becomes: stricter only, never fast."""
+        gate = self.gate
+        held = plan.get("held", ())
+        targets = plan.get("targets", ())
+        app = plan.get("app")
+        screen = plan.get("screen", ())
+        out = replace(base, fast=False)
+        out = self._strictest(out, gate.rule_check(cmd, held))
+        out = self._strictest(out, gate.system_check(cmd, held, "", targets, app=app, screen=screen))
+        out = self._strictest(out, gate.permission_check(cmd, "", targets, app, screen))
+        if why := gate.always_ask(cmd, "", targets, context, screen):
+            out = self._strictest(
+                out,
+                Verdict("confirm", f"always asks: {why}", base.risk, base.decision_ms, base.backend, force=True),
+            )
+        if base.action == "allow":
+            floor = gate.floor(cmd, "", targets) or empties_bin_target(
+                gate._elements(cmd, targets), "", screen, app, context
+            )
+            if floor:
+                out = self._strictest(out, Verdict("confirm", floor, base.risk, base.decision_ms, base.backend))
+        return out
+
+    async def _assess_promoted(self, cmd: Command, orig: Command, frame: Frame, context: str, plan: dict) -> Verdict:
+        base = await self.gate.assess(orig, frame, context, allow_fast=False, **plan)
+        return self._escalate_promoted(cmd, context, plan, base)
+
     def _note_element(self, cmd: Command, status: str) -> None:
         """Add a line to `confirmed` as written, with its status. An element
         line also gets a planner copy that names its element
@@ -4666,6 +4973,20 @@ class Brain:
             return
         if v in ("press", "hold") or moves_focus(cmd):
             self._clicked_full_field = False
+
+    def _reported_secure_focus(self) -> dict | None:
+        """A post-move `ax_focus` report naming a password field (SessionBrain)."""
+        return None
+
+    def _focus_report_pending(self) -> bool:
+        """True when the client reports `ax_focus` and has not yet sent a
+        post-move report for the last command (SessionBrain)."""
+        return False
+
+    async def _await_promotion_focus(self) -> None:
+        """Wait briefly for a post-move `ax_focus` report before promoting a
+        bare `type` (SessionBrain)."""
+        return None
 
     def _note_focus_moved(self) -> None:
         """A line that may have moved keyboard focus just ran: older focus
@@ -5225,6 +5546,12 @@ class Brain:
                 # Marked as the fresh report: the gate lets typed line breaks
                 # into a document's text area only on that (_inserts_lines).
                 out = [t for t in out if t != f] + [{**f, REPORTED_FOCUS: True}]
+        if (
+            (v == "type" or (v == "press" and pastes(set(a["keys"]))))
+            and (sf := self._reported_secure_focus()) is not None
+            and sf not in out
+        ):
+            out.append(sf)
         targets = [e for e in out if e]
         blind = ""
         if self.reads_tables():
@@ -5766,13 +6093,19 @@ class Brain:
     async def _start_retry(self, cmd: Command, frame: Frame) -> None:
         """Prepare a fresh wire attempt before retrying a refused command."""
 
-    def _restore_gate(self, held: set[str], typed_state: tuple[str, bool]) -> None:
+    def _restore_gate(self, held: set[str], typed_state: tuple) -> None:
         """Undo finalize's held-key and typed-line tracking for a line that never ran."""
         if held != self.gate.held:
             self.gate.held.clear()
             self.gate.held.update(held)
         if hasattr(self.gate, "typed_line"):
-            self.gate.typed_line, self.gate.typed_overflow = typed_state
+            self.gate.typed_line, self.gate.typed_overflow = typed_state[:2]
+        if len(typed_state) > 2 and hasattr(self.gate, "typed_in_task"):
+            self.gate.typed_in_task = typed_state[2]
+        if len(typed_state) > 3 and hasattr(self.gate, "typed_unknown"):
+            self.gate.typed_unknown = typed_state[3]
+        if len(typed_state) > 4 and hasattr(self.gate, "_floor_unsent"):
+            self.gate._floor_unsent = typed_state[4]
         if hasattr(self.gate, "forget_address_bar"):
             self.gate.forget_address_bar()  # an address-bar shortcut that never ran
 
@@ -5781,7 +6114,7 @@ class Brain:
         cmd: Command,
         timing: ActionTiming,
         held: set[str] | None = None,
-        typed_state: tuple[str, bool] | None = None,
+        typed_state: tuple | None = None,
     ) -> None:
         """The run stopped while this line waited for the gate (the decider,
         or the user's answer): it is not sent. Not a failure or a denial, so
@@ -5794,7 +6127,13 @@ class Brain:
             self.gate.held.clear()
             self.gate.held.update(held)
         if typed_state is not None and hasattr(self.gate, "typed_line"):
-            self.gate.typed_line, self.gate.typed_overflow = typed_state
+            self.gate.typed_line, self.gate.typed_overflow = typed_state[:2]
+        if typed_state is not None and len(typed_state) > 2 and hasattr(self.gate, "typed_in_task"):
+            self.gate.typed_in_task = typed_state[2]
+        if typed_state is not None and len(typed_state) > 3 and hasattr(self.gate, "typed_unknown"):
+            self.gate.typed_unknown = typed_state[3]
+        if typed_state is not None and len(typed_state) > 4 and hasattr(self.gate, "_floor_unsent"):
+            self.gate._floor_unsent = typed_state[4]
         if hasattr(self.gate, "forget_address_bar"):
             self.gate.forget_address_bar()  # an address-bar shortcut that never ran
         if cmd.verb in MUTATING and self._turn_actions and self._turn_actions[-1] == cmd.as_written:
@@ -7287,15 +7626,17 @@ class Brain:
         self._showed = True
         if cmd.verb == "inspect":
             self._inspected = True
+        orig = self._promoted_from.pop(id(cmd), None)
         # Focus as planned when this line streamed in, not after the lines
         # planned since (a later click may already have moved it).
         focused = self._focus_at.pop(id(cmd), None)
         if focused is None:
             focused = self._focused()
         cmd = self._snap(cmd)
-        await self._settle_blind_send(cmd)
-        sends = self._send_key(cmd, focused) if self._sends(cmd, focused) else None
-        blind_from = await self._blind_send_from(cmd) if sends is not None else None
+        send_cmd = orig if orig is not None else cmd
+        await self._settle_blind_send(send_cmd)
+        sends = self._send_key(send_cmd, focused) if self._sends(send_cmd, focused) else None
+        blind_from = await self._blind_send_from(send_cmd) if sends is not None else None
         if cmd.verb == "point":
             if assessment is not None:
                 assessment.cancel()  # each line the pointer returns is gated on its own
@@ -7366,16 +7707,32 @@ class Brain:
             return
         if assessment is None:
             context = f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}"
-            if not self._client_stale and self.needs_focus(cmd) and self.focus_due():
-                await self.await_focus()  # a focus report for the last line that ran is on its way
-            plan = self._plan(cmd)
-            self._focus_at.pop(id(cmd), None)  # read above, before this line was planned
-            self._assess_context[id(cmd)] = context
-            assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context, **plan))
+            if orig is not None:
+                # A promoted `type #N`: gate the bare `type` it came from
+                # (same single decider call, task context and no fast path),
+                # then escalate with the element checks of `type #N`.
+                plan = self._plan(orig)
+                self._focus_at.pop(id(orig), None)
+                self._assess_context[id(cmd)] = context
+                assessment = asyncio.ensure_future(self._assess_promoted(cmd, orig, frame, context, plan))
+            else:
+                if not self._client_stale and self.needs_focus(cmd) and self.focus_due():
+                    await self.await_focus()  # a focus report for the last line that ran is on its way
+                plan = self._plan(cmd)
+                self._focus_at.pop(id(cmd), None)  # read above, before this line was planned
+                self._assess_context[id(cmd)] = context
+                assessment = asyncio.ensure_future(self.gate.assess(cmd, frame, context, **plan))
         mouse = cmd.verb in ("hold", "release") and cmd.args.get("key") == "mouse"
         hold_at = self._hold_points.pop(id(cmd), None) if mouse and cmd.verb == "hold" else None
         held = set(self.gate.held)  # restored if a stop skips this line after finalize
-        typed_state = (getattr(self.gate, "typed_line", ""), getattr(self.gate, "typed_overflow", False))
+        typed_state = (
+            getattr(self.gate, "typed_line", ""),
+            getattr(self.gate, "typed_overflow", False),
+            getattr(self.gate, "typed_in_task", False),
+            getattr(self.gate, "typed_unknown", False),
+            getattr(self.gate, "_floor_unsent", False),
+        )
+        self._promoted_aborted = False
         if mouse and cmd.verb == "hold" and hold_at is None:
             # With no known point, a refused release could not move back to
             # where the button went down: refuse the hold instead.
@@ -7390,43 +7747,64 @@ class Brain:
         else:
             first = await assessment
             context = self._assess_context.pop(id(cmd), f"Task: {self.task}\nRecent: {'; '.join(self.confirmed[-4:])}")
-            # The hit test acts only on a pixel click, double or drag no row
-            # names; the verified focus only on a line that asked because the
-            # keyboard focus was unknown (keys and typing). Each leaves the
-            # other's lines unchanged.
-            named = await self._named_at_point(cmd, frame, plan, first)
-            # Forced only because the planned app is unknown: the client's
-            # report after the line before names it now.
-            named, plan = await self._with_reported_app(cmd, named, frame, context, plan)
-            verdict = await self.gate.with_verified_focus(
-                cmd, named, self._verified_focus, frame, context, **(plan or {})
-            )
-            # Still unknown: the client reads the focus now that the lines
-            # before this one ran (clients with ax.focus).
-            verdict = await self._with_read_focus(cmd, verdict, frame, context, plan)
-            # Judged on planned focus alone after a focus-moving line: read it.
-            verdict = await self._with_fresh_read(cmd, verdict, frame, context, plan)
-            if self._stopping() and verdict.action != "deny":
-                # Stopped or interrupted while the gate judged this line (case
-                # real-313: the click before it opened a panel, a replan
-                # interrupted the turn, and the focus read was dropped). It is
-                # never sent, so it is not put to the user either: a declined
-                # ask would stop the run the replan goes on with. A deny keeps
-                # its own path.
-                timing.extra["verdict"] = verdict.action  # not a denial: nothing reads it as refused
-                self._skip_stopped(cmd, timing, held, typed_state)
-                return
-            verdict = await self._finalize(
-                cmd,
-                self._joined_act_verdict(
+            if orig is not None:
+                # A promoted `type #N`: the bare `type` was assessed above and
+                # escalated with the element checks of `type #N`; its target
+                # element names the field, so the point and focus passes below
+                # do not apply.
+                if self._stopping() and first.action != "deny":
+                    timing.extra["verdict"] = first.action  # not a denial: nothing reads it as refused
+                    self._skip_stopped(cmd, timing, held, typed_state)
+                    return
+                verdict = await self._finalize(
                     cmd,
-                    self._blind_commit_verdict(
-                        cmd, self._resend_verdict(cmd, self._secure_focus_asks(cmd, verdict), sends)
+                    self._joined_act_verdict(
+                        cmd,
+                        self._blind_commit_verdict(
+                            cmd, self._resend_verdict(cmd, self._secure_focus_asks(orig, first), sends)
+                        ),
+                        sends,
+                        plan,
                     ),
-                    sends,
-                    plan,
-                ),
-            )
+                )
+            else:
+                # The hit test acts only on a pixel click, double or drag no row
+                # names; the verified focus only on a line that asked because the
+                # keyboard focus was unknown (keys and typing). Each leaves the
+                # other's lines unchanged.
+                named = await self._named_at_point(cmd, frame, plan, first)
+                # Forced only because the planned app is unknown: the client's
+                # report after the line before names it now.
+                named, plan = await self._with_reported_app(cmd, named, frame, context, plan)
+                verdict = await self.gate.with_verified_focus(
+                    cmd, named, self._verified_focus, frame, context, **(plan or {})
+                )
+                # Still unknown: the client reads the focus now that the lines
+                # before this one ran (clients with ax.focus).
+                verdict = await self._with_read_focus(cmd, verdict, frame, context, plan)
+                # Judged on planned focus alone after a focus-moving line: read it.
+                verdict = await self._with_fresh_read(cmd, verdict, frame, context, plan)
+                if self._stopping() and verdict.action != "deny":
+                    # Stopped or interrupted while the gate judged this line (case
+                    # real-313: the click before it opened a panel, a replan
+                    # interrupted the turn, and the focus read was dropped). It is
+                    # never sent, so it is not put to the user either: a declined
+                    # ask would stop the run the replan goes on with. A deny keeps
+                    # its own path.
+                    timing.extra["verdict"] = verdict.action  # not a denial: nothing reads it as refused
+                    self._skip_stopped(cmd, timing, held, typed_state)
+                    return
+                verdict = await self._finalize(
+                    cmd,
+                    self._joined_act_verdict(
+                        cmd,
+                        self._blind_commit_verdict(
+                            cmd, self._resend_verdict(cmd, self._secure_focus_asks(cmd, verdict), sends)
+                        ),
+                        sends,
+                        plan,
+                    ),
+                )
         if verdict.action != "deny" and not await self._ask_start_launch(cmd, verdict, frame):
             # Public #3519: the one ask for the whole Start-menu launch got a
             # no (or no answer): nothing is pressed, as for any denied line.
@@ -7524,6 +7902,10 @@ class Brain:
         if refocus_error:
             self._restore_gate(held, typed_state)
             res = ExecResult(cmd, error=refocus_error)
+        elif orig is not None and self._promoted_stale(cmd):
+            self._restore_gate(held, typed_state)
+            self._promoted_aborted = True
+            res = ExecResult(cmd, error="stale_target")
         elif cmd.verb == "wait":
             res = await self._wait_line(cmd, frame, verdict)
         else:
@@ -7540,9 +7922,31 @@ class Brain:
             else:
                 # The screen as it was before the line went out (RowRedraw).
                 self._frame_before_send = self.ring.newest()
+                # Promoted typing only earns wire-level `confirmed` via an explicit
+                # secure-field retry so ordinary risk approval never bypasses the Mac
+                # client's live `mayBeSecure` check.
                 res = await self.executor.execute(
-                    _flagged(cmd, verdict, self._expect_focus.get(id(cmd)), task=self.task), frame
+                    cmd
+                    if orig is not None
+                    else _flagged(cmd, verdict, self._expect_focus.get(id(cmd)), task=self.task),
+                    frame,
                 )
+                not_sent = (
+                    bool(cmd.args.get("promoted"))
+                    and res.error is not None
+                    and (
+                        self._promoted_aborted
+                        or (
+                            hasattr(self.executor, "s")
+                            and getattr(self.executor.s, "sent_cmd_id", None)
+                            != getattr(self.executor.s, "cmd_id", None)
+                        )
+                    )
+                )
+                if not_sent:
+                    self._promoted_aborted = True
+                if not_sent or self._promoted_posted_nothing(cmd, res.error):
+                    self._restore_gate(held, typed_state)
             if start_key and res.error is None and not kept_open:
                 self._start_key = (asyncio.get_running_loop().time(), changes0 or 0)
         if res.error == STOPPED_BEFORE_SEND:
@@ -7600,7 +8004,7 @@ class Brain:
                 if res.error == STOPPED_BEFORE_SEND:
                     self._skip_stopped(cmd, timing, held, typed_state)
                     return
-        if res.error and res.error.startswith(SECURE_FIELD) and not verdict.confirmed:
+        if res.error and res.error.startswith(SECURE_FIELD) and (orig is not None or not verdict.confirmed):
             # The client found a password field the brain could not name (it
             # refuses to type there without a yes, and posted nothing). Ask
             # the user, whatever the confirmations setting, then send the
@@ -7614,25 +8018,54 @@ class Brain:
             verdict = await self._finalize(cmd, Verdict("confirm", SECURE_FOCUS_REASON, force=True))
             timing.extra["verdict"] = verdict.action
             if verdict.action == "deny":
+                if orig is not None:
+                    self._promoted_aborted = True
                 res = ExecResult(cmd, error=f"denied: {verdict.reason}")
             elif self._stopping():
                 self._skip_stopped(cmd, timing, held, typed_state)
                 return
             elif refocus_error := await self._refocus(cmd):  # the question took time
                 self._restore_gate(held, typed_state)
+                if orig is not None:
+                    self._promoted_aborted = True
                 res = ExecResult(cmd, error=refocus_error)
             elif self._stopping():
                 self._skip_stopped(cmd, timing, held, typed_state)
                 return
             elif refocus_error := await self._still_in_front(cmd):
                 self._restore_gate(held, typed_state)
+                if orig is not None:
+                    self._promoted_aborted = True
                 res = ExecResult(cmd, error=refocus_error)
             else:
-                # The screen as it was before the line went out (RowRedraw).
-                self._frame_before_send = self.ring.newest()
-                res = await self.executor.execute(
-                    _flagged(cmd, verdict, self._expect_focus.get(id(cmd)), task=self.task), frame
-                )
+                self._promoted_aborted = False
+                flagged = _flagged(cmd, verdict, self._expect_focus.get(id(cmd)), task=self.task)
+                if orig is not None:
+                    flagged = replace(flagged, args={**flagged.args, "secure_confirmed": True})
+                if orig is not None and self._promoted_stale(flagged):
+                    self._restore_gate(held, typed_state)
+                    self._promoted_aborted = True
+                    res = ExecResult(cmd, error="stale_target")
+                else:
+                    # The screen as it was before the line went out (RowRedraw).
+                    self._frame_before_send = self.ring.newest()
+                    res = await self.executor.execute(flagged, frame)
+                    not_sent = (
+                        bool(cmd.args.get("promoted"))
+                        and res.error is not None
+                        and (
+                            self._promoted_aborted
+                            or (
+                                hasattr(self.executor, "s")
+                                and getattr(self.executor.s, "sent_cmd_id", None)
+                                != getattr(self.executor.s, "cmd_id", None)
+                            )
+                        )
+                    )
+                    if not_sent:
+                        self._promoted_aborted = True
+                    if not_sent or self._promoted_posted_nothing(cmd, res.error):
+                        self._restore_gate(held, typed_state)
                 if res.error == STOPPED_BEFORE_SEND:
                     self._skip_stopped(cmd, timing, held, typed_state)
                     return
@@ -7659,7 +8092,7 @@ class Brain:
         self._focus_mover_feedback(cmd, res)
         self._click_then_type_feedback(cmd, res)
         self._note_line_result(cmd, res)
-        if moves_focus(cmd):
+        if moves_focus(cmd) and not self._promoted_aborted:
             if not self._focus_stayed(cmd, res):
                 self._note_focus_moved()
                 if not self._view_moved:
@@ -8287,6 +8720,7 @@ class Brain:
             self.extra_images = retry[1]
         self.draw_budget.new_turn()
         self._table_for = frame.seq
+        self._promoted_from.clear()
         # A new turn: lines that move focus have run, and client_focus() reads
         # their time against the client's reports instead.
         self._client_stale = False
@@ -8420,18 +8854,33 @@ class Brain:
 
         async def dispatcher() -> None:
             nonlocal unfinished
+            pending_type_target: tuple[ElementTable, int, dict] | None = None
             while True:
                 item = await queue.get()
                 if item is None:
                     return
                 cmd, timing, assessment, plan = item
+                cand, pending_type_target = pending_type_target, None
                 try:
                     if self._hold is not None:
                         await self._hold.wait()  # an overlapped step_done may still end the task
-                    if cmd.verb == NAMED_VERB:
-                        await self._dispatch_named(cmd, timing, frame)
-                    else:
-                        await self._dispatch(cmd, timing, frame, assessment, plan)
+                    if assessment is None and cand is not None:
+                        if cmd.verb == "type" and plain_line(cmd.args["text"]):
+                            await self._await_promotion_focus()
+                            if self.client_focus() is not None:
+                                self._client_stale = False
+                        promoted = self._promote_type(cmd, cand)
+                        if promoted is not None:
+                            self._promoted_from[id(promoted)] = cmd
+                            cmd = promoted
+                            timing.command = promoted.raw
+                    try:
+                        if cmd.verb == NAMED_VERB:
+                            await self._dispatch_named(cmd, timing, frame)
+                        else:
+                            await self._dispatch(cmd, timing, frame, assessment, plan)
+                    finally:
+                        self._promoted_from.pop(id(cmd), None)
                 finally:
                     unfinished -= 1
                 if self.killswitch.stopped or timing.extra.get("skipped"):
@@ -8442,6 +8891,15 @@ class Brain:
                     w = asyncio.create_task(self._watch_app_response(timing))
                     watchers.append(w)
                     self._watchers.append(w)
+                ok = (
+                    not self.killswitch.stopped
+                    and not self.interrupted.is_set()
+                    and not timing.extra.get("skipped")
+                    and not timing.extra.get("repeat_skipped")
+                    and timing.extra.get("verdict") in ("allow", "confirm")
+                    and not timing.extra.get("error")
+                )
+                pending_type_target = self._type_target_for(cmd) if ok else None
 
         def lines_after() -> list[Command] | None:
             # The lines queued behind the one dispatching, once the reply has
@@ -8474,6 +8932,8 @@ class Brain:
 
         done_queued = False
         deferred = False  # a line waits for a due focus report: it and the rest plan in the dispatcher
+        self._deferred_pending = False
+        last_streamed: Command | None = None
         cut = ""
         # A rejected line stops the rest of its reply: the lines after it were
         # written on the assumption that it ran (`type #7 "..."` refused, then
@@ -8483,7 +8943,7 @@ class Brain:
         skipped: list[str] = []
 
         def handle(parsed: list, now: float, ls: float | None) -> None:
-            nonlocal n_cmds, done_queued, rejected, unfinished, deferred
+            nonlocal n_cmds, done_queued, rejected, unfinished, deferred, last_streamed
             pt = getattr(self.provider, "timing", None)
             headers_t = _mono_to_session(self.clock, getattr(pt, "headers_at", None))
             for p in parsed:
@@ -8524,16 +8984,34 @@ class Brain:
                 if p.verb == NAMED_VERB:
                     # Found when it runs, on the screen as it is then: it and
                     # every line after it plan in the dispatcher, in order.
+                    last_streamed = p
                     deferred = True
+                    self._deferred_pending = True
                     unfinished += 1
                     queue.put_nowait((p, t, None, None))
                     continue
-                if deferred or (not self._client_stale and self.needs_focus(p) and self.focus_due()):
+                # An immediately following bare `type` may be promoted to `type #N`
+                # into the field the previous line targeted: wait for that line to
+                # gate and run before planning it.
+                promote = (
+                    not deferred
+                    and p.verb == "type"
+                    and plain_line(p.args["text"])
+                    and last_streamed is not None
+                    and last_streamed.verb in ("click", "el_press", "el_focus")
+                    and self.cfg.background
+                    and not self.cfg.guide
+                    and resolve_platform(self.cfg.platform) == "macos"
+                    and self.table is not None
+                )
+                last_streamed = p
+                if promote or deferred or (not self._client_stale and self.needs_focus(p) and self.focus_due()):
                     # A focus report for the last line that ran is on its way:
                     # the dispatcher waits for it briefly (await_focus), then
                     # plans and assesses this line, and every line after it in
                     # order. Only when assess runs changes, never what it decides.
                     deferred = True
+                    self._deferred_pending = True
                     unfinished += 1
                     queue.put_nowait((p, t, None, None))
                     if p.verb == "done":
@@ -11352,6 +11830,7 @@ class Brain:
             self._model_failed = False
             self._turn_commands = 0
             self._held_confirm = False  # per turn (_note_held_confirm)
+            self._deferred_pending = False
             # _turn hands these to the model and clears them; a turn planned
             # again after a model blip gets them back.
             feedback_before, images_before = list(self.feedback), list(self.extra_images)
