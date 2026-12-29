@@ -22,9 +22,9 @@ from .platforms import THIS_COMPUTER
 from .redact import describe_error, redact
 
 DEFAULT_PING_MODELS = {
-    "openai": "openai:gpt-6-luna",
+    "openai": "openai:gpt-6.3-astra",
     "anthropic": "anthropic:claude-haiku-5-5",
-    "gemini": "gemini:gemini-3.1-flash-lite",
+    "gemini": "gemini:gemini-3.3-flash-lite",
     "openrouter": "openrouter:google/gemini-3.1-flash-lite",
     "deepseek": "deepseek:deepseek-flash",
 }
