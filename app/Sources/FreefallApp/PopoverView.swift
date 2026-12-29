@@ -28,9 +28,15 @@ private extension Step {
         case .releaseMouse: action = "Mouse button release"
         default: return nil
         }
-        if !ok || status == .failed { return "\(action) failed" }
+        if !ok || status == .failed {
+            return via == "none" ? "\(action) not sent" : "\(action) failed"
+        }
         switch via {
         case "dry-run": return "Dry run. \(action) planned"
+        // Step stores the read-back result in its formatted text. Compare the complete
+        // rendering so the user's words alone cannot introduce a confirmation warning.
+        case "pid-events" where text == Step.words(for: line, ok: true, error: nil, unconfirmed: true):
+            return "\(action) dispatched, not confirmed"
         case "pid-events", "hid-events", "workspace", "clipboard", "ax", "ax-scroll",
              "ax-insert", "ax-value", "ax-focus", "ax-press", "ax-confirm", "ax-select", "ax-select-all":
             return "\(action) dispatched"
