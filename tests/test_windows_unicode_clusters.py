@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from freefall.act.events import OSEvent
@@ -10,6 +12,7 @@ from freefall.act.windows import KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, WindowsBack
 
 class _FakeWindowsBackend(WindowsBackend):
     def __init__(self) -> None:
+        self._user32 = SimpleNamespace()
         self.dispatched: list[list[tuple[int, int]]] = []
 
     def _dispatch(self, inputs) -> None:
