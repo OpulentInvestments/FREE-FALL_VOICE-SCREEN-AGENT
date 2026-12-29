@@ -1,6 +1,8 @@
 //! A whole client session against a scripted brain in memory, with the fake
 //! OS backends. Nothing on this machine is captured or touched.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use freefall_client_core::backend::{AxAction, Input};
@@ -1041,4 +1043,129 @@ fn off_target_window_hints_stay_gated_to_exact_windows_background_post_failures(
     );
     assert_eq!(r[0]["error"], "no_target_app");
     assert!(c.refusal_hints().next().is_none());
+}
+
+/// A desktop with window 7 in front (or none known). `returns`: whether the
+/// app can be put back in front after the answer.
+struct FrontInput {
+    inner: Box<dyn Input>,
+    front: Option<isize>,
+    returns: bool,
+    returned: Rc<RefCell<Vec<isize>>>,
+}
+
+impl Input for FrontInput {
+    fn name(&self) -> &'static str {
+        self.inner.name()
+    }
+    fn post(
+        &mut self,
+        events: &[PlannedEvent],
+        mode: Mode,
+        target: Option<TargetBinding>,
+    ) -> Result<&'static str, String> {
+        self.inner.post(events, mode, target)
+    }
+    fn front_window(&self) -> Option<isize> {
+        self.front
+    }
+    fn return_to(&mut self, window: isize) -> bool {
+        self.returned.borrow_mut().push(window);
+        self.returns
+    }
+}
+
+/// One confirmation in a full-screen drive session under
+/// `ConfirmPolicy::Ask`: what the brain is told, the windows brought back,
+/// and the session itself.
+fn confirm_in_drive(
+    front: Option<isize>,
+    returns: bool,
+    yes: bool,
+    esc_twice: bool,
+) -> (bool, Vec<isize>, Client<MemTransport>) {
+    let (client_end, brain_end) = mem_pair();
+    let (mut backends, _) = fakes::backends(None);
+    let returned = Rc::new(RefCell::new(Vec::new()));
+    backends.input = Box::new(FrontInput {
+        inner: backends.input,
+        front,
+        returns,
+        returned: returned.clone(),
+    });
+    let mut cfg = ClientConfig::new("freefall-test/0.1");
+    cfg.mode = Mode::Drive;
+    cfg.drive_consent = true;
+    cfg.confirm = ConfirmPolicy::Ask;
+    let mut brain = Brain(brain_end);
+    brain.say("session.created", json!({"session": "s_1", "brain": "freefall/0.2"}));
+    let mut c = Client::new(cfg, client_end, backends);
+    c.start(T).unwrap();
+    brain.expect("session.create");
+    // What the user does while the question is open reaches the next poll.
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let queue = events.clone();
+    c.set_user_monitor(Box::new(move || queue.borrow_mut().drain(..).collect()));
+    c.set_confirm_ask(Box::new(move |summary| {
+        assert_eq!(summary, "type two lines");
+        if esc_twice {
+            events.borrow_mut().extend([1.0, 1.1].map(|t| UserEvent {
+                kind: UserEventKind::KeyDown { escape: true },
+                tag: 0,
+                t,
+            }));
+        }
+        yes
+    }));
+    brain.say(
+        "confirm.request",
+        json!({"confirm_id": "k1", "cmd_id": "c1", "summary": "type two lines", "countdown_s": 60}),
+    );
+    c.pump(T).unwrap();
+    let approved = loop {
+        let (kind, data) = brain.next();
+        if kind == "confirm.reply" {
+            break data["approved"].as_bool().unwrap();
+        }
+    };
+    let windows = returned.borrow().clone();
+    (approved, windows, c)
+}
+
+fn says_not_run(c: &Client<MemTransport>) -> bool {
+    c.log.iter().any(|l| l.contains("could not be brought back"))
+}
+
+#[test]
+fn a_yes_runs_once_the_app_is_back_in_front() {
+    let (approved, returned, c) = confirm_in_drive(Some(7), true, true, false);
+    assert!(approved && !says_not_run(&c));
+    assert_eq!(returned, [7]);
+}
+
+#[test]
+fn a_yes_is_not_run_when_the_app_does_not_come_back() {
+    let (approved, _, c) = confirm_in_drive(Some(7), false, true, false);
+    assert!(!approved, "the approved line would go to the terminal");
+    assert!(says_not_run(&c), "{:?}", c.log);
+}
+
+#[test]
+fn a_yes_is_not_run_when_the_front_window_is_unknown() {
+    let (approved, returned, c) = confirm_in_drive(None, true, true, false);
+    assert!(!approved, "nothing says where the approved line would go");
+    assert!(returned.is_empty() && says_not_run(&c), "{:?}", c.log);
+}
+
+#[test]
+fn esc_twice_while_a_confirmation_is_open_wins_over_a_yes() {
+    let (approved, returned, c) = confirm_in_drive(Some(7), true, true, true);
+    assert!(!approved && c.stopped());
+    assert!(returned.is_empty(), "no window moves after a stop");
+}
+
+#[test]
+fn a_no_moves_no_window() {
+    let (approved, returned, c) = confirm_in_drive(Some(7), true, false, false);
+    assert!(!approved && returned.is_empty() && !says_not_run(&c));
 }

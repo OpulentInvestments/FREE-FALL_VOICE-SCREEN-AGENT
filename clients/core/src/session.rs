@@ -119,6 +119,9 @@ fn refusal_hint(events: &[plan::PlannedEvent]) -> Option<&'static str> {
     }
 }
 
+/// Shows a confirmation's summary and returns the user's yes or no.
+pub type ConfirmAsk = Box<dyn FnMut(&str) -> bool>;
+
 pub struct Client<T: Transport> {
     pub cfg: ClientConfig,
     t: T,
@@ -144,6 +147,8 @@ pub struct Client<T: Transport> {
     /// brain messages and before every command, so takeover and Esc twice
     /// fire while a batch runs.
     monitor: Option<UserMonitor>,
+    /// Asks one confirmation (`ConfirmPolicy::Ask`): the terminal, or a test's answer.
+    confirm_ask: ConfirmAsk,
     /// Local-only notes (never sent to the brain or a model).
     pub log: Vec<String>,
     pub said: Vec<String>,
@@ -175,6 +180,7 @@ impl<T: Transport> Client<T> {
             finished: Vec::new(),
             stopped: false,
             monitor: None,
+            confirm_ask: Box::new(crate::consent::ask_confirm),
             log: Vec::new(),
             said: Vec::new(),
             labels: Vec::new(),
@@ -430,7 +436,7 @@ impl<T: Transport> Client<T> {
                 let approved = !self.stopped
                     && match self.cfg.confirm {
                         ConfirmPolicy::Approve => true,
-                        ConfirmPolicy::Ask => crate::consent::ask_confirm(&r.summary),
+                        ConfirmPolicy::Ask => self.ask_and_return(&r.summary)?,
                         ConfirmPolicy::Deny => false,
                     };
                 self.log.push(format!("confirm {:?}: {}", approved, r.summary));
@@ -614,6 +620,30 @@ impl<T: Transport> Client<T> {
     /// every command.
     pub fn set_user_monitor(&mut self, monitor: UserMonitor) {
         self.monitor = Some(monitor);
+    }
+
+    /// Replace the terminal question of `ConfirmPolicy::Ask`.
+    pub fn set_confirm_ask(&mut self, ask: ConfirmAsk) {
+        self.confirm_ask = ask;
+    }
+
+    /// One confirmation under `ConfirmPolicy::Ask`. Answering in the terminal
+    /// puts the terminal in front, so a yes counts only once the window that
+    /// was in front is back there. Unknown window, a failed return or Esc
+    /// twice while the question was open: no.
+    fn ask_and_return(&mut self, summary: &str) -> Result<bool, String> {
+        let front = self.b.input.front_window();
+        let yes = (self.confirm_ask)(summary);
+        self.poll_user()?;
+        if !yes || self.stopped {
+            return Ok(false);
+        }
+        let back = front.is_some_and(|w| self.b.input.return_to(w));
+        if !back {
+            self.log
+                .push("approved, but the app could not be brought back to the front: not run".into());
+        }
+        Ok(back)
     }
 
     /// Feed everything the user did since the last poll to the session.

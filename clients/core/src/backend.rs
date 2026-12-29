@@ -81,6 +81,18 @@ pub trait Input {
     fn let_go(&mut self) -> Result<Vec<String>, String> {
         self.release_all()
     }
+    /// The window in front, as an opaque id. None when the backend cannot
+    /// tell: a confirmation answered in the terminal then counts as no.
+    fn front_window(&self) -> Option<isize> {
+        None
+    }
+    /// After a confirmation answered in the terminal: put `window`, the one in
+    /// front when the question opened, back in front. False when it is not in
+    /// front afterwards, or was the terminal itself: the approved line would
+    /// go to the wrong window.
+    fn return_to(&mut self, _window: isize) -> bool {
+        false
+    }
 }
 
 /// Every OS seam a client needs, boxed so the session is OS-neutral.

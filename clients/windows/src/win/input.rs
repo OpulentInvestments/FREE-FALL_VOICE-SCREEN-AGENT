@@ -20,7 +20,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GUITHREADINFO, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowThreadProcessId,
-    PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WindowFromPoint,
+    PostMessageW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SetForegroundWindow,
+    WindowFromPoint,
 };
 
 use super::{monitor, probe};
@@ -303,6 +304,31 @@ impl Input for WinInput {
 
     fn let_go(&mut self) -> Result<Vec<String>, String> {
         self.release_with(keys::let_go_records)
+    }
+
+    fn front_window(&self) -> Option<isize> {
+        // SAFETY: a plain read.
+        let h = unsafe { GetForegroundWindow() };
+        (!h.0.is_null()).then_some(h.0 as isize)
+    }
+
+    fn return_to(&mut self, window: isize) -> bool {
+        let h = HWND(window as *mut _);
+        // SAFETY: plain window calls; a closed window fails them.
+        unsafe {
+            // Still in front after an answer typed in the terminal: it is the terminal.
+            if GetForegroundWindow() == h {
+                return false;
+            }
+            let _ = SetForegroundWindow(h);
+            for _ in 0..20 {
+                if GetForegroundWindow() == h {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+        false
     }
 }
 
