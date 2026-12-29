@@ -2,6 +2,43 @@ import FreefallClient
 import FreefallCore
 import SwiftUI
 
+private extension Step {
+    /// Name the action without repeating typed text, keys, targets or raw errors.
+    /// Dispatch is what the client acknowledged. The app may still ignore it.
+    var nowActionLabel: String? {
+        guard status == .done || status == .failed, let command = CommandParser.parse(line)?.command else { return nil }
+        let action: String
+        switch command {
+        case .move: action = "Pointer move"
+        case .double, .click(_, _, _, 2): action = "Double click"
+        case .click(_, _, _, 3): action = "Triple click"
+        case .click: action = "Click"
+        case .drag: action = "Drag"
+        case .scroll: action = "Scroll"
+        case .type, .typeElement: action = "Text entry"
+        case .press: action = "Key press"
+        case .pressElement: action = "Control press"
+        case .focusElement: action = "Focus request"
+        case .open: action = "Open request"
+        case .copyRegion: action = "Copy request"
+        case .hold: action = "Key hold"
+        case .release("all"): action = "Release all"
+        case .release: action = "Key release"
+        case .holdMouse: action = "Mouse button hold"
+        case .releaseMouse: action = "Mouse button release"
+        default: return nil
+        }
+        if !ok || status == .failed { return "\(action) failed" }
+        switch via {
+        case "dry-run": return "Dry run. \(action) planned"
+        case "pid-events", "hid-events", "workspace", "clipboard", "ax", "ax-scroll",
+             "ax-insert", "ax-value", "ax-focus", "ax-press", "ax-confirm", "ax-select", "ax-select-all":
+            return "\(action) dispatched"
+        default: return nil
+        }
+    }
+}
+
 /// Menu-bar popover: ask, pick a mode, watch the steps. Width 360.
 struct PopoverView: View {
     @ObservedObject var state: AppState
@@ -385,21 +422,25 @@ struct PopoverView: View {
     }
 
     func stepRow(_ s: Step, time: Double) -> some View {
-        HStack(spacing: 8) {
+        let result = s.nowActionLabel
+        let duration = "\(String(format: "%.1f", s.totalMs / 1000)) seconds"
+        return HStack(spacing: 8) {
             StepGlyph(status: s.status, time: time).background(Circle().fill(P.surfaceSunken))
             Text(s.text).font(s.status == .active || s.status == .waiting ? T.headline : T.body)
                 .foregroundStyle(s.status == .todo ? P.ink3 : P.ink).lineLimit(1)
+                .accessibilityLabel(result ?? s.text)
                 .help(s.error ?? "")  // the client's whole reason when the words are cut short
             Spacer()
             if s.status == .waiting {
                 Text("in \(state.countdown) s").font(T.mono).foregroundStyle(P.holdInk)
             } else if s.totalMs > 0 {
                 Text(String(format: "%.1f s", s.totalMs / 1000)).font(T.mono.monospacedDigit()).foregroundStyle(P.ink3)
+                    .accessibilityHidden(result != nil)  // already in the row's value
             }
         }
         .frame(height: 24)
         .accessibilityElement(children: .combine)
-        .accessibilityValue("\(s.status.rawValue), \(String(format: "%.1f", s.totalMs / 1000)) seconds")
+        .accessibilityValue(result == nil ? "\(s.status.rawValue), \(duration)" : duration)
     }
 
     var recent: some View {
