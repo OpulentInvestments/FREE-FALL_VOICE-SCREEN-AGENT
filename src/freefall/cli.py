@@ -1225,9 +1225,13 @@ async def _run_async(args, cfg: Config) -> int:
 
     texts = _task_texts(args)
     task_text = texts[0] if len(texts) == 1 else "\n".join(texts)
-    listed = queue.from_texts(texts)
     voice_task = None
     try:
+        try:
+            listed = queue.from_texts(texts)
+        except ValueError as exc:
+            out(f"{exc}; nothing was run")
+            return 2
         if args.voice or args.voice_file:
             from .audio.voice import TranscriptionFailed, VoiceDecisionFailed
 

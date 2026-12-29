@@ -907,6 +907,56 @@ def test_the_report_counts_a_dismissed_task_as_dismissed_not_done():
 
 # ------------------------------------------- Markdown checklists (public #3324)
 CHECKLIST = "Tasks:\n- [x] Completed one\n- [ ] Read new\n- [X] Completed two\n- [ ] Compare new"
+ONE_DONE = "- [x] Already done"
+OVER_LIMIT = ONE_DONE + "".join(f"\n- [ ] Draft {i}" for i in range(queue.MAX_ITEMS + 1))
+
+
+@pytest.mark.parametrize("text, reason", [(ONE_DONE, "already checked off"), (OVER_LIMIT, "at most 20 tasks")])
+def test_checked_boundaries_never_start_a_raw_task(text, reason):
+    log = []
+
+    async def body(s):
+        scripted(s, ["done"], log)
+        with pytest.raises(ValueError, match=reason):
+            await s.start(text, user=True)
+        assert not log and await s.call("tasks") == []
+
+    with_session(body)
+
+
+@pytest.mark.parametrize("text, reason", [(ONE_DONE, queue.ALL_CHECKED), (OVER_LIMIT, "at most 20 tasks")])
+def test_checked_boundaries_never_run_as_one_cli_task(monkeypatch, tmp_path, capsys, text, reason):
+    rc, titles, planner, out = cli_run(monkeypatch, tmp_path, [text], ['done "x"\n'], capsys)
+    assert rc == 2 and not titles and not planner.calls
+    assert reason in out
+
+
+def test_oversized_checklist_follow_up_leaves_the_running_list_intact():
+    log = []
+
+    async def body(s):
+        hold = asyncio.Event()
+        scripted(s, ["hold", "done"], log, hold)
+        await s.start("1. First\n2. Second", user=True)
+        try:
+            with pytest.raises(ValueError, match="at most 20 tasks"):
+                await s.start(OVER_LIMIT, user=True)
+            assert [t["title"] for t in await s.call("tasks")] == ["First", "Second"]
+        finally:
+            hold.set()
+        await s.list_job
+        assert log == ["First", "Second"]
+
+    with_session(body)
+
+
+def test_checked_boundaries_keep_the_limit_on_open_items_and_leave_note_content_alone():
+    at_limit = OVER_LIMIT.rsplit("\n", 1)[0]
+    listed = queue.from_texts([at_limit])
+    assert listed.items == [f"Draft {i}" for i in range(queue.MAX_ITEMS)]
+    assert listed.checked == ["Already done"]
+    note = OVER_LIMIT + "\nPut the list above into a note."
+    assert queue.split(note) is None
 
 
 def test_a_checklist_runs_only_its_open_items():
