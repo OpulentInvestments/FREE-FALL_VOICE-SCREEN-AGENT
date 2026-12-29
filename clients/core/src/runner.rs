@@ -40,6 +40,8 @@ pub struct Args {
     /// Send password manager windows as they are (`--show-password-managers`);
     /// by default every frame blacks them out.
     pub show_password_managers: bool,
+    /// Approve command confirmations, which a headless client otherwise denies.
+    pub approve: bool,
 }
 
 pub fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -52,6 +54,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
         seconds: 30,
         yes: false,
         show_password_managers: false,
+        approve: false,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
@@ -71,6 +74,7 @@ pub fn parse_args(args: &[String]) -> Result<Args, String> {
             "--fake" => a.fake = true,
             "--yes" => a.yes = true,
             "--show-password-managers" => a.show_password_managers = true,
+            "--approve" => a.approve = true,
             "--help" | "-h" => return Err(USAGE.into()),
             other => return Err(format!("unknown argument {other}\n{USAGE}")),
         }
@@ -123,7 +127,7 @@ fn startup_private_display(
 const REPEATED_TEXT: &str = "--text was given more than once: this client takes one --text per run \
      (for several tasks, put them in one --text as a numbered list, one task per line)";
 
-pub const USAGE: &str = "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME] [--seconds N] [--yes] [--show-password-managers]
+pub const USAGE: &str = "usage: [--fake] [--brain URL] [--text TEXT] [--mode dry-run|background|guide] [--private NAME] [--seconds N] [--yes] [--approve] [--show-password-managers]
 Without --text, check the brain connection and exit. The default mode is dry-run.
 --fake uses a simulated desktop. It does not select an offline model.";
 
@@ -271,6 +275,12 @@ pub fn run_with_output(
     let verified = cfg.owner_token.is_some();
     cfg.mode = a.mode;
     cfg.hide_password_managers = !a.show_password_managers;
+    // A headless client has no UI to answer confirm.request, so it denies every
+    // one. --approve is the explicit opt-in for a run that cannot be steered from
+    // a window; pair it with --private so the scope stays one app.
+    if a.approve {
+        cfg.confirm = crate::safety::ConfirmPolicy::Approve;
+    }
     if let Some(name) = &a.private {
         // Select once. Capture still checks the bound instance on every frame.
         let display = if picks_private_display(cfg.platform.as_deref()) {
@@ -400,7 +410,16 @@ fn result_line(r: &crate::protocol::CommandResult) -> String {
     } else {
         r.error.as_deref().unwrap_or_default()
     };
-    format!("{} ok={} {}", r.cmd_id, r.ok, note)
+    // The route the result came back on: a post, real input, an element action, a
+    // no-op. Without it one ok=true cannot be told from another (#1966).
+    let route = r
+        .observed
+        .as_ref()
+        .and_then(|o| o.get("via"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
+    let via = if route.is_empty() { String::new() } else { format!(" via={route}") };
+    format!("{} ok={}{} {}", r.cmd_id, r.ok, via, note)
 }
 
 /// What a result line says when the typed text could not be read back.
@@ -1207,6 +1226,12 @@ mod tests {
     fn yes_is_a_flag() {
         assert!(parse_args(&s(&["--yes"])).unwrap().yes);
         assert!(!parse_args(&s(&[])).unwrap().yes);
+    }
+
+    #[test]
+    fn approve_is_a_flag() {
+        assert!(parse_args(&s(&["--approve"])).unwrap().approve);
+        assert!(!parse_args(&s(&[])).unwrap().approve);
     }
 
     #[test]
