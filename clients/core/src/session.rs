@@ -91,6 +91,9 @@ fn another_freefall(error: String) -> String {
 /// Drains the user's input since the last call (the OS monitor).
 pub type UserMonitor = Box<dyn FnMut() -> Vec<UserEvent>>;
 
+/// Interactive confirmation callback for risky actions (`confirm.request`).
+pub type ConfirmHandler = Box<dyn FnMut(&ConfirmRequest) -> bool>;
+
 /// Names the planner and users give the apps the real set shares, by the
 /// process name a session binds (`--private`): the planner writes
 /// `open "Calculator"` for the `CalculatorApp` it sees. Only decides whether
@@ -260,6 +263,8 @@ pub struct Client<T: Transport> {
     /// brain messages and before every command, so takeover and Esc twice
     /// fire while a batch runs.
     monitor: Option<UserMonitor>,
+    /// Optional interactive confirmation handler; falls back to `cfg.confirm`.
+    confirm_handler: Option<ConfirmHandler>,
     /// The last pixel click this client posted, with the frame it was in:
     /// a password field under it has focus for the `type` after it.
     clicked: Option<((i64, i64), Mapping)>,
@@ -322,6 +327,7 @@ impl<T: Transport> Client<T> {
             finished: Vec::new(),
             stopped: false,
             monitor: None,
+            confirm_handler: None,
             clicked: None,
             secure_focus: false,
             log: Vec::new(),
@@ -656,7 +662,13 @@ impl<T: Transport> Client<T> {
                 self.run_queue()?;
             }
             BrainEvent::ConfirmRequest(r) => {
-                let approved = self.cfg.confirm == ConfirmPolicy::Approve && !self.stopped;
+                let approved = if self.stopped {
+                    false
+                } else if let Some(handler) = self.confirm_handler.as_mut() {
+                    handler(r)
+                } else {
+                    self.cfg.confirm == ConfirmPolicy::Approve
+                };
                 // The summary is the line asked about: a typed value prints as its length.
                 self.log
                     .push(without_typed_text(&format!("confirm {:?}: {}", approved, r.summary)));
@@ -934,6 +946,11 @@ impl<T: Transport> Client<T> {
         self.monitor = Some(monitor);
     }
 
+    /// Interactive confirmation handler for `confirm.request` events.
+    pub fn set_confirm_handler(&mut self, handler: ConfirmHandler) {
+        self.confirm_handler = Some(handler);
+    }
+
     /// Feed everything the user did since the last poll to the session.
     /// Returns the strongest decision (KillAll over Interrupt over Ignore).
     pub fn poll_user(&mut self) -> Result<Decision, String> {
@@ -959,7 +976,7 @@ impl<T: Transport> Client<T> {
     /// start when it was not), so that answers `already-open` instead
     /// of a refusal the planner kept working around. Anything else: the
     /// clients have no launcher, so acting says so instead of acknowledging it.
-    fn open(&self, name: &str) -> Result<Value, String> {
+    fn open(&mut self, name: &str) -> Result<Value, String> {
         if let CaptureScope::Private {
             name: target, binding, ..
         } = &self.cfg.scope
@@ -989,7 +1006,8 @@ impl<T: Transport> Client<T> {
         if self.cfg.mode == Mode::DryRun {
             return Ok(json!({ "via": "dry-run", "planned": ["open"] }));
         }
-        Err("bad_command: this client cannot open apps or folders yet".into())
+        let via = self.b.input.open(name)?;
+        Ok(json!({ "via": via }))
     }
 
     fn run_element(&mut self, c: &WireCommand, line: &Line) -> Result<Value, String> {
