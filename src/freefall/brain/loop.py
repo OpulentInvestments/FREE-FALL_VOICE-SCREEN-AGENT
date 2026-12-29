@@ -10685,7 +10685,8 @@ class Brain:
         # The same launch again (app search, the same name, Return) opens the
         # search and one more window: the screen moves, but nothing new was done.
         launched = self._turn_launches
-        counted = acts == self._prev_actions and (
+        same_actions = acts == self._prev_actions
+        counted = same_actions and (
             not moved or (self._prev_done and done) or drawn_only or self._retyped or launched
         )
         if counted:
@@ -10702,6 +10703,18 @@ class Brain:
             self._repeat_streak = 0
             self._repeat_reworded = False
         self._prev_actions = list(acts)
+        if same_actions and moved:
+            # A video, animation or ticker can keep changing the captured
+            # screen even when repeating the same click is not task progress.
+            # Warn the planner to check the requested state before it toggles
+            # a control (for example Play/Pause) again. Keep the repeat guard
+            # itself conditional on a still screen so legitimate multi-step
+            # actions at the same coordinates are not blocked.
+            self.feedback.append(
+                "You proposed the same actions again while the screen changed. The actions may not have run, "
+                "or the change may be animation rather than task progress. Check whether the requested state "
+                "is already reached before repeating anything, especially a toggle such as Play/Pause."
+            )
         self._prev_typed_texts = list(self._turn_typed_texts)
         self._prev_done = done
         if self._skipped_whole_turn(result):
