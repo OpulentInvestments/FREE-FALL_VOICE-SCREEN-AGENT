@@ -216,6 +216,23 @@ import Testing
         #expect(throws: BrainLaunch.LaunchError.notInstalled) { try command(.init(python: "/gone/python"), files: []) }
     }
 
+    @Test func gateProfileReadsEnvThenConfigAndProducesServeArguments() throws {
+        let tomlFloor = "provider = \"openai:gpt-6\"\ngate_profile = \"floor\"\n"
+        #expect(Disclosure.gateProfile(env: ["FREEFALL_GATE_PROFILE": "main"], configText: tomlFloor) == "main")
+        #expect(Disclosure.gateProfile(env: [:], configText: tomlFloor) == "floor")
+        #expect(BrainLaunch.isFloorGateConfigured(env: [:], configText: tomlFloor))
+        #expect(!BrainLaunch.isFloorGateConfigured(env: ["FREEFALL_GATE_PROFILE": "main"], configText: tomlFloor))
+        #expect(BrainLaunch.gateProfileArguments(floor: true, configuredFloor: false) == ["--gate-profile", "floor"])
+        #expect(BrainLaunch.gateProfileArguments(floor: false, configuredFloor: true) == ["--gate-profile", "main"])
+        #expect(BrainLaunch.gateProfileArguments(floor: false, configuredFloor: false) == [])
+        let cmd = try BrainLaunch.command(
+            install: .init(python: "/x/.venv/bin/python", root: "/x"), bundlePath: app, uvCandidates: [],
+            host: "127.0.0.1", port: 8765, providerSpec: "fake:demo",
+            extraArguments: BrainLaunch.gateProfileArguments(floor: true),
+            exists: { ["/x/.venv/bin/python", "/x/pyproject.toml"].contains($0) })
+        #expect(Array(cmd.arguments.suffix(2)) == ["--gate-profile", "floor"])
+    }
+
     @Test func explainsCommonFailuresInPlainWords() {
         #expect(BrainLaunch.explain(logTail: "ModuleNotFoundError: No module named 'websockets'", port: 8765).contains("make app"))
         #expect(BrainLaunch.explain(logTail: "error: port 8765 is already in use.", port: 8765).hasPrefix("Port 8765 is taken"))

@@ -556,6 +556,22 @@ public enum BrainLaunch {
         public static func staysLocal(brainReported: Bool?) -> Bool { brainReported == true }
     }
 
+    /// True when the environment or config.toml sets `gate_profile = "floor"`.
+    public static func isFloorGateConfigured(env: [String: String], configText: String?) -> Bool {
+        Disclosure.gateProfile(env: env, configText: configText)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() == "floor"
+    }
+
+    /// Extra `serve` arguments for the Settings > Safety floor profile toggle.
+    /// Passes `--gate-profile floor` when turned on, `--gate-profile main` when
+    /// turned off over a `floor` config file/env, and nothing by default.
+    public static func gateProfileArguments(floor: Bool, configuredFloor: Bool = false) -> [String] {
+        if floor { return ["--gate-profile", "floor"] }
+        if configuredFloor { return ["--gate-profile", "main"] }
+        return []
+    }
+
     /// Pick the command: the brain bundled in the app (DMG build), then the
     /// recorded venv Python, then the venv next to the app, then `uv run` in
     /// the repo. `exists` is injected for tests. The model goes as

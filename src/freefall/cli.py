@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TextIO
 
 from . import __version__, app_status
-from .config import Config, ConfigError, gate_profile_notice, load_config, read_back_flags, split_spec
+from .config import Config, ConfigError, GATE_PROFILES, gate_profile_notice, load_config, read_back_flags, split_spec
 from .platforms import THIS_COMPUTER
 from .redact import describe_error, redact
 
@@ -100,6 +100,7 @@ def _config_from_args(args) -> Config:
         "voice_hangover": getattr(args, "voice_hangover", None),
         "runs_dir": getattr(args, "runs_dir", None),
         "pointer": getattr(args, "pointer", None),
+        "gate_profile": getattr(args, "gate_profile", None),
     }
     extra = {"app_provider": args.app_provider} if getattr(args, "app_provider", None) else {}
     cfg = load_config(getattr(args, "config", None), overrides, **extra)
@@ -1932,6 +1933,13 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
+    serve.add_argument(
+        "--gate-profile",
+        choices=GATE_PROFILES,
+        help='safety gate profile: "main" (default) or "floor" (stops asking for unnamed targets and routine '
+        "typing so unattended MCP/agent tasks do not stall; still asks for sends, deletes, purchases, payments "
+        "and credentials)",
+    )
     serve.add_argument(
         "--only-named-hosted",
         action="store_true",

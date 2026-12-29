@@ -807,7 +807,21 @@ def _cmd_serial(cmd_id) -> int:
     return 0
 
 
-def refusal_reason(cmd, error, denied=None) -> str:
+_FLOOR_HINT_TRIGGERS = ("no element names", "focused element is unknown", "element table")
+_FLOOR_PROFILE_HINT = '. Set gate_profile = "floor" (or Settings > Safety) for unattended agents'
+
+
+def _floor_profile_hint(core: str, gate_profile: str) -> str:
+    """Point unattended MCP/agent users toward gate_profile = "floor" when
+    `main` stops on an unnamed click or unreadable target (issue #3611)."""
+    if gate_profile != "main" or not core.startswith("always asks:"):
+        return ""
+    if any(trigger in core for trigger in _FLOOR_HINT_TRIGGERS):
+        return _FLOOR_PROFILE_HINT
+    return ""
+
+
+def refusal_reason(cmd, error, denied=None, *, gate_profile: str = "main") -> str:
     """Why a refused line stopped the task, for the stop note, History,
     brain.log and the model's memory of the task (public #928, #1297): the
     line and the client's or the safety check's reason, instead of only
@@ -823,7 +837,8 @@ def refusal_reason(cmd, error, denied=None) -> str:
         core = " ".join(scrub_typed(denied).split())
         if core.endswith("(not confirmed)"):
             core = core.removesuffix("(not confirmed)").strip()
-            why = f"it needed your confirmation and was not confirmed ({core}). Nothing was sent"
+            hint = _floor_profile_hint(core, gate_profile)
+            why = f"it needed your confirmation and was not confirmed ({core}). Nothing was sent{hint}"
         else:
             why = f"the safety check refused it ({core}). Nothing was sent"
         return redact(f"{line} did not run: {why}")[:280]
@@ -1916,7 +1931,13 @@ class SessionBrain(Brain):
                 pass
             else:
                 self.killswitch.trigger(
-                    timing.extra.get("stop_reason") or refusal_reason(cmd, error, timing.extra.get("deny_reason"))
+                    timing.extra.get("stop_reason")
+                    or refusal_reason(
+                        cmd,
+                        error,
+                        timing.extra.get("deny_reason"),
+                        gate_profile=getattr(self.gate, "profile", "main"),
+                    )
                 )
         elif cmd.verb in ("note", "task"):
             await s.publish_tasks()

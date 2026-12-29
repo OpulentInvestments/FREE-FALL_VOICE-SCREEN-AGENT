@@ -430,6 +430,18 @@ Tools:
 
 Run `freefall serve` with the app connected and the MCP server drives the app through the same brain. With no app connected, it captures the screen itself and runs in dry-run only.
 
+### Using Freefall with AI agents (MCP)
+
+By default, Freefall runs on `gate_profile = "main"`, which stops a task when a pixel click lands where no named accessibility element exists (for example, whole-screen mode or canvas/custom apps) unless someone at the screen confirms it.
+
+For unattended MCP and agent tasks where nobody is watching the screen:
+
+- **Mac app:** turn on **Settings > Safety > Agent / MCP floor safety profile** (starts the brain with `--gate-profile floor`).
+- **Config file (`~/.config/freefall/config.toml`):** set `gate_profile = "floor"`.
+- **CLI / environment:** run `freefall serve --gate-profile floor` or set `FREEFALL_GATE_PROFILE=floor`.
+
+On `"floor"`, Freefall stops asking for unnamed clicks, unreadable accessibility elements, routine typing, multiline breaks, and quit/close rules, while still asking before sending messages/emails, deleting/erasing/discarding, purchases, payments, signatures, and entering credentials.
+
 ## Use any model
 
 | Provider string | Uses |

@@ -22,7 +22,7 @@ from freefall.brain.loop import RunResult
 from freefall.types import Frame
 from test_background_recovery import planner, refuse
 from test_brain import _clicks, _live, _screen_moves_after_each_action
-from test_server import client, send, until
+from test_server import ack, client, frame, send, until
 
 # The run in public #1297: the same click twice, then (the repeat guard skips a
 # third copy) only a wait and done. The local decider's 0.5 tie passed it.
@@ -316,6 +316,59 @@ def test_an_unanswered_confirmation_stops_the_task_with_its_reason(monkeypatch):
     assert "needed your confirmation and was not confirmed" in failed["message"], failed
     assert any("needed your confirmation" in n for n in stopped["notes"]), stopped["notes"]
     assert all("KIEM" not in n for n in stopped["notes"]) and "KIEM" not in failed["message"]
+
+
+def test_unnamed_click_stop_points_to_floor_profile():
+    """Issue #3611: unattended unnamed-target stops point to gate_profile = 'floor'
+    on main, stay quiet when already on floor, and stay unchanged on hard asks."""
+    unnamed = "always asks: no element names what this click lands on (not confirmed)"
+    unknown_focus = "always asks: the focused element is unknown (not confirmed)"
+    main_reason = refusal_reason(parse_line("click 40 40"), None, unnamed, gate_profile="main")
+    assert 'gate_profile = "floor"' in main_reason and "Settings > Safety" in main_reason
+    assert len(main_reason) <= 280
+    assert 'gate_profile = "floor"' in refusal_reason(parse_line('type "hi"'), None, unknown_focus, gate_profile="main")
+    floor_reason = refusal_reason(parse_line("click 40 40"), None, unnamed, gate_profile="floor")
+    assert 'gate_profile = "floor"' not in floor_reason
+    hard_creds = refusal_reason(
+        parse_line('type "hunter2"'), None, "always asks: credentials (not confirmed)", gate_profile="main"
+    )
+    assert 'gate_profile = "floor"' not in hard_creds
+
+
+def test_unnamed_click_stops_with_floor_hint_on_main_and_runs_on_floor(monkeypatch):
+    """Issue #3611 E2E: a whole-screen unnamed click with confirmations off stops on
+    main naming gate_profile = 'floor', and finishes cleanly once set to floor."""
+    as_brain_host(monkeypatch, "macos")
+
+    async def run_profile(profile: str):
+        planner(monkeypatch, [["click 40 40"], ['done "clicked"']], [])
+        async with client("drive", platform="macos", drive_consent=True, confirmations=False) as (ws, s):
+            s.cfg.provider = "openrouter:test/planner"
+            s.cfg.whole_screen = True
+            s.cfg.gate_profile = profile
+            await send(ws, "input.text.append", text="Click the button")
+            if profile == "main":
+                q = await until(ws, "confirm.request")
+                await send(ws, "confirm.reply", confirm_id=q["confirm_id"], approved=False)
+                failed = await until(ws, "error")
+                stopped = await until(ws, "task.updated", state="stopped")
+                return failed, stopped
+            first = (await until(ws, "computer.commands"))["cmds"][0]
+            await ack(ws, first)
+            await ws.send(frame(seq=18, color="blue"))
+            await send(ws, "media.frame.meta", seq=18, display=7)
+            last = (await until(ws, "computer.commands"))["cmds"][0]
+            await ack(ws, last)
+            done = await until(ws, "task.updated", state="done")
+            return first, done
+
+    failed, stopped = asyncio.run(run_profile("main"))
+    assert 'gate_profile = "floor"' in failed["message"], failed
+    assert any('gate_profile = "floor"' in n for n in stopped["notes"]), stopped["notes"]
+
+    first, done = asyncio.run(run_profile("floor"))
+    assert first["line"] == "click 40 40"
+    assert done["state"] == "done"
 
 
 # ---------------------------------------- a drawing answers a show-me task ------
