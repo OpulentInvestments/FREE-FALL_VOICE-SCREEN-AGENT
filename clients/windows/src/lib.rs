@@ -21,12 +21,14 @@
 //! The `win` module only calls the Windows APIs and is compiled on Windows
 //! (checked from a Mac with `make check-windows`).
 
+pub mod app;
 pub mod background;
 pub mod brain;
 pub mod frame;
 pub mod hooks;
 pub mod keys;
 pub mod launch;
+pub mod providers;
 pub mod uia;
 pub mod winlist;
 
