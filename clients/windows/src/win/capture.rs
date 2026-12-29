@@ -439,6 +439,8 @@ impl WinCapture {
             width: img.width,
             height: img.height,
             owner,
+            delta: None,
+            changed_rect: None,
         })
     }
 }

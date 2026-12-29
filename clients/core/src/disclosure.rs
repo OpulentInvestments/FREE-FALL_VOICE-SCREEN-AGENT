@@ -221,6 +221,7 @@ mod tests {
             decider: Some(decider.into()),
             stt: Some(stt.into()),
             voice_local: Some(voice_local),
+            screen_delta: None,
             owner_proof: None,
         }
     }
