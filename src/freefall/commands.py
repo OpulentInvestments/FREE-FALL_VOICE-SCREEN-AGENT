@@ -28,7 +28,7 @@ Coordinates are screenshot pixels. Element lines are valid only when the
 parser has the element table the model was shown (`elements=`); the id must
 be in it. They carry no coordinates: the client acts on the element itself. The parser is lenient with what models
 actually write: bullets, numbering, backticks, code fences, commas between
-numbers, `click(10, 20)` and smart quotes are accepted. Prose lines that do
+numbers, `click(10, 20)`, `click 10 20 [left]` and smart quotes are accepted. Prose lines that do
 not start with a verb are ignored (kept in `LineParser.prose`). A reasoning
 model's inline thinking (`<think>` to `</think>`) is skipped whole: the lines
 written inside it never run.
@@ -237,6 +237,10 @@ Parsed = Union[Command, Rejected]
 
 _PREFIX = re.compile(r"^\s*(?:[-*•>]+\s*|\d+[.)]\s+|`+)?")
 _NUM = r"-?\d+(?:\.\d+)?"
+# Options copied with the prompt's optional-argument brackets: `click X Y [left]`.
+# One choice per bracket; `[left|right]` names no button and is still refused.
+_OPTION_LINE = re.compile(r"(?:(?:right_?)?click|(?:hold|release)\s+mouse)\b", re.I)
+_BRACKETED_OPTION = re.compile(r"\[\s*(left|right|middle|x[1-3])\s*\]", re.I)
 _SMART = str.maketrans({"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'"})
 
 
@@ -314,6 +318,25 @@ def _clean(line: str) -> str:
     s = s.rstrip("`").strip()
     # click(10, 20) / click 10,20 -> click 10 20
     s = re.sub(r"^([A-Za-z_]+)\((.*)\)\s*;?$", r"\1 \2", s)
+    # click 10 20 [left] [x2] -> click 10 20 left x2
+    m = _OPTION_LINE.match(s)
+    if m and ("[" in s or "]" in s):
+        expanded = " ".join(_BRACKETED_OPTION.sub(r" \1 ", s).split())
+        if "[" not in expanded and "]" not in expanded:
+            tokens = [t for t in re.split(r"[\s,]+", expanded) if t]
+            mouse = "mouse" in m.group(0).lower()
+            base = 2 if mouse else 3
+            options = [t.lower() for t in tokens[base:]]
+            buttons = [t for t in options if t in {"left", "right", "middle"}]
+            counts = [t for t in options if re.fullmatch(r"x[1-3]", t)]
+            if (
+                len(tokens) >= base
+                and len(buttons) <= 1
+                and len(counts) <= 1
+                and len(buttons) + len(counts) == len(options)
+                and not (mouse and counts)
+            ):
+                s = expanded
     return s
 
 
