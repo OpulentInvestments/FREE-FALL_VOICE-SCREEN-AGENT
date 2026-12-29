@@ -58,7 +58,11 @@ class OpenAIResponses:
         request = c.build_request(
             "POST", f"{self.base_url}/responses", headers={"Authorization": f"Bearer {key}"}, json=body
         )
-        response = await c.send(request, stream=True)
+        try:
+            response = await c.send(request, stream=True)
+        except httpx.HTTPError as exc:
+            # Only the exception type: its text carries the endpoint URL.
+            raise ProviderError(f"OpenAI Responses: {type(exc).__name__}") from None
         handed_off = False
         try:
             self.timing.mark_headers()
@@ -73,6 +77,8 @@ class OpenAIResponses:
                     retry_after=parse_retry_after(response.headers.get("retry-after")),
                 )
             saw_event = False
+            message = None  # which output message the last text was in
+            line_open = False  # that text did not end its line
             lines = response.aiter_lines()
             async for line in lines:
                 if not line.startswith("data:"):
@@ -89,12 +95,33 @@ class OpenAIResponses:
                     raise ProviderError(f"{host} sent a reply that is not valid JSON") from None
                 saw_event = True
                 kind = event.get("type") if isinstance(event, dict) else None
+                if not isinstance(kind, str):
+                    raise ProviderError(f"{host} sent a stream event with no type")
                 if kind == "response.output_text.delta":
+                    delta = event.get("delta")
+                    if not isinstance(delta, str):
+                        raise ProviderError(f"{host} sent a text delta that is not text")
+                    # A reply can hold several messages (commentary, then the
+                    # commands). They are separate texts: without a line break
+                    # the first command joins the sentence before it and is lost.
+                    # output_index first: some compatible servers change item_id
+                    # within one message. Unknown is never a new message.
+                    index = event.get("output_index")
+                    part = event.get("item_id") if index is None else index
+                    if line_open and None not in (part, message) and part != message:
+                        delta = "\n" + delta
+                    message = part
+                    if delta:
+                        line_open = not delta.endswith("\n")
                     self.timing.mark_token()
-                    yield event["delta"]
+                    yield delta
                 elif kind == "response.completed":
+                    done = event.get("response")
+                    if not isinstance(done, dict):
+                        raise ProviderError(f"{host} sent a completed event with no response object")
                     self.timing.mark_done()
-                    usage = event["response"].get("usage") or {}
+                    usage = done.get("usage")
+                    usage = usage if isinstance(usage, dict) else {}
                     self.timing.input_tokens = usage.get("input_tokens")
                     self.timing.output_tokens = usage.get("output_tokens")
                     handed_off = True
@@ -111,6 +138,8 @@ class OpenAIResponses:
                 kind = response.headers.get("content-type", "").split(";")[0] or "no content type"
                 raise ProviderError(f"{host} sent no stream events (reply type {kind})")
             raise ProviderError("Responses stream ended prematurely")
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"OpenAI Responses: {type(exc).__name__}") from None
         finally:
             if not handed_off:
                 await response.aclose()
