@@ -14,15 +14,26 @@ Same boundary as the ChatGPT plan provider (providers/chatgpt.py):
 - agy is an agent with tools of its own. Freefall uses it as a planner only:
   any tool call or permission request ends the turn with an error, and the
   turn is cancelled. Freefall's own safety gate still checks every line.
+- agy saves every session for good, each screenshot as a .jpg, and has no
+  switch for that. So it runs with a private home of its own (`--gemini-dir`),
+  each turn is deleted from it when the turn ends, and the home goes when agy
+  stops. agy's sign-in is not kept there, so it stays signed in. The user's
+  own agy history, rules and MCP servers are neither read nor added to.
 """
 
 from __future__ import annotations
 
 import asyncio
+import atexit
+import os
+import shutil
+import tempfile
+import time
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable, Sequence
 
 from .. import accounts
+from . import chatgpt
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 from .chatgpt import ProcessTransport, Transport, child_env
 
@@ -35,13 +46,15 @@ PREAMBLE = (
     "following the instructions below.\n\n"
 )
 _DONE = object()
+STALE_HOME_S = 24 * 3600  # a home no turn has touched for this long was left by a killed brain
 
 
 class AcpClient:
     """JSON-RPC client for `agy acp`. Session updates go to the session's queue."""
 
-    def __init__(self, transport: Transport):
+    def __init__(self, transport: Transport, home: Path):
         self.t = transport
+        self.home = home
         self._next = 0
         self._pending: dict[int, asyncio.Future] = {}
         self._sessions: dict[str, asyncio.Queue] = {}
@@ -53,7 +66,10 @@ class AcpClient:
         self._reader = asyncio.create_task(self._read_loop())
         await self.request(
             "initialize",
-            {"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}},
+            {
+                "protocolVersion": 1,
+                "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False},
+            },
             timeout=30,
         )
 
@@ -126,11 +142,75 @@ class AcpClient:
     def unsubscribe(self, session_id: str) -> None:
         self._sessions.pop(session_id, None)
 
+    async def forget(self, session_id: str) -> None:
+        """End a session and delete what agy saved of it."""
+        try:
+            if not self.closed:
+                await self.request("session/close", {"sessionId": session_id}, timeout=2)
+        except ProviderError:
+            pass  # an agy without session/close: its files go all the same
+        finally:
+            for f in self.home.glob("antigravity-cli/*/*"):
+                if f.name == session_id or f.name.startswith(session_id + "."):
+                    _delete(f)
+            try:
+                os.utime(self.home)  # still in use: see STALE_HOME_S
+            except OSError:
+                pass
+
     async def close(self) -> None:
         self.closed = True
         await self.t.close()
         if self._reader:
             self._reader.cancel()
+        _delete(self.home)
+        _HOMES.discard(self.home)
+
+
+def _delete(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+# Homes of the agy processes this one started and has not closed.
+_HOMES: set[Path] = set()
+
+
+def _new_home(workdir: str | None) -> Path:
+    """An empty agy home only this user can open, next to the work folder.
+    Homes a killed brain left there are deleted first."""
+    root = Path(workdir).with_name("agy-home") if workdir else None
+    if root is not None:
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for old in root.iterdir():
+            try:
+                stale = time.time() - old.stat().st_mtime > STALE_HOME_S
+            except OSError:
+                continue
+            if stale:
+                _delete(old)
+    home = Path(tempfile.mkdtemp(prefix="agy-", dir=root))
+    _HOMES.add(home)
+    return home
+
+
+@atexit.register
+def _delete_homes() -> None:
+    """The brain quits without close_all: stop agy, then delete its home."""
+    if not _HOMES:
+        return
+    chatgpt._kill_leftovers()
+    for home in list(_HOMES):
+        for _ in range(10):  # agy may still be writing while it stops
+            _delete(home)
+            time.sleep(0.05)
+            if not home.exists():
+                break
 
 
 # One `agy acp` per command line, on the event loop that started it.
@@ -147,8 +227,12 @@ async def shared_client(
         _LOCKS[key] = (loop, asyncio.Lock())
     async with _LOCKS[key][1]:
         client = _CLIENTS.get(key)
-        if client is not None and not client.closed and client.loop is loop:
-            return client
+        if client is not None and client.loop is loop:
+            if not client.closed and client.home.is_dir():
+                return client
+            await client.close()
+        home = _new_home(cwd)
+        argv = [*argv, "--gemini-dir", str(home), "--log-file", os.devnull]
         if transport_factory is not None:
             transport = transport_factory(argv, cwd)
         else:
@@ -157,8 +241,10 @@ async def shared_client(
             try:
                 await transport.start()
             except ProviderError as exc:
+                _delete(home)
+                _HOMES.discard(home)
                 raise ProviderError(f"could not start agy. {INSTALL_HINT}") from exc
-        client = AcpClient(transport)
+        client = AcpClient(transport, home)
         try:
             await client.start()
         except BaseException:
@@ -177,7 +263,7 @@ async def close_all() -> None:
 
 
 def build_prompt(messages: Sequence[Message], images: Sequence[Frame]) -> list[dict]:
-    """One ACP prompt: the text first, then each screenshot inline (never on disk)."""
+    """One ACP prompt: the text first, then each screenshot inline."""
     system = "\n\n".join(m.content for m in messages if m.role == "system" and m.content)
     convo = [m for m in messages if m.role != "system" and m.content]
     if len(convo) == 1:
@@ -185,7 +271,10 @@ def build_prompt(messages: Sequence[Message], images: Sequence[Frame]) -> list[d
     else:
         text = "\n\n".join(f"[{m.role}]\n{m.content}" for m in convo)
     blocks: list[dict] = [
-        {"type": "text", "text": PREAMBLE + system + "\n\n" + (text or "Look at the screen and choose the next commands.")}
+        {
+            "type": "text",
+            "text": PREAMBLE + system + "\n\n" + (text or "Look at the screen and choose the next commands."),
+        }
     ]
     blocks += [{"type": "image", "mimeType": "image/jpeg", "data": f.b64()} for f in images]
     return blocks
@@ -225,9 +314,19 @@ class AgyProvider:
             Path(self.workdir).mkdir(mode=0o700, parents=True, exist_ok=True)
         return await shared_client([self.agy_bin or "agy", "acp"], self.workdir, self._factory)
 
+    async def _new_session(self, client: AcpClient) -> str:
+        session = await client.request("session/new", {"cwd": self.workdir or str(Path.home()), "mcpServers": []})
+        sid = str((session or {}).get("sessionId") or "")
+        if not sid:
+            raise ProviderError("agy session/new returned no session id")
+        return sid
+
     async def warm(self) -> None:
-        """Start `agy acp` now, so the first request does not wait for it."""
-        await self._client()
+        """Start `agy acp` now and open one empty session: agy's first takes
+        about 4 s and later ones almost nothing, so the first request does not
+        wait for it. Nothing about the screen is sent."""
+        client = await self._client()
+        await client.forget(await self._new_session(client))
 
     async def stream(
         self,
@@ -239,10 +338,7 @@ class AgyProvider:
     ) -> AsyncIterator[str]:
         self.timing = StreamTiming()
         client = await self._client()
-        session = await client.request("session/new", {"cwd": self.workdir or str(Path.home()), "mcpServers": []})
-        sid = str((session or {}).get("sessionId") or "")
-        if not sid:
-            raise ProviderError("agy session/new returned no session id")
+        sid = await self._new_session(client)
         await client.request(
             "session/set_config_option", {"sessionId": sid, "configId": "thought_level", "value": self.level}
         )
@@ -291,6 +387,7 @@ class AgyProvider:
                 if not client.closed:
                     await client.notify("session/cancel", {"sessionId": sid})
             self.timing.mark_done()
+            await client.forget(sid)
 
 
 def create(model: str, config: Any) -> AgyProvider:
