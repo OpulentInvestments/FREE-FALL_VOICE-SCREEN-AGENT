@@ -1075,6 +1075,8 @@ impl<T: Transport> Client<T> {
             if c.confirmed != Some(true) {
                 return Err(privacy::SECURE_FIELD.into());
             }
+            // Focus moves to this element (or stays where it was if acting fails).
+            self.clicked = None;
             self.b.ax.act(target, &current, &AxAction::Focus)?;
             self.clicked = None;
             self.secure_focus = true;
@@ -1083,6 +1085,8 @@ impl<T: Transport> Client<T> {
             self.record_action();
             return Ok(json!({ "via": via, "element": read_back }));
         }
+        // Focus moves to this element (or stays where it was if acting fails).
+        self.clicked = None;
         let via = self.b.ax.act(target, &current, &action)?;
         // Only an action that actually focuses an element moves keyboard focus.
         // ValuePattern.SetValue (`ax-value`), AT-SPI EditableText (`ax-insert`)
