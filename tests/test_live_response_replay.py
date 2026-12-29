@@ -78,3 +78,59 @@ def test_completions_do_not_evict_recent_cancellations(backend_type):
     events = asyncio.run(decode(backend_type, [cancelled, *completions, cancelled]))
     assert sum(e.kind == "interrupted" for e in events) == 1
     assert sum(e.kind == "turn_complete" for e in events) == 65
+
+
+def test_replayed_cancel_preserves_openai_playback_match():
+    """The upstream echo suppression must retain the next response's audio."""
+    async def run():
+        backend = OpenAIRealtimeBackend(api_key="fixture", speak=True)
+        backend._playback = Mock()
+        cancelled = done(status="cancelled")
+        audio = {"type": "response.output_audio.delta", "response_id": "B", "delta": "AgA="}
+        messages = [
+            cancelled,
+            audio,
+            cancelled,
+            {**audio, "delta": "AwA="},
+            done("B", "b", 5),
+            {"type": "input_audio_buffer.speech_stopped"},
+        ]
+        backend._ws = Mock(recv=AsyncMock(side_effect=map(json.dumps, messages)))
+        async with aclosing(backend.events()) as stream:
+            async for event in stream:
+                if event.kind == "activity":
+                    break
+        assert backend._playback.clear.call_count == 1
+        assert [c.args[0] for c in backend._playback.append.call_args_list] == [b"\x02\x00", b"\x03\x00"]
+
+    asyncio.run(run())
+
+
+def test_replayed_completion_does_not_discard_active_caption_recovery():
+    first = done()
+    current = {"type": "response.created", "response": {"id": "B"}}
+    part = {"item_id": "reply", "output_index": 0, "content_index": 0, "response_id": "B"}
+    final = done("B", "b", 5)
+    final["response"]["output"] = [
+        {
+            "type": "message",
+            "role": "assistant",
+            "status": "completed",
+            "id": "reply",
+            "content": [{"type": "output_text", "text": "I did not send it."}],
+        }
+    ]
+    messages = [
+        first,
+        current,
+        {"type": "response.output_text.delta", "delta": "I did send it.", **part},
+        first,
+        final,
+    ]
+    assert asyncio.run(decode(OpenAIRealtimeBackend, messages)) == [
+        LiveEvent("usage", usage=Usage(in_text=3)),
+        LiveEvent("turn_complete"),
+        LiveEvent("transcript_out", text="I did send it."),
+        LiveEvent("usage", usage=Usage(in_text=5)),
+        LiveEvent("turn_complete", text="I did not send it."),
+    ]
