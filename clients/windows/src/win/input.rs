@@ -27,10 +27,11 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VkKeyScanExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GUITHREADINFO, GWL_STYLE, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
-    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsChild, IsHungAppWindow, IsWindow,
-    IsWindowVisible, PostMessageW, RealGetWindowClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL, WindowFromPoint,
+    CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx, EnumChildWindows, GUITHREADINFO, GWL_STYLE,
+    GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowLongPtrW,
+    GetWindowRect, GetWindowThreadProcessId, IsChild, IsHungAppWindow, IsWindow, IsWindowVisible, PostMessageW,
+    RealGetWindowClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_NULL, WindowFromPoint,
 };
 use windows::core::{BOOL, Interface};
 
@@ -453,6 +454,54 @@ impl Readback {
     }
 }
 
+/// The target's deepest visible, enabled control at global point `(x, y)`,
+/// ignoring any other app's window covering it. Refuses if the top-level
+/// window or any window on the hit path from root to control is disabled
+/// (for example, an owner window disabled behind a modal dialog).
+fn target_window_at(target: TargetBinding, x: f64, y: f64) -> Result<(HWND, POINT), String> {
+    let windows = probe::windows();
+    let top = winlist::window_at(&windows, target, x, y).ok_or("off_target_window")?;
+    let top_hwnd = probe::hwnd(top);
+    // A Store app's controls live under its CoreWindow, not the frame host.
+    let (pid, root) = probe::owner_of(top_hwnd);
+    if pid != target.pid {
+        return Err("off_target_window".into());
+    }
+    // If a Store frame host itself is disabled, refuse before descending into
+    // its CoreWindow child.
+    // SAFETY: plain read-only query on a top-level window matched above.
+    if top != root && unsafe { !IsWindowEnabled(top_hwnd).as_bool() } {
+        return Err(winlist::DISABLED_WINDOW.into());
+    }
+    let screen = POINT {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+    };
+    // Keep disabled children visible to the walk so `resolve_enabled_target_child`
+    // refuses a disabled container or control instead of falling through to its parent.
+    let flags = CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT;
+    let chosen = winlist::resolve_enabled_target_child(
+        root,
+        MAX_ANCESTOR_DEPTH,
+        |raw| owned_by(probe::hwnd(raw), target),
+        // SAFETY: plain read-only query on a window already verified as owned by target.
+        |raw| unsafe { IsWindowEnabled(probe::hwnd(raw)).as_bool() },
+        |raw| {
+            let h = probe::hwnd(raw);
+            let mut client = screen;
+            // SAFETY: plain coordinate transform and child hit-test on a window owned by target.
+            unsafe {
+                if !ScreenToClient(h, &mut client).as_bool() {
+                    return None;
+                }
+                let child = ChildWindowFromPointEx(h, client, flags);
+                (!child.0.is_null()).then_some(child.0 as isize)
+            }
+        },
+    )?;
+    Ok((probe::hwnd(chosen), screen))
+}
+
 fn post(h: HWND, msg: u32, wparam: usize, lparam: isize) -> Result<(), String> {
     // SAFETY: PostMessageW copies the values; the window was checked to be the target's.
     unsafe { PostMessageW(Some(h), msg, WPARAM(wparam), LPARAM(lparam)) }.map_err(err("post"))
@@ -565,15 +614,7 @@ impl WinInput {
         for m in msgs {
             match m {
                 Msg::Mouse { msg, x, y, wparam } => {
-                    let screen = POINT {
-                        x: x.floor() as i32,
-                        y: y.floor() as i32,
-                    };
-                    // SAFETY: plain queries; the result is checked before use.
-                    let h = unsafe { WindowFromPoint(screen) };
-                    if !owned_by(h, target) {
-                        return Err("off_target_window".into());
-                    }
+                    let (h, screen) = target_window_at(target, x, y)?;
                     if matches!(
                         msg,
                         background::WM_LBUTTONDOWN | background::WM_RBUTTONDOWN | background::WM_MBUTTONDOWN
@@ -586,20 +627,14 @@ impl WinInput {
                     let mut client = screen;
                     // SAFETY: valid window and out pointer.
                     unsafe {
-                        let _ = ScreenToClient(h, &mut client);
+                        if !ScreenToClient(h, &mut client).as_bool() {
+                            return Err("off_target_window".into());
+                        }
                     }
                     post(h, msg, wparam, background::point_lparam(client.x, client.y))?;
                 }
                 Msg::Wheel { msg, x, y, delta } => {
-                    let screen = POINT {
-                        x: x.floor() as i32,
-                        y: y.floor() as i32,
-                    };
-                    // SAFETY: as above.
-                    let h = unsafe { WindowFromPoint(screen) };
-                    if !owned_by(h, target) {
-                        return Err("off_target_window".into());
-                    }
+                    let (h, screen) = target_window_at(target, x, y)?;
                     post(
                         h,
                         msg,

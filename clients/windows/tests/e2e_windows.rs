@@ -108,7 +108,12 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with_args(&[])
+}
+
+fn fixture_with_args(args: &[&str]) -> Fixture {
     let mut child = Command::new(env!("CARGO_BIN_EXE_freefall-fixture"))
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -1161,5 +1166,218 @@ fn rows_scrolled_out_of_view_are_not_read() {
     assert!(
         nodes < 3000,
         "the scrolled-out rows used none of the read: {nodes} nodes in view"
+    );
+}
+
+#[test]
+fn background_mouse_and_wheel_reach_occluded_target_window() {
+    if !enabled() {
+        return;
+    }
+    use freefall_client_core::lines::Button;
+    use freefall_client_core::plan::PlannedEvent;
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowThreadProcessId, WindowFromPoint};
+
+    win::init().unwrap();
+    let target_fx = fixture();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let target = loop {
+        if let Ok(t) = win::find_target("freefall-fixture")
+            && t.pid == target_fx.pid
+        {
+            break t;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "target fixture (pid={}) not found",
+            target_fx.pid
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    };
+
+    // Start a second fixture at the exact same position so it covers target_fx.
+    let cover_fx = fixture();
+    let mut b = win::backends(Some(target), true).unwrap();
+
+    // Locate the target's "Press me" button in global physical pixels (DPI-independent).
+    let bounds = b.capture.display_bounds(1).unwrap();
+    let frame = [bounds[2].round() as u32, bounds[3].round() as u32];
+    let tree = b.ax.tree(target, bounds, frame).unwrap();
+    let (table, _) = privacy::element_table(&tree, target, frame);
+    let button = table
+        .iter()
+        .find(|e| e.title.as_deref() == Some("Press me"))
+        .unwrap_or_else(|| panic!("no button in {table:?}"));
+    let bx = bounds[0] + button.x as f64 + button.w as f64 / 2.0;
+    let by = bounds[1] + button.y as f64 + button.h as f64 / 2.0;
+
+    // Wait until cover_fx is actually on top at the button's screen point.
+    let occlude_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let mut top_pid = 0u32;
+        // SAFETY: plain read-only hit test on screen coordinates.
+        unsafe {
+            let h = WindowFromPoint(POINT {
+                x: bx.floor() as i32,
+                y: by.floor() as i32,
+            });
+            GetWindowThreadProcessId(h, Some(&mut top_pid));
+        }
+        if top_pid == cover_fx.pid {
+            break;
+        }
+        assert!(
+            Instant::now() < occlude_deadline,
+            "cover fixture (pid={}) did not cover target button at ({bx}, {by}); top pid={top_pid}",
+            cover_fx.pid
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    // Background click must reach target_fx behind cover_fx without clicking cover_fx.
+    let click = [
+        PlannedEvent::MouseMove { x: bx, y: by },
+        PlannedEvent::MouseDown { button: Button::Left },
+        PlannedEvent::MouseUp { button: Button::Left },
+    ];
+    assert_eq!(
+        b.input.post(&click, Mode::Background, Some(target)).unwrap(),
+        "pid-events"
+    );
+    let pressed = target_fx
+        .out
+        .recv_timeout(Duration::from_secs(5))
+        .expect("occluded target fixture saw no press");
+    assert_eq!(pressed, "pressed name=");
+    assert!(
+        cover_fx.out.recv_timeout(Duration::from_millis(200)).is_err(),
+        "covering fixture must not receive the background click"
+    );
+
+    // Background wheel at the occluded point also routes to target_fx without reaching cover_fx.
+    let wheel = [
+        PlannedEvent::MouseMove { x: bx, y: by },
+        PlannedEvent::Scroll { dx: 0, dy: -1 },
+    ];
+    assert_eq!(
+        b.input.post(&wheel, Mode::Background, Some(target)).unwrap(),
+        "pid-events"
+    );
+    let wheeled = target_fx
+        .out
+        .recv_timeout(Duration::from_secs(5))
+        .expect("occluded target fixture saw no wheel");
+    assert_eq!(wheeled, "wheel delta=-40");
+    assert!(
+        cover_fx.out.recv_timeout(Duration::from_millis(200)).is_err(),
+        "covering fixture must not receive the background wheel"
+    );
+
+    // A point outside the target's window is still refused.
+    let away = [
+        PlannedEvent::MouseMove { x: 5.0, y: 5.0 },
+        PlannedEvent::MouseDown { button: Button::Left },
+        PlannedEvent::MouseUp { button: Button::Left },
+    ];
+    assert!(
+        b.input
+            .post(&away, Mode::Background, Some(target))
+            .unwrap_err()
+            .contains("off_target_window")
+    );
+}
+
+#[test]
+fn background_mouse_and_wheel_refuse_disabled_owner_behind_modal_dialog() {
+    if !enabled() {
+        return;
+    }
+    use freefall_client_core::lines::Button;
+    use freefall_client_core::plan::PlannedEvent;
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::ScreenToClient;
+    use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+    use windows::Win32::UI::WindowsAndMessaging::{CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx};
+
+    win::init().unwrap();
+    let target_fx = fixture_with_args(&["--modal"]);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let target = loop {
+        if let Ok(t) = win::find_target("freefall-fixture")
+            && t.pid == target_fx.pid
+        {
+            break t;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "modal target fixture (pid={}) not found",
+            target_fx.pid
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    };
+
+    let mut b = win::backends(Some(target), true).unwrap();
+
+    // Locate the disabled main window's "Press me" button (uncovered by the modal dialog).
+    let bounds = b.capture.display_bounds(1).unwrap();
+    let frame = [bounds[2].round() as u32, bounds[3].round() as u32];
+    let tree = b.ax.tree(target, bounds, frame).unwrap();
+    let (table, _) = privacy::element_table(&tree, target, frame);
+    let button = table
+        .iter()
+        .find(|e| e.title.as_deref() == Some("Press me"))
+        .unwrap_or_else(|| panic!("no button in {table:?}"));
+    let bx = bounds[0] + button.x as f64 + button.w as f64 / 2.0;
+    let by = bounds[1] + button.y as f64 + button.h as f64 / 2.0;
+
+    // Confirm the fixture setup: the modal dialog does not cover the button, the
+    // target's topmost window at (bx, by) is the disabled main window, and its
+    // "Press me" child control itself is still enabled.
+    let top_raw = freefall_windows::winlist::window_at(&win::probe::windows(), target, bx, by)
+        .expect("target main window must be present at button coordinates");
+    let top = win::probe::hwnd(top_raw);
+    // SAFETY: plain read-only Win32 queries on the fixture window owned by target.
+    let (root_enabled, child_is_distinct, btn_enabled) = unsafe {
+        let mut pt = POINT {
+            x: bx.floor() as i32,
+            y: by.floor() as i32,
+        };
+        assert!(ScreenToClient(top, &mut pt).as_bool());
+        let child = ChildWindowFromPointEx(top, pt, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
+        (
+            IsWindowEnabled(top).as_bool(),
+            !child.0.is_null() && child != top,
+            IsWindowEnabled(child).as_bool(),
+        )
+    };
+    assert!(
+        !root_enabled,
+        "owner main window should be disabled while its modal dialog is open"
+    );
+    assert!(child_is_distinct, "expected enabled child button under disabled owner");
+    assert!(btn_enabled, "button child itself should remain enabled");
+
+    // Background click on the disabled owner's uncovered button must be refused.
+    let click = [
+        PlannedEvent::MouseMove { x: bx, y: by },
+        PlannedEvent::MouseDown { button: Button::Left },
+        PlannedEvent::MouseUp { button: Button::Left },
+    ];
+    let click_err = b.input.post(&click, Mode::Background, Some(target)).unwrap_err();
+    assert_eq!(click_err, freefall_windows::winlist::DISABLED_WINDOW);
+
+    // Background wheel at the same control must also be refused.
+    let wheel = [
+        PlannedEvent::MouseMove { x: bx, y: by },
+        PlannedEvent::Scroll { dx: 0, dy: -1 },
+    ];
+    let wheel_err = b.input.post(&wheel, Mode::Background, Some(target)).unwrap_err();
+    assert_eq!(wheel_err, freefall_windows::winlist::DISABLED_WINDOW);
+
+    // Neither press nor wheel may reach the fixture.
+    assert!(
+        target_fx.out.recv_timeout(Duration::from_millis(300)).is_err(),
+        "disabled owner behind modal dialog must not receive click or wheel"
     );
 }

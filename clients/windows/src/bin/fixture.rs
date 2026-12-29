@@ -2,7 +2,8 @@
 //! (no title bar, so its accessibility tree holds only these controls) with
 //! a Name field, a Password field holding a known secret, and a button.
 //! It prints `ready pid=N` once shown, `pressed name=TEXT` on every press of
-//! the button, and exits by itself after two minutes.
+//! the button, `wheel delta=N` on vertical mouse-wheel events, and exits by
+//! itself after two minutes.
 
 #[cfg(not(windows))]
 fn main() {
@@ -22,14 +23,16 @@ fn main() {
 mod app {
     use std::io::Write;
 
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows::Win32::Graphics::Gdi::{COLOR_WINDOW, HBRUSH};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        BN_CLICKED, BS_PUSHBUTTON, CreateWindowExW, DefWindowProcW, DispatchMessageW, ES_AUTOHSCROLL, ES_PASSWORD,
-        GetDlgItem, GetMessageW, GetWindowTextW, HMENU, IDC_ARROW, KillTimer, LoadCursorW, MSG, PostQuitMessage,
-        RegisterClassW, SW_SHOW, SetTimer, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_COMMAND,
-        WM_DESTROY, WM_TIMER, WNDCLASSW, WS_BORDER, WS_CHILD, WS_POPUP, WS_TABSTOP, WS_VISIBLE,
+        BN_CLICKED, BS_PUSHBUTTON, CreateWindowExW, DLGTEMPLATE, DefWindowProcW, DialogBoxIndirectParamW,
+        DispatchMessageW, ES_AUTOHSCROLL, ES_PASSWORD, EndDialog, GetDlgItem, GetMessageW, GetWindowRect,
+        GetWindowTextW, HMENU, IDC_ARROW, KillTimer, LoadCursorW, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+        SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetTimer, SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_APP, WM_COMMAND, WM_DESTROY, WM_INITDIALOG, WM_MOUSEWHEEL, WM_TIMER, WNDCLASSW, WS_BORDER,
+        WS_CAPTION, WS_CHILD, WS_POPUP, WS_TABSTOP, WS_VISIBLE,
     };
     use windows::core::{PCWSTR, w};
 
@@ -58,6 +61,12 @@ mod app {
                 if (wparam.0 & 0xFFFF) as i32 == BUTTON_ID && ((wparam.0 >> 16) & 0xFFFF) as u32 == BN_CLICKED =>
             {
                 println!("pressed name={}", text(hwnd, NAME_ID));
+                let _ = std::io::stdout().flush();
+                LRESULT(0)
+            }
+            WM_MOUSEWHEEL => {
+                let delta = ((wparam.0 >> 16) as u16) as i16;
+                println!("wheel delta={delta}");
                 let _ = std::io::stdout().flush();
                 LRESULT(0)
             }
@@ -106,7 +115,50 @@ mod app {
         }
     }
 
+    #[repr(C, align(4))]
+    struct ModalTemplate {
+        header: DLGTEMPLATE,
+        menu: u16,
+        class: u16,
+        title: u16,
+    }
+
+    extern "system" fn modal_proc(dlg: HWND, msg: u32, _wparam: WPARAM, lparam: LPARAM) -> isize {
+        match msg {
+            WM_INITDIALOG => {
+                // Place the modal dialog to the right of its owner so the main
+                // window's controls stay uncovered while Windows disables the owner.
+                let owner = HWND(lparam.0 as *mut _);
+                // SAFETY: plain window layout and timer setup on our own dialog.
+                unsafe {
+                    let mut r = RECT::default();
+                    if GetWindowRect(owner, &mut r).is_ok() {
+                        let _ = SetWindowPos(dlg, None, r.right + 16, r.top, 200, 120, SWP_NOZORDER | SWP_NOACTIVATE);
+                    }
+                    SetTimer(Some(dlg), 1, LIFETIME_MS, None);
+                    let _ = PostMessageW(Some(dlg), WM_APP, WPARAM(0), LPARAM(0));
+                }
+                1
+            }
+            WM_APP => {
+                println!("ready pid={}", std::process::id());
+                let _ = std::io::stdout().flush();
+                1
+            }
+            WM_TIMER => {
+                // SAFETY: our own dialog and timer.
+                unsafe {
+                    let _ = KillTimer(Some(dlg), 1);
+                    let _ = EndDialog(dlg, 0);
+                }
+                1
+            }
+            _ => 0,
+        }
+    }
+
     pub fn run() -> windows::core::Result<()> {
+        let with_modal = std::env::args().any(|a| a == "--modal");
         // SAFETY: a plain Win32 window on this thread with its message loop.
         unsafe {
             let instance = GetModuleHandleW(None)?;
@@ -163,6 +215,30 @@ mod app {
             )?;
             let _ = ShowWindow(hwnd, SW_SHOW);
             SetTimer(Some(hwnd), 1, LIFETIME_MS, None);
+            if with_modal {
+                let template = ModalTemplate {
+                    header: DLGTEMPLATE {
+                        style: (WS_POPUP | WS_BORDER | WS_CAPTION | WS_VISIBLE).0,
+                        dwExtendedStyle: 0,
+                        cdit: 0,
+                        x: 0,
+                        y: 0,
+                        cx: 80,
+                        cy: 50,
+                    },
+                    menu: 0,
+                    class: 0,
+                    title: 0,
+                };
+                DialogBoxIndirectParamW(
+                    Some(instance.into()),
+                    &template.header,
+                    Some(hwnd),
+                    Some(modal_proc),
+                    LPARAM(hwnd.0 as isize),
+                );
+                return Ok(());
+            }
             println!("ready pid={}", std::process::id());
             let _ = std::io::stdout().flush();
             let mut msg = MSG::default();
