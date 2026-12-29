@@ -1224,6 +1224,8 @@ class Session:
                     await self.heard(d["text"])
                 elif not replay and await self.answers_drive(d["text"], "text"):
                     pass  # a yes or no to the open Drive ask, not a new task
+                elif not replay and self.planning_busy() and is_stop(d["text"]):
+                    await self.stop()  # typed "stop" while a task runs: as when it is said, not the next task
                 else:
                     self.request_pointer = _point(d.get("pointer"))
                     # Typed by the user, unless it is a History replay: a replayed
