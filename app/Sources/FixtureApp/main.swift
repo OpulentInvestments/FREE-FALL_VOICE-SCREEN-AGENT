@@ -3,7 +3,10 @@ import SwiftUI
 
 // FixtureApp: a tiny, deterministic target for Freefall's input tests.
 // A search field, a Search button, a result label, and a Send button that asks
-// for confirmation. Every control has an accessibility identifier so tests can
+// for confirmation. An Archive button, a More popover (with its own Archive
+// and a password field) and an Actions menu test transient targets; set
+// FIXTURE_SCENARIO=popover or menu to open one at launch, or sidebar for a
+// settings-style table sidebar instead of the usual content. Every control has an accessibility identifier so tests can
 // read state back through AX. It never activates itself, so tests can prove
 // that input reaches it while another app stays frontmost.
 
@@ -15,6 +18,9 @@ final class FixtureModel: ObservableObject {
     @Published var searches = 0
     @Published var results: [String] = []
     @Published var opened = "Nothing opened"
+    @Published var showMore = false  // the More popover
+    @Published var showMenu = false  // the Actions menu
+    @Published var passcode = ""
 
     func search() {
         searches += 1
@@ -22,6 +28,54 @@ final class FixtureModel: ObservableObject {
         results = query.isEmpty ? [] : (1...3).map { "\(query) result \($0)" }
         opened = "Nothing opened"
     }
+}
+
+/// A menu drawn inside the window, the way web pages (role="menu") and
+/// Electron apps draw theirs: AX role AXMenu with AXMenuItem children. Unlike
+/// a native NSMenu it runs no tracking loop, so it opens in an inactive app
+/// and never takes the user's keyboard or pointer.
+struct InlineMenu: NSViewRepresentable {
+    let items: [(String, String)]
+    let picked: (String) -> Void
+
+    final class MenuView: NSView {
+        override func isAccessibilityElement() -> Bool { true }
+        override func accessibilityRole() -> NSAccessibility.Role? { .menu }
+        override func accessibilityLabel() -> String? { "Actions" }
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.windowBackgroundColor.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            NSColor.separatorColor.setStroke()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6).stroke()
+        }
+    }
+
+    final class ItemButton: NSButton {
+        override func accessibilityRole() -> NSAccessibility.Role? { .menuItem }
+    }
+
+    final class Target: NSObject {
+        let picked: (String) -> Void
+        init(_ picked: @escaping (String) -> Void) { self.picked = picked }
+        @objc func pick(_ sender: NSButton) { picked(sender.title) }
+    }
+
+    func makeCoordinator() -> Target { Target(picked) }
+
+    func makeNSView(context: Context) -> NSView {
+        let menu = MenuView()
+        for (i, (title, id)) in items.enumerated() {
+            let b = ItemButton(title: title, target: context.coordinator, action: #selector(Target.pick(_:)))
+            b.isBordered = false
+            b.alignment = .left
+            b.setAccessibilityIdentifier(id)
+            b.frame = NSRect(x: 8, y: 4 + 22 * (items.count - 1 - i), width: 104, height: 20)
+            menu.addSubview(b)
+        }
+        return menu
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 struct FixtureView: View {
@@ -59,6 +113,38 @@ struct FixtureView: View {
                 Text(model.sendState)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("send-state")
+                Spacer(minLength: 0)
+                // Same name as the popover's button: the table must rank the
+                // open popover's one first (transient targets).
+                Button("Archive") { model.opened = "Archived from the window" }
+                    .accessibilityIdentifier("window-archive")
+                Button("Actions") { model.showMenu.toggle() }
+                    .accessibilityIdentifier("actions-button")
+                    .overlay(alignment: .topTrailing) {
+                        if model.showMenu {
+                            InlineMenu(items: [("Rename", "menu-rename"), ("Archive", "menu-archive")]) { title in
+                                model.opened = "\(title) from the menu"
+                                model.showMenu = false
+                            }
+                            .frame(width: 120, height: 52)
+                            .offset(y: -58)
+                        }
+                    }
+                Button("More") { model.showMore = true }
+                    .accessibilityIdentifier("more-button")
+                    .popover(isPresented: $model.showMore, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("More actions")
+                            Button("Archive") { model.opened = "Archived from the popover"; model.showMore = false }
+                                .accessibilityIdentifier("popover-archive")
+                            Button("Keep") { model.showMore = false }
+                                .accessibilityIdentifier("popover-keep")
+                            SecureField("Passcode", text: $model.passcode)
+                                .accessibilityIdentifier("popover-passcode")
+                        }
+                        .padding(12)
+                        .frame(width: 180)
+                    }
             }
             if model.confirming {
                 HStack(spacing: 8) {
@@ -80,8 +166,52 @@ struct FixtureView: View {
     }
 }
 
+/// FIXTURE_SCENARIO=sidebar: a settings-style sidebar, an AppKit table whose
+/// rows have no AXPress and are chosen by selection (public #1297: System
+/// Settings' sidebar). The selected row's name shows in "sidebar-selected".
+final class Sidebar: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    static let rows = ["Wi-Fi", "Bluetooth", "Network"]
+    let table = NSTableView()
+    let label = NSTextField(labelWithString: "Nothing selected")
+
+    /// Rows are large and fill the window's width, so a test can aim at one
+    /// from the window's size alone: row i spans 80*i to 80*(i+1) points from
+    /// the top of the content.
+    func view() -> NSView {
+        let column = NSTableColumn(identifier: .init("name"))
+        column.width = 400
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.rowHeight = 78  // plus 2 of spacing: 80 a row
+        table.intercellSpacing = NSSize(width: 0, height: 2)
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityIdentifier("sidebar")
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 340 - 240, width: 420, height: 240))
+        scroll.documentView = table
+        label.frame = NSRect(x: 20, y: 40, width: 380, height: 24)
+        label.font = .systemFont(ofSize: 18)
+        label.setAccessibilityIdentifier("sidebar-selected")
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 340))
+        root.addSubview(scroll)
+        root.addSubview(label)
+        return root
+    }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { Self.rows.count }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell = NSTextField(labelWithString: Self.rows[row])
+        cell.setAccessibilityIdentifier("sidebar-\(Self.rows[row])")
+        return cell
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        label.stringValue = table.selectedRow >= 0 ? "Selected \(Self.rows[table.selectedRow])" : "Nothing selected"
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = FixtureModel()
+    let sidebar = Sidebar()
     var window: NSWindow?
 
     func installMenu() {
@@ -109,7 +239,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             contentRect: NSRect(x: 0, y: 0, width: 420, height: 340),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         w.title = "FixtureApp"
-        w.contentView = NSHostingView(rootView: FixtureView(model: model))
+        if ProcessInfo.processInfo.environment["FIXTURE_SCENARIO"] == "sidebar" {
+            w.contentView = sidebar.view()
+        } else {
+            w.contentView = NSHostingView(rootView: FixtureView(model: model))
+        }
         w.isReleasedWhenClosed = false
         if let screen = NSScreen.main {
             // bottom-right corner of the main screen, away from where people work
@@ -126,6 +260,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["FIXTURE_ACTIVATE"] == "1" {
             NSApp.activate(ignoringOtherApps: true)
             w.makeKeyAndOrderFront(nil)
+        }
+        // FIXTURE_SCENARIO=popover|menu: open the More popover or the
+        // Actions menu at launch, without activating, so tests read them
+        // through AX with no input at all.
+        switch ProcessInfo.processInfo.environment["FIXTURE_SCENARIO"] {
+        case "popover":
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.model.showMore = true }
+        case "menu":
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.model.showMenu = true }
+        default:
+            break
         }
     }
 
