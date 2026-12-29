@@ -11290,6 +11290,7 @@ class Brain:
                 grounded = True
             turn += 1
             early = None
+            checked_task = self.task
             if (
                 self._turn_mutated
                 and not self._refused_turn  # let the planner act on the refusal before judging completion
@@ -11374,7 +11375,7 @@ class Brain:
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
                     raise
-                done = p is not None and p >= self.cfg.early_done_threshold
+                done = self.task == checked_task and p is not None and p >= self.cfg.early_done_threshold
                 if done and not self.killswitch.stopped and (why := await setting_value.unconfirmed(self)):
                     # A setting task whose control does not read as asked: the
                     # turn already planned runs instead (setting_value).
@@ -11471,7 +11472,7 @@ class Brain:
                     self.print(f"early done refused: {why}")
                     self._log("early_done_refused", turn=turn, p=p, reason=why)
                 timed_out = self.clock.now() - start > self.cfg.max_seconds
-                if self.killswitch.stopped or done or timed_out:
+                if self.killswitch.stopped or done or timed_out or self.task != checked_task:
                     # The turn's lines are still held: drop them unrun.
                     turn_task.cancel()
                     await asyncio.gather(turn_task, return_exceptions=True)
@@ -11480,6 +11481,19 @@ class Brain:
                         # Esc twice while step_done judged the frame: stopped,
                         # never done, whatever the answer.
                         result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
+                    elif self.task != checked_task:
+                        # The final transcript supersedes both the verdict and the held plan.
+                        result.verified_p = None
+                        self._setting_task = None
+                        self._focus, self._pointer_at, self._edit_focus = focus_before, pointer_before, edit_before
+                        self._hold_points.clear()
+                        self.feedback = feedback_before + [f for f in self.feedback if f not in feedback_before]
+                        # Reuse an inspect crop only while its source frame is still current.
+                        if source is not None and zooms:
+                            self.extra_images = []
+                            self._retry_zoom = (source, zooms)
+                        turn -= 1
+                        continue
                     elif done:
                         by = table_proof.decided_by(self)
                         self._log("early_done", turn=turn, p=p, by=by)
@@ -11694,6 +11708,7 @@ class Brain:
                 break
             if self._done_summary is not None:
                 summary = self._done_summary
+                checked_task = self.task
                 acted = self._last_mutating_cmd is not None
                 settled_no_change = (self.cfg.verify_done or acted) and await self._settle()
                 if self.killswitch.stopped:  # Esc twice while the screen settled
@@ -11849,12 +11864,9 @@ class Brain:
                 if self.killswitch.stopped:  # Esc twice during the step_done check: not done
                     result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
                     break
-                result.verified_p = p
-                if p is None and self.killswitch.stopped:  # a stop while waiting to ask again
-                    result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
-                    break
                 if self.cfg.verify_done and not self.cfg.dry_run and p is None:
                     # The action may have succeeded. A missing verdict is no reason to repeat it.
+                    result.verified_p = None
                     result.status, result.summary = "unverified", summary
                     result.error = (
                         f"model said done but the app held the screen until the deadline ({self._verify_held}), "
@@ -11863,7 +11875,24 @@ class Brain:
                         else "model said done but step_done returned no verdict"
                     )
                     break
-                if p is not None and p < self.cfg.done_threshold:
+                # The final transcript may arrive during either check. Never
+                # accept a score or a setting read for the partial request.
+                low = p is not None and p < self.cfg.done_threshold
+                why = None if low or self.task != checked_task else await setting_value.unconfirmed(self)
+                if self.killswitch.stopped:
+                    result.status, result.summary = "stopped", self.killswitch.reason or "stopped"
+                    break
+                if self.task != checked_task:
+                    result.verified_p = None
+                    self._setting_task = None
+                    self._done_summary = None
+                    if turn >= self.cfg.max_turns:
+                        result.status, result.summary = "unverified", summary
+                        result.error = "the request changed during verification (no turns left)"
+                        break
+                    continue
+                result.verified_p = p
+                if low:
                     # Verification already waited for the screen. Count this
                     # attempt before a retry, including a skipped last turn.
                     if not self.cfg.dry_run and self._after_repeat(changes0, result):
@@ -11883,7 +11912,7 @@ class Brain:
                         f"(the latest screenshot does not show the claimed effect; {why})"
                     )
                     break
-                if not self.killswitch.stopped and (why := await setting_value.unconfirmed(self)):
+                if why:
                     # The control the task sets does not read as asked, also
                     # for a done that says it already was (setting_value).
                     self._setting_refusals += 1
