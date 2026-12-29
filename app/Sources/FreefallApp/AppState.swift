@@ -155,7 +155,9 @@ final class AppState: ObservableObject {
     @Published var mode: InputMode {
         didSet {
             defaults.set(mode.rawValue, forKey: "mode")
-            if mode != oldValue, let active = session {
+            // Practice stays in Dry-run until it finishes, then demoProgress
+            // reconnects in the mode just selected.
+            if mode != oldValue, demo != .running, let active = session {
                 discardTalkOnDisconnect()
                 active.close()
                 session = nil
@@ -993,6 +995,9 @@ final class AppState: ObservableObject {
         reconnectWork = nil
         let attempt = UUID()
         connectionAttempt = attempt
+        // A sent practice request cannot finish on a replacement connection.
+        // A queued one still needs the dry-run override on its first connection.
+        if demo == .running && pendingText.isEmpty { failPending("The dry run was interrupted.") }
         closeSession()
         brainReportsVoiceLocal = nil  // the next brain says for itself
         brainReportsSpecs = []
@@ -1697,8 +1702,17 @@ final class AppState: ObservableObject {
     }
 
     func stop() {
-        pendingText.removeAll()  // a request still waiting for the brain is dropped too
         session?.userStop()
+        if demo == .running && !pendingText.isEmpty {
+            // No task was sent, so no stopped task update will arrive.
+            failPending("The dry run was canceled.")
+            connectionAttempt = UUID()
+            closeSession()
+            brainNote = nil
+            status = .off
+        } else {
+            pendingText.removeAll()
+        }
         cancelFirstLook("Stopped before it finished.")
     }
 
