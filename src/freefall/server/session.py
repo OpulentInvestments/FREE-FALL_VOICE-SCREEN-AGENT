@@ -1965,6 +1965,7 @@ class Session:
         self.record_stop(t.id, "The task was cancelled")
         self.tasks.done(t.id)
         self.current = None
+        self.tasks.requeue_active()
         with suppress(Exception):  # a disconnected client must not mask cancellation
             await self.label("Listening")
             await self.publish_tasks()
@@ -2082,6 +2083,10 @@ class Session:
             await self.task_crashed(t, exc)
         self.tasks.done(t.id)
         self.current = None
+        # Only start() runs a task: one the planner made active (a `task
+        # activate ID` line) goes back to the queue when this run ends,
+        # instead of staying active with nothing running it.
+        self.tasks.requeue_active()
         await self.publish_tasks(t.id, candidate)
         await self.label("Listening")
 
@@ -2976,6 +2981,7 @@ class Session:
                 self.record_stop(self.current, reason)
                 self.tasks.done(self.current)
                 self.current = None
+                self.tasks.requeue_active()  # as at the end of plan()
         finally:
             # Never leave the session busy for good, even when the caller is
             # cancelled while waiting.
